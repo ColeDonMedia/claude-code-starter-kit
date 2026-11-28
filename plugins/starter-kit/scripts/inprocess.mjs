@@ -54,6 +54,7 @@ export function combine(results) {
   const blocked = results.filter((r) => r.code === 2);
   const decisions = [];
   const context = [];
+  const extras = [];
   const plain = [];
   for (const r of results) {
     if (!r.out.trim()) continue;
@@ -64,21 +65,33 @@ export function combine(results) {
       /* plain text */
     }
     const h = j?.hookSpecificOutput;
-    if (h?.permissionDecision) decisions.push({ level: h.permissionDecision, reason: h.permissionDecisionReason ?? "", event: h.hookEventName });
-    else if (h?.additionalContext !== undefined) context.push(h);
+    if (h?.permissionDecision) {
+      decisions.push({ level: h.permissionDecision, reason: h.permissionDecisionReason ?? "", event: h.hookEventName });
+      extras.push(h); // an updatedInput next to a decision must survive too
+    } else if (h && typeof h === "object" && h.hookEventName) context.push(h);
     else if (j && typeof j === "object") plain.push(r.out);
     else plain.push(r.out);
   }
   const crashed = results.filter((r) => r.crashed);
   // A block is fed back as text; warnings from other hooks in the same run go with it, so a failing test never hides one.
   if (blocked.length) return { code: 2, stdout: "", stderr: [...blocked.map((r) => r.err.trim()), ...context.map((c) => c.additionalContext)].filter(Boolean).join("\n") + "\n" };
+  // Every other field a hook set (updatedInput, updatedToolOutput, ...) is merged, never dropped because another hook in the same
+  // run only added context. Later hooks win on the same key; the text fields are joined.
+  const merge = (list, base) => {
+    const out = { ...base };
+    for (const h of list) for (const [k, v] of Object.entries(h)) if (!["permissionDecision", "permissionDecisionReason", "additionalContext", "hookEventName"].includes(k)) out[k] = v;
+    const texts = list.map((h) => h.additionalContext).filter((t) => typeof t === "string" && t);
+    if (texts.length) out.additionalContext = texts.join("\n\n");
+    return out;
+  };
   if (decisions.length) {
     const level = decisions.some((d) => d.level === "deny") ? "deny" : decisions.some((d) => d.level === "ask") ? "ask" : decisions[0].level;
     const reason = [...new Set(decisions.filter((d) => d.level === level).map((d) => d.reason))].join("\n");
-    return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: decisions[0].event ?? "PreToolUse", permissionDecision: level, permissionDecisionReason: reason } }), stderr: "" };
+    const base = { hookEventName: decisions[0].event ?? "PreToolUse", permissionDecision: level, permissionDecisionReason: reason };
+    return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: merge([...extras, ...context], base) }), stderr: "" };
   }
   if (context.length) {
-    return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: context[0].hookEventName, additionalContext: context.map((c) => c.additionalContext).join("\n\n") } }), stderr: "" };
+    return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: merge(context, { hookEventName: context[0].hookEventName }) }), stderr: "" };
   }
   const other = results.find((r) => r.code !== 0 && r.code !== 2);
   if (crashed.length || other) {

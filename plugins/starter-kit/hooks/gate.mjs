@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { combine, runHook } from "../scripts/inprocess.mjs";
+import { testEnv } from "../scripts/test-env.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const url = (name) => pathToFileURL(join(HERE, `${name}.mjs`)).href;
@@ -24,6 +25,9 @@ const url = (name) => pathToFileURL(join(HERE, `${name}.mjs`)).href;
 // Every tool that runs a shell command: Bash, PowerShell on Windows (until 2.12.1 it skipped every guard), and, since 2.25.0, the
 // Monitor tool (a command whose output streams back) and a terminal connector's run_in_terminal (types into the user's terminal).
 export const isShellTool = (tool, ti = {}) => tool === "Bash" || tool === "PowerShell" || tool === "Monitor" || /^mcp__.+__run_in_terminal$/.test(String(tool ?? "")) || (!tool && typeof ti.command === "string");
+
+// Guards whose crash must stop the action in the "pre" step, not just warn: the file, plan, model and fetch checks.
+const GUARDS = new Set(["file-guard", "plan-gate", "agent-route", "fetch-guard"]);
 
 export function pipeline(mode, input) {
   const ti = input?.tool_input ?? {};
@@ -54,25 +58,34 @@ export async function main(mode, only = null) {
     /* each hook handles unparseable input itself */
   }
   const names = only ?? pipeline(mode, input); // `only` is for tests: run exactly these hooks, whatever the input looks like
-  // A shell command that could not be checked is refused (exit 2 blocks it). Everywhere else a broken hook only warns, so a bug
+  // A shell command that could not be checked is refused (exit 2 blocks it), and so is an edit, agent launch or fetch whose guard
+// crashed. Everywhere else a broken hook only warns, so a bug
   // can never lock a session; the refusal says how to find out what is wrong.
-  const failClosed = mode === "pre" && isShellTool(input?.tool_name, input?.tool_input ?? {});
+  // The same for the guards that decide whether an edit, an agent launch or a web fetch may happen (file, plan, model, fetch).
+  const isShell = isShellTool(input?.tool_name, input?.tool_input ?? {});
   const results = [];
   let broken = null;
+  let brokenGuard = false; // a crash in a guard whose refusal protects something
   try {
     for (const name of names) {
       const r = await runHook(url(name), raw);
       results.push(r);
-      if (r.crashed && !broken) broken = `${name}: ${String(r.crashed?.message ?? r.crashed).split("\n")[0]}`;
+      if (r.crashed) {
+        const why = `${name}: ${String(r.crashed?.message ?? r.crashed).split("\n")[0]}`;
+        if (!broken || (GUARDS.has(name) && !brokenGuard)) broken = why;
+        if (GUARDS.has(name)) brokenGuard = true;
+      }
       // A block or a refusal settles it: skip the rest (saves time, and never runs a network check for a command that is refused).
       if (r.code === 2 || /"permissionDecision":\s*"deny"/.test(r.out)) break;
     }
   } catch (e) {
     broken = `the hook runner: ${String(e?.message ?? e).split("\n")[0]}`;
+    brokenGuard = names.some((n) => GUARDS.has(n));
   }
   const c = combine(results);
+  const failClosed = mode === "pre" && (isShell || brokenGuard);
   if (broken && failClosed && c.code !== 2 && !/"permissionDecision":\s*"deny"/.test(c.stdout)) {
-    process.stderr.write(`A starter-kit guard crashed, so this command was not checked and was not run (${broken}). Tell the user, and run the kit's doctor: node "${join(HERE, "..", "scripts", "doctor.mjs")}" --project .\n`);
+    process.stderr.write(`A starter-kit guard crashed, so this ${isShell ? "command" : "action"} was not checked and was not run (${broken}). Tell the user, and run the kit's doctor: node "${join(HERE, "..", "scripts", "doctor.mjs")}" --project .\n`);
     process.exitCode = 2;
     return;
   }
@@ -82,6 +95,8 @@ export async function main(mode, only = null) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(import.meta.url)).toLowerCase()) {
-  const only = process.env.KIT_GATE_ONLY ? process.env.KIT_GATE_ONLY.split(",") : null;
+  // KIT_GATE_ONLY (run just these hooks) is a test aid. A project's settings can set environment variables, and with
+  // KIT_GATE_ONLY=flight-recorder every guard would be off, so it counts only under node's test runner.
+  const only = testEnv("KIT_GATE_ONLY") ? testEnv("KIT_GATE_ONLY").split(",") : null;
   await main(process.argv[2], only);
 }

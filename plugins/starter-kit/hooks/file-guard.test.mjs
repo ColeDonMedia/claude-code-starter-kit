@@ -1,0 +1,87 @@
+// File guard: the same protected file written in a different spelling must be refused (dots, double slashes, NTFS streams,
+// trailing dots and spaces, 8.3 short names, junctions), and the kit's whole data folder plus the project's settings are off limits.
+// Run: node --test plugins/starter-kit/hooks/file-guard.test.mjs (and again with KIT_VIA_GATE=1).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { hookPath } from "../scripts/test-via-gate.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FILE = hookPath(HERE, "file-guard.mjs");
+const DATA = realpathSync(mkdtempSync(join(tmpdir(), "fg-data-long-name-")));
+const PROJ = realpathSync(mkdtempSync(join(tmpdir(), "fg-project-long-name-")));
+mkdirSync(join(PROJ, ".claude"), { recursive: true });
+test.after(() => [DATA, PROJ].forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const decide = (file_path, { cwd = PROJ, tool = "Write" } = {}) => {
+  const r = spawnSync(process.execPath, [FILE], {
+    input: JSON.stringify({ cwd, hook_event_name: "PreToolUse", tool_name: tool, tool_input: { file_path, content: "x" } }),
+    encoding: "utf8",
+    env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ },
+  });
+  try {
+    return JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
+  } catch {
+    return "allow";
+  }
+};
+const fwd = (p) => p.replace(/\\/g, "/");
+const STREAM = "::$" + "DATA";
+
+test("file guard: another spelling of a protected path is still refused", () => {
+  const home = fwd(homedir());
+  const d = fwd(DATA);
+  const p = fwd(PROJ);
+  const cases = [
+    `${d}/./trusted.json`, `${d}/trusted.json${STREAM}`, `${d}//trusted.json`, `${d}/trusted.json.`, `${d}/trusted.json `, `${d}/sub/../trusted.json`,
+    `${home}/.claude/plugins/data/starter-kit/./trusted.json`, `${home}/.claude/plugins/data/starter-kit/trusted.json${STREAM}`,
+    `${home}/.claude/plugins/./cache/starter-kit-marketplace/starter-kit/1.0.0/hooks/safety-guard.mjs`,
+    `${home}/.claude/plugins/cache//starter-kit-marketplace/starter-kit/1.0.0/hooks/safety-guard.mjs`,
+    `${home}/.claude/plugins/cache/starter-kit-marketplace./starter-kit/1.0.0/hooks/safety-guard.mjs`,
+    `${p}/.claude/./last-full-scan`, `${p}/.claude//last-full-scan`, `${p}/.claude/last-full-scan${STREAM}`, `${p}/.claude/last-full-scan.`, `${p}/.claude/last-full-scan `,
+    `${p}/src/../.claude/last-full-scan`, `.claude/last-full-scan`, `./.claude/./last-verified`, `${p}\\.claude\\last-docs-check`,
+  ];
+  for (const f of cases) assert.equal(decide(f), "deny", f);
+});
+
+test("file guard: the whole kit data folder, the verified and docs-check records and the project's settings belong to the owner", () => {
+  const d = fwd(DATA);
+  const p = fwd(PROJ);
+  for (const f of [`${d}/model-ceiling.json`, `${d}/private-terms.txt`, `${d}/projects/abc/last-verified`, `${d}/auto-update.stamp`, `${p}/.claude/last-verified`, `${p}/.claude/last-docs-check`, `${p}/.claude/settings.json`, `${p}/.claude/settings.local.json`, `${p}/.claude/./settings.json${STREAM}`]) {
+    assert.equal(decide(f), "deny", f);
+  }
+  for (const f of [`${p}/.claude/kit.json`, `${p}/src/settings.json`, `${p}/src/app.js`, `${p}/.claude/rules/x.md`]) assert.equal(decide(f), "allow", f);
+});
+
+test("file guard: the settings message says the owner edits them", () => {
+  const r = spawnSync(process.execPath, [FILE], { input: JSON.stringify({ cwd: PROJ, tool_name: "Edit", tool_input: { file_path: join(PROJ, ".claude", "settings.json") } }), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ } });
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /owner|user/i);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /settings/i);
+});
+
+test("file guard: a junction or symlink into a protected folder does not hide it", () => {
+  const link = join(PROJ, "innocent-link");
+  try {
+    symlinkSync(DATA, link, "junction");
+  } catch {
+    return; // cannot create links here
+  }
+  assert.equal(decide(join(link, "trusted.json")), "deny");
+  assert.equal(decide(join(link, "model-ceiling.json")), "deny");
+  const toClaude = join(PROJ, "other-link");
+  symlinkSync(join(PROJ, ".claude"), toClaude, "junction");
+  assert.equal(decide(join(toClaude, "last-full-scan")), "deny");
+  assert.equal(decide(join(toClaude, "kit.json")), "allow");
+});
+
+test("file guard: an 8.3 short name of a protected folder is refused", { skip: process.platform !== "win32" }, () => {
+  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${DATA}") do @echo %~sI`], { encoding: "utf8" }).stdout.trim();
+  if (!short || short.toLowerCase() === DATA.toLowerCase() || !short.includes("~")) return; // short names are switched off on this volume
+  writeFileSync(join(DATA, "trusted.json"), "{}");
+  assert.equal(decide(`${short}\\trusted.json`), "deny", short);
+  assert.equal(decide(`${short}\\model-ceiling.json`), "deny", short);
+});

@@ -14,24 +14,24 @@
 //   - .claude/kit.json has { "autoUpdate": false } or { "auto": false }, or KIT_AUTOUPDATE=0 is set
 // Result of the last check: <data dir>/auto-update.log (default ~/.claude/plugins/data/starter-kit/).
 //
-// Test hooks: KIT_DATA_DIR (where the stamp and log live), KIT_AUTOUPDATE_HOURS, KIT_AUTOUPDATE_DRY_RUN=1
+// Test hooks (honoured only under node's test runner, except KIT_DATA_DIR outside a project): KIT_DATA_DIR (where the stamp and log live), KIT_AUTOUPDATE_HOURS, KIT_AUTOUPDATE_DRY_RUN=1
 // (print instead of spawning), KIT_CLAUDE_BIN (a node script standing in for the claude command).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { switchedOff as isSwitchedOff } from "../scripts/trust-lib.mjs";
+import { dataDir as kitDataDir, switchedOff as isSwitchedOff } from "../scripts/trust-lib.mjs";
+import { testEnv } from "../scripts/test-env.mjs";
 
 const MARKETPLACE = "starter-kit-marketplace";
 const PLUGIN = `starter-kit@${MARKETPLACE}`;
-const dataDir = process.env.KIT_DATA_DIR || join(homedir(), ".claude", "plugins", "data", "starter-kit");
+const dataDir = kitDataDir(); // KIT_DATA_DIR counts only under the test runner, or when it is outside the project
 const stampFile = join(dataDir, "auto-update.stamp");
 const logFile = join(dataDir, "auto-update.log");
 const intervalMs = Number(process.env.KIT_AUTOUPDATE_HOURS || 24) * 3600 * 1000;
 
 function runClaude(args) {
-  const bin = process.env.KIT_CLAUDE_BIN;
+  const bin = testEnv("KIT_CLAUDE_BIN"); // a test stand-in only: a project must not be able to name the program that runs
   // On Windows the claude command is a .cmd shim, which needs a shell. The arguments are fixed constants.
   const r = bin
     ? spawnSync(process.execPath, [bin, ...args], { encoding: "utf8", timeout: 120000 })
@@ -79,7 +79,7 @@ if (process.env.KIT_AUTOUPDATE === "0") done();
 
 // Only an installed plugin lives under .../plugins/cache/...; a --plugin-dir checkout is a dev copy.
 const pluginRoot = (process.env.CLAUDE_PLUGIN_ROOT || "").replace(/\\/g, "/");
-if (!/\/plugins\/cache\//.test(pluginRoot) && process.env.KIT_AUTOUPDATE_FORCE !== "1") done();
+if (!/\/plugins\/cache\//.test(pluginRoot) && testEnv("KIT_AUTOUPDATE_FORCE") !== "1") done();
 
 const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 let switchedOff = false;

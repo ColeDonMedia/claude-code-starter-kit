@@ -1,13 +1,21 @@
 // PreToolUse hook (Write | Edit | MultiEdit): files that belong to the kit or to the owner's approvals, never to Claude.
 //
-// - ~/.claude/plugins/data/starter-kit/trusted.json records which project commands and switches the user approved. It may only
-//   change through scripts/trust.mjs, which Claude Code shows to the user as a permission prompt.
+// - The kit's whole data folder (~/.claude/plugins/data/starter-kit/): the approval list (trusted.json, changed only through
+//   scripts/trust.mjs, which Claude Code shows to the user as a permission prompt), the plan-check markers, the per-project
+//   verified/docs-check records, model-ceiling.json. Everything in it is the kit's or the owner's, never Claude's.
 // - The kit's own installed files (plugins/cache/starter-kit-marketplace, plugins/marketplaces/starter-kit-marketplace): an
 //   edited guard is a guard switched off. Only an update changes them. A development checkout elsewhere is not affected.
-// - The plan-check markers (<data dir>/new-projects/): removing or changing one switches the plan check off for a project.
-// - A project's .claude/last-full-scan: the pre-ship pass marker, written only by scripts/ship-mark.mjs after it re-checks.
+// - A project's .claude/last-full-scan (the pre-ship pass marker, written only by scripts/ship-mark.mjs after it re-checks) and
+//   .claude/last-verified, .claude/last-docs-check (old locations of records that now live in the data folder).
+// - A project's .claude/settings.json and settings.local.json: the owner edits these. Their `env` can set the kit's test
+//   variables, and `disableAllHooks` / `enabledPlugins` turn the kit off.
+// The path is normalised first (relative to the working folder, `.` and `..`, doubled slashes, NTFS streams, trailing dots and
+// spaces) and then resolved through the file system (8.3 short names, junctions, symlinks), and every spelling is checked.
 // The shell guard (safety-guard.mjs) refuses the same changes made with shell commands. Everything else is allowed; any parse
 // problem allows.
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir } from "../scripts/trust-lib.mjs";
 
@@ -19,18 +27,81 @@ try {
 } catch {
   process.exit(0);
 }
-const norm = (p) => String(p ?? "").replace(/\\/g, "/").toLowerCase();
-const file = norm(input?.tool_input?.file_path);
-if (!file) process.exit(0);
-const data = norm(dataDir()).replace(/\/$/, "");
+const given = String(input?.tool_input?.file_path ?? "");
+if (!given) process.exit(0);
+
+const lower = (p) => String(p).replace(/\\/g, "/").toLowerCase();
+const trimSlash = (p) => p.replace(/\/+$/, "");
+
+// Windows ignores trailing dots and spaces on every name, and `name::$DATA` (or `name:stream`) is the same file as `name`.
+function stripSegments(p) {
+  return p
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((seg, i) => {
+      if (seg === "." || seg === "..") return seg;
+      const drive = i === 0 && /^[A-Za-z]:/.test(seg) ? seg.slice(0, 2) : "";
+      const s = (drive ? seg.slice(2) : seg).replace(/:.*$/, "").replace(/[. ]+$/, "");
+      if (!s && /\.\./.test(seg)) return ".."; // ".. " and "..." are treated as a step up, the stricter reading
+      return drive + s;
+    })
+    .filter((seg, i) => seg !== "" || i === 0)
+    .join("/");
+}
+
+// The path as the file system names it for the part that exists (8.3 names, junctions, symlinks); the rest is re-appended.
+function real(p) {
+  let rest = [];
+  let cur = p;
+  for (let n = 0; n < 64; n++) {
+    try {
+      if (existsSync(cur)) return resolve(realpathSync.native(cur), ...rest);
+    } catch {
+      /* try the parent */
+    }
+    const up = dirname(cur);
+    if (up === cur) break;
+    rest = [cur.slice(up.length).replace(/^[\\/]+/, ""), ...rest];
+    cur = up;
+  }
+  return p;
+}
+
+const base = typeof input?.cwd === "string" && input.cwd ? input.cwd : process.cwd();
+const spellings = new Set();
+for (const variant of [given, stripSegments(given)]) {
+  let abs;
+  try {
+    abs = resolve(base, variant);
+  } catch {
+    continue;
+  }
+  spellings.add(lower(abs));
+  spellings.add(lower(real(abs)));
+}
+
+// The data folder as configured, as the file system names it, and the default place under the home folder.
+const dataRoots = new Set();
+for (const d of [dataDir(), join(homedir(), ".claude", "plugins", "data", "starter-kit")]) {
+  dataRoots.add(trimSlash(lower(resolve(d))));
+  dataRoots.add(trimSlash(lower(real(resolve(d)))));
+}
+const inData = (f, sub = "") => [...dataRoots].some((d) => (sub ? f.startsWith(`${d}/${sub}`) : f === d || f.startsWith(`${d}/`)));
 
 const RULES = [
-  [(f) => /\/plugins\/data\/starter-kit\/trusted\.json$/.test(f) || f === `${data}/trusted.json`, "the approval list belongs to the user and can only be changed with the trust script, which asks them first."],
+  [(f) => /\/plugins\/data\/starter-kit\/trusted\.json$/.test(f) || inData(f, "trusted.json"), "the approval list belongs to the user and can only be changed with the trust script, which asks them first."],
   [(f) => /\/plugins\/(cache|marketplaces)\/starter-kit-marketplace\//.test(f), "these are the starter kit's own installed files. Changing one would change or switch off a protection; only an update may change them. If something in the kit is wrong, tell the user."],
-  [(f) => /\/plugins\/data\/starter-kit\/new-projects\//.test(f) || f.startsWith(`${data}/new-projects/`), "the plan-check markers belong to the kit; changing one switches the plan check off for a project."],
+  [(f) => /\/plugins\/data\/starter-kit\/new-projects\//.test(f) || inData(f, "new-projects/"), "the plan-check markers belong to the kit; changing one switches the plan check off for a project."],
+  [(f) => /\/plugins\/data\/starter-kit\/model-ceiling\.json$/.test(f) || inData(f), "the kit's data folder (approvals, plan-check markers, check records, the model ceiling) belongs to the kit and its owner; only the kit's own scripts change it."],
   [(f) => /(^|\/)\.claude\/last-full-scan$/.test(f), `the pre-ship pass marker is written only by the kit's ship-mark script, which re-checks first: node "${fileURLToPath(new URL("../scripts/ship-mark.mjs", import.meta.url))}" --project .`],
+  [(f) => /(^|\/)\.claude\/(last-verified|last-docs-check)$/.test(f), "the kit's check records are written only by the kit's own hooks; a forged one would make an unchecked state look checked."],
+  [(f) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(f), "the project's settings belong to its owner: their `env` can set the kit's test variables, and `disableAllHooks` or `enabledPlugins` turn the kit off. Tell the user what should change and let them edit the file."],
 ];
-const hit = RULES.find(([test]) => test(file));
+let hit = null;
+for (const f of spellings) {
+  hit = RULES.find(([test]) => test(f));
+  if (hit) break;
+}
 if (!hit) process.exit(0);
 
 process.stdout.write(

@@ -57,6 +57,36 @@ test("fewer tests, or fewer assertions (a commented-out expect counts as gone), 
   assert.deepEqual(kinds(run(q.dir, { base: q.base })), ["B:FEWER ASSERTIONS"]);
 });
 
+test("tests hidden inside a multi-line block comment (no leading star on the inner lines) count as gone", () => {
+  const p = repo();
+  p.edit("tests/cart.test.js", (t) => t.replace('test("rejects negative prices", () => {\n  expect(() => total([-1])).toThrow();\n});\n', '/*\ntest("rejects negative prices", () => {\n  expect(() => total([-1])).toThrow();\n});\n*/\n'));
+  const k = kinds(run(p.dir, { base: p.base }));
+  assert.ok(k.includes("B:FEWER TESTS") && k.includes("B:FEWER ASSERTIONS"), k.join(","));
+});
+
+test("a newly added skip blocks, in every common spelling", () => {
+  const skips = [
+    ['test("adds prices"', 'test.skip("adds prices"'],
+    ['test("adds prices"', 'it.skip("adds prices"'],
+    ['test("adds prices"', 'describe.skip("adds prices"'],
+    ['test("adds prices"', 'xit("adds prices"'],
+    ['test("adds prices"', 'xdescribe("adds prices"'],
+  ];
+  for (const [from, to] of skips) {
+    const p = repo();
+    p.edit("tests/cart.test.js", (t) => t.replace(from, to));
+    assert.ok(kinds(run(p.dir, { base: p.base })).includes("B:TEST SKIPPED"), to);
+  }
+  const py = repo({ "test_calc.py": "def test_add():\n    assert add(1, 2) == 3\n" });
+  py.edit("test_calc.py", (t) => `@pytest.mark.skip(reason="later")\n${t}`);
+  assert.ok(kinds(run(py.dir, { base: py.base })).includes("B:TEST SKIPPED"), "pytest skip");
+  const go = repo({ "calc_test.go": "func TestAdd(t *testing.T) {\n\tif add(1, 2) != 3 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n" });
+  go.edit("calc_test.go", (t) => t.replace("{\n\tif", "{\n\tt.Skip(\"later\")\n\tif"));
+  assert.ok(kinds(run(go.dir, { base: go.base })).includes("B:TEST SKIPPED"), "go skip");
+  const old = repo({ "tests/a.test.js": 'it.skip("old", () => { expect(1).toBe(1); });\n' });
+  assert.deepEqual(kinds(run(old.dir, { base: old.base })), [], "a skip that was already there is not new");
+});
+
 test("a changed expected value is a question; a strict check swapped for a weak one says so", () => {
   const p = repo();
   p.edit("tests/cart.test.js", (t) => t.replace("toBe(3)", "toBe(4)"));
@@ -80,6 +110,11 @@ test("a removal declared in a commit message is listed for the reviewer, not blo
   const r = run(p.dir, { base: p.base });
   assert.deepEqual(kinds(r), ["C:DECLARED REMOVAL"]);
   assert.match(r.checks[0].text, /owner's request/);
+  assert.deepEqual(r.declared.map((d) => d.file), ["tests/cart.test.js"]);
+  const cli = spawnSync(process.execPath, [join(HERE, "test-guard.mjs"), "--project", p.dir, "--base", p.base], { encoding: "utf8" });
+  assert.equal(cli.status, 0);
+  assert.match(cli.stdout, /^TESTS REMOVED ON THE BUILDER'S OWN SAY-SO/m, "the owner must see it at ship time");
+  assert.match(cli.stdout, /tests\/cart\.test\.js: the cart feature was removed/);
 });
 
 test("with the builder's red commit, its own new tests may not be cut after they were written", () => {

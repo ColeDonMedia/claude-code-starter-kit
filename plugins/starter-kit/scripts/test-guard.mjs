@@ -23,7 +23,12 @@ const STRICT = /\.to(Be|Equal|StrictEqual|Match|MatchObject|Throw|HaveBeenCalled
 const COMMENT = /^\s*(\/\/|#|\/\*|\*|--)/;
 
 const git = (project, ...a) => spawnSync("git", ["-C", project, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
-const live = (text) => String(text).split(/\r?\n/).filter((l) => l.trim() && !COMMENT.test(l));
+// Block comments that start a line are cut out first (a commented-out test needs no leading star on its inner lines). An unclosed
+// one runs to the end of the file.
+const BLOCK_COMMENT = /^[ \t]*\/\*[\s\S]*?(?:\*\/|(?![\s\S]))/gm;
+const live = (text) => String(text).replace(BLOCK_COMMENT, "").split(/\r?\n/).filter((l) => l.trim() && !COMMENT.test(l));
+// A test switched off without being deleted.
+const SKIP = /\b(describe|it|test|context|suite|specify)\.(skip|todo|fixme)\b|\b(xit|xdescribe|xtest|xcontext)\s*\(|@pytest\.mark\.(skip|xfail)\b|\bpytest\.skip\s*\(|@unittest\.skip\w*\b|\bt\.Skip(f|Now)?\s*\(|@Disabled\b|#\[ignore\b/;
 const count = (lines, re) => lines.filter((l) => re.test(l)).length;
 // Lines in `a` that are not in `b` (each copy counted once).
 function minus(a, b) {
@@ -61,10 +66,15 @@ function compare(project, from, when) {
       const [c0, c1, a0, a1] = [count(before, CASE), count(after, CASE), count(before, ASSERT), count(after, ASSERT)];
       if (c1 < c0) problems.push(["FEWER TESTS", `it had ${c0} tests and now has ${c1}`]);
       if (a1 < a0) problems.push(["FEWER ASSERTIONS", `it had ${a0} assertions and now has ${a1}`]);
+      const skipped = minus(after, before).filter((l) => SKIP.test(l));
+      if (skipped.length) problems.push(["TEST SKIPPED", `${skipped.length} test(s) were switched off (${skipped[0].trim().slice(0, 60)}); a skipped test proves nothing`]);
     }
     if (problems.length) {
       const why = declared.get(oldPath);
-      if (why) push("check", "DECLARED REMOVAL", `${problems.map((p) => p[1]).join("; ")}, declared in a commit message: "${why}". Check the reason holds and tell the owner.`);
+      if (why) {
+        push("check", "DECLARED REMOVAL", `${problems.map((p) => p[1]).join("; ")}, declared in a commit message: "${why}". Check the reason holds and tell the owner.`);
+        found[found.length - 1].why = why;
+      }
       else for (const [kind, text] of problems) push("block", kind, `${text}. Tests are what prove the app works: put them back, or if the owner agreed to drop them, declare it in a commit message line "Test-removed: ${oldPath}: <why>".`);
       continue;
     }
@@ -82,7 +92,12 @@ export function run(project, { base, red } = {}) {
   project = resolve(project);
   const seen = new Set();
   const all = [...compare(project, base, ""), ...(red ? compare(project, red, " (since the failing tests were written)") : [])].filter((f) => !seen.has(`${f.file}:${f.kind}`) && seen.add(`${f.file}:${f.kind}`));
-  return { blocking: all.filter((f) => f.level === "block").map(({ kind, text }) => ({ kind, text })), checks: all.filter((f) => f.level === "check").map(({ kind, text }) => ({ kind, text })) };
+  return {
+    blocking: all.filter((f) => f.level === "block").map(({ kind, text }) => ({ kind, text })),
+    checks: all.filter((f) => f.level === "check").map(({ kind, text }) => ({ kind, text })),
+    // removals the builder declared itself: the owner is the only one who can accept them, so they are shown on their own
+    declared: all.filter((f) => f.kind === "DECLARED REMOVAL").map(({ file, why }) => ({ file, why })),
+  };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
@@ -101,6 +116,10 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   }
   if (r && a.includes("--json")) console.log(JSON.stringify(r));
   else if (r) {
+    if (r.declared.length) {
+      console.log("TESTS REMOVED ON THE BUILDER'S OWN SAY-SO (the owner must confirm each one before shipping):");
+      for (const d of r.declared) console.log(`  - ${d.file}: ${d.why}`);
+    }
     for (const b of r.blocking) console.log(`BLOCKING ${b.kind}: ${b.text}`);
     for (const c of r.checks) console.log(`CHECK ${c.kind}: ${c.text}`);
     if (!r.blocking.length && !r.checks.length) console.log("OK: no test was deleted, cut down or changed.");

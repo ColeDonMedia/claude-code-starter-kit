@@ -8,7 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ColeDonMedia/claude-code-starter-kit/actions/workflows/tests.yml"><img src="https://github.com/ColeDonMedia/claude-code-starter-kit/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a></p>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F28C28"></a>
+  <img alt="Platform: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2B2F36">
+  <a href="CHANGELOG.md"><img alt="Version (the stable channel)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FColeDonMedia%2Fclaude-code-starter-kit%2Fstable%2Fplugins%2Fstarter-kit%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=E8691F"></a>
+  <a href="https://github.com/ColeDonMedia/claude-code-starter-kit/actions/workflows/tests.yml"><img src="https://github.com/ColeDonMedia/claude-code-starter-kit/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+</p>
 
 <p align="center">
   <a href="#install">Install</a> ·

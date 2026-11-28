@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [18, 24]
+        node: [20, 24]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -40,7 +40,9 @@ jobs:
       # runs three more times here, so a test that passes only by luck or timing fails before anyone receives the release.
       - name: new and changed tests, three more times
         env:
-          BEFORE: ${{ github.event.before }}
+          # A push has event.before; a pull request has no before, so its base commit is used (not HEAD~1, which would
+          # miss every test file changed earlier in the same pull request).
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$BEFORE"
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=$(git rev-parse HEAD~1); fi

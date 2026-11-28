@@ -17,7 +17,13 @@
 // This stops "done" from being a claim: the notes have to match git and the files.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+
+// Inside the project by path, not by prefix: "/proj-other" starts with "/proj" but is a different folder.
+const inside = (root, p) => {
+  const r = relative(resolve(root), p);
+  return r === "" || (r.split(/[\\/]/)[0] !== ".." && !isAbsolute(r));
+};
 
 export function checkRoadmap(root) {
   const file = join(root, "ROADMAP.md");
@@ -57,7 +63,7 @@ export function checkRoadmap(root) {
       if (job) {
         const rel = job[1].trim();
         const p = resolve(root, rel);
-        const text = p.startsWith(resolve(root)) && existsSync(p) ? readFileSync(p, "utf8") : null;
+        const text = inside(root, p) && existsSync(p) ? readFileSync(p, "utf8") : null;
         const jobLine = new RegExp(`^\\s{2}${job[2].replace(/\./g, "\\.")}:\\s*$`, "m");
         if (!/^\.github[\\/]workflows[\\/][^\\/]+\.ya?ml$/i.test(rel)) problems.push(`"${name}": criterion "${cn}" says ci: but ${rel} is not a GitHub workflow file`);
         else if (text === null) problems.push(`"${name}": criterion "${cn}" points to workflow ${rel}, which does not exist`);
@@ -66,7 +72,7 @@ export function checkRoadmap(root) {
       } else if (t) {
         const [rel, ...rest] = t[1].split("::");
         const p = resolve(root, rel.trim());
-        if (!p.startsWith(resolve(root)) || !existsSync(p)) problems.push(`"${name}": criterion "${cn}" points to test file ${rel.trim()}, which does not exist`);
+        if (!inside(root, p) || !existsSync(p)) problems.push(`"${name}": criterion "${cn}" points to test file ${rel.trim()}, which does not exist`);
         else if (rest.length) {
           const testName = rest.join("::").trim().replace(/^["'`]|["'`]$/g, "");
           if (testName && !readFileSync(p, "utf8").includes(testName)) problems.push(`"${name}": ${basename(rel.trim())} has no test named "${testName.slice(0, 50)}"`);

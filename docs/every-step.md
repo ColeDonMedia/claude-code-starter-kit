@@ -413,13 +413,12 @@ These hooks run automatically around every command and file change, in every wor
   (`git reset --hard`, database resets, `curl | sh`).
 - **Secret guard:** scans what's about to leave in a commit, push, pull request, publish or deploy for keys, `.env` files and your private
   terms. If git can't show it what is leaving, it asks you.
-- **Read guard:** asks you before Claude's Read or Grep tool opens a file that usually holds keys (`.env`, `.pem`, cloud logins).
 - **Package guard:** looks up each package before install; one that doesn't exist is blocked, a brand-new or barely used one asks you.
 - **Database guard:** blocks connecting to any database that isn't on your computer.
 - **Push gate:** blocks pushes and deploys until the pre-ship scan passed for that exact commit.
 - **Plan gate:** in a new project, blocks app code until a plan is approved.
-- **File and web guards:** stop Claude reading the key files in your home folder, editing the kit's own files, and sending keys
-  inside a web address.
+- **File and web guards:** stop Claude reading key files (`.env` files and keys in any project folder, and the logins in your home
+  folder, through setup's deny rules), editing the kit's own files, and sending keys inside a web address.
 - **Agent rules:** only the conductor starts builders and reviewers, and no review starts on a weaker model than its job needs.
 
 **After a command or edit:**

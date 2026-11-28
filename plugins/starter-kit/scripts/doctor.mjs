@@ -17,8 +17,11 @@ import { readLog } from "./flight-lib.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const MIN_NODE = 18;
-// The deny rules /starter-kit:init writes for credential files in the home folder (keep in step with commands/init.md).
-export const CREDENTIAL_DENY = ["Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.azure/**)", "Read(~/.config/gcloud/**)", "Read(~/.gnupg/**)", "Read(~/.kube/**)", "Read(~/.docker/config.json)", "Read(~/.git-credentials)", "Read(~/.config/gh/**)", "Read(~/.npmrc)", "Read(~/.pypirc)", "Read(~/.netrc)", "Read(~/.claude/.credentials.json)", "Edit(~/.bashrc)", "Edit(~/.zshrc)", "Edit(~/.profile)"];
+// The deny rules /starter-kit:init writes for key files in the project (any folder, since 2.27.0) and credential files in the home
+// folder (keep in step with commands/init.md). A project set up by an older kit is told which ones it lacks.
+export const CREDENTIAL_DENY = ["Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)",
+  "Read(./**/*.p12)", "Read(./**/*.pfx)", "Read(./**/*.keystore)", "Read(./**/*.jks)", "Read(./**/*.tfstate)", "Read(./**/*.tfstate.backup)",
+  "Read(./**/*service-account*.json)", "Read(./**/*serviceAccount*.json)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.azure/**)", "Read(~/.config/gcloud/**)", "Read(~/.gnupg/**)", "Read(~/.kube/**)", "Read(~/.docker/config.json)", "Read(~/.git-credentials)", "Read(~/.config/gh/**)", "Read(~/.npmrc)", "Read(~/.pypirc)", "Read(~/.netrc)", "Read(~/.claude/.credentials.json)", "Edit(~/.bashrc)", "Edit(~/.zshrc)", "Edit(~/.profile)"];
 
 export async function diagnose(project) {
   const checks = [];

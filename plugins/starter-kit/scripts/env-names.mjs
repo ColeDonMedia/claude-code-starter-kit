@@ -1,5 +1,6 @@
 // Which settings a project's .env files define, by NAME only: whether each is set or empty, never its value. This is how Claude
-// checks the settings without opening a file of keys (the read guard asks before that). bundle-scan.mjs reuses the parser.
+// checks the settings without opening a file of keys (setup's deny rules keep its file tools out of them). bundle-scan.mjs reuses
+// the parser.
 //   node env-names.mjs --project <dir> [--json]
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

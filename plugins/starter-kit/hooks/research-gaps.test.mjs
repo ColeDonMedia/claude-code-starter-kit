@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hookPath } from "../scripts/test-via-gate.mjs";
-import { pipeline } from "./gate.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = realpathSync(mkdtempSync(join(tmpdir(), "research-data-")));
@@ -46,38 +45,17 @@ function hook(file, dir, payload, env = {}) {
   return { decision, out: r.stdout + r.stderr };
 }
 
-test("the Read tool asks before opening a file that holds keys", () => {
-  const dir = project();
-  for (const f of [".env", ".env.production", "certs/server.pem", join(dir, ".env.local"), "C:\\Users\\u\\.aws\\credentials"]) {
-    const r = hook("read-guard.mjs", dir, { tool_name: "Read", tool_input: { file_path: f } });
-    assert.equal(r.decision, "ask", f);
-    assert.match(r.out, /env-names\.mjs/, "the reason points to the names-only script");
-  }
-  for (const f of ["src/app.js", ".env.example", join(dir, "README.md"), "id_rsa.pub"]) {
-    assert.equal(hook("read-guard.mjs", dir, { tool_name: "Read", tool_input: { file_path: f } }).decision, "allow", f);
-  }
-});
-
-test("the Grep tool asks when it is pointed at key files by path or by pattern", () => {
-  const dir = project();
-  const grep = (input) => hook("read-guard.mjs", dir, { tool_name: "Grep", tool_input: { pattern: "KEY", ...input } }).decision;
-  assert.equal(grep({ path: ".env" }), "ask");
-  assert.equal(grep({ glob: ".env*" }), "ask");
-  assert.equal(grep({ glob: "**/*.pem" }), "ask");
-  assert.equal(grep({ path: "src" }), "allow");
-  assert.equal(grep({ glob: "*.ts" }), "allow");
-  assert.equal(grep({}), "allow");
-});
-
-test("reads go to the read guard alone, wired in hooks.json, so ordinary reads stay fast", () => {
-  assert.deepEqual(pipeline("read", { tool_name: "Read", tool_input: { file_path: ".env" } }), ["read-guard"]);
+test("setup's deny rules keep Claude's file tools out of key files anywhere in the project, at no cost per read", async () => {
+  // Deny rules hold in every permission mode and Claude Code applies Read rules to Grep and Glob too (best effort, per its docs),
+  // with no hook process per read. Until 2.27.0 they covered only the top folder's .env files, .pem and .key.
+  const { CREDENTIAL_DENY } = await import("../scripts/doctor.mjs");
+  for (const rule of ["Read(./**/.env)", "Read(./**/.env.*)", "Read(./**/*.tfstate)", "Read(./**/*service-account*.json)", "Read(./**/*.p12)", "Read(./**/*.pfx)"])
+    assert.ok(CREDENTIAL_DENY.includes(rule), `${rule} is not in setup's list`);
   const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse;
-  const entry = pre.find((e) => e.matcher === "Read|Grep");
-  assert.ok(entry, "a PreToolUse entry for Read and Grep");
-  assert.match(entry.hooks[0].command, /gate\.mjs" read$/);
+  assert.ok(!pre.some((g) => g.matcher.split("|").includes("Read")), "no hook process runs for reads");
 });
 
-test("the shell guard and the read guard use one list: a private key file asks in both", () => {
+test("the shell guard uses the one shared list of key files: a private key file asks", () => {
   const dir = project();
   const shell = (command) => hook("safety-guard.mjs", dir, { tool_name: "Bash", tool_input: { command } }).decision;
   assert.equal(shell("cat certs/server.pem"), "ask");

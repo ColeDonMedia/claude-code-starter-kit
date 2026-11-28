@@ -7,10 +7,12 @@ fails if this file has no entry for the current version.
 ## [2.27.0] — 2026-11-28
 Research into what AI-built apps actually ship with found the worst failures are ones the owner can't see. The owner approved the
 top five changes it ranked. Each closes a hole with a check a script can prove, and each was a failing test first.
-- **Read guard.** Claude's Read and Grep tools now ask before opening a file that usually holds keys (`.env`, `.pem`, `.key`,
-  service-account files, Terraform state, SSH keys, cloud logins); examples and templates pass. Shell reads already asked. One
-  shared list (`scripts/secret-files.mjs`) now serves both guards, so `cat server.pem` asks too. `scripts/env-names.mjs` lists a
-  project's settings by name, never by value. Cost: about 0.3 s before each read or search on a Windows computer (Node starting).
+- **Key files in every folder.** Setup's deny rules kept Claude's file tools out of the top folder's `.env` files, `.pem`, `.key`
+  and the home folder's logins. They now cover key files in every folder: `.env` files, `.p12`, `.pfx`, keystores,
+  service-account files and Terraform state. The doctor names any rule a project lacks, so projects set up by an older kit hear
+  about it. Deny rules cost nothing per read; a hook on every read (tried first, about 0.3 s each) was dropped for that reason.
+  The shell guard's list of such files moved into `scripts/secret-files.mjs` and grew the same way, so `cat server.pem` now asks.
+  `scripts/env-names.mjs` lists a project's settings by name, never by value.
 - **Bundle scan** (`scripts/bundle-scan.mjs`). Blocks a secret key in the files visitors download (`dist`, `build`, `out`,
   `.next/static` ...), a Supabase service-role key (the anon key passes), and a public setting (`NEXT_PUBLIC_`, `VITE_`,
   `EXPO_PUBLIC_` ...) whose name says secret or whose value is a secret key. Asks about Google keys and public TOKEN or KEY settings.
@@ -28,8 +30,8 @@ top five changes it ranked. Each closes a hole with a check a script can prove, 
   `ship-mark.mjs` re-runs them and refuses to record a pass while any of them blocks. The builder, reviewer and security reviewer run
   them on every feature.
 - The research's other ranked changes and its verdicts on the plan are recorded as open items in the improvement plan.
-- Unit-tested on Windows. Not tried in a live build: false alarms in real projects and the read guard's cost over a whole build
-  are unmeasured.
+- Unit-tested on Windows. Not tried in a live build: false alarms in real projects are unmeasured, and so is how
+  reliably Claude Code applies the deny rules to its search tools.
 
 ## [2.26.0] — 2026-11-28
 The owner asked for the leanest, cleanest code the kit can produce ("measure twice, cut once") at a lower token cost.

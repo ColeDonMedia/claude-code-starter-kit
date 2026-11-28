@@ -114,14 +114,14 @@ matching, done on this computer: no model, no network, no tokens.
 
 - **Credential files.** Setup adds deny rules so Claude's file tools can't read the keys in your home folder (`~/.ssh`, `~/.aws`,
   `~/.azure`, `~/.config/gcloud`, `~/.gnupg`, `~/.kube`, Docker, git and GitHub credentials, `.npmrc`, `.pypirc`, `.netrc`, and
-  Claude's own login), or edit your shell start-up files. The doctor says when a project is missing them.
-- **Read guard (since 2.27.0).** Inside the project too, Claude's Read and Grep tools ask you before opening a file that usually
-  holds keys: `.env` files, `.pem` and `.key` files, service-account files, Terraform state, SSH keys and cloud logins. Examples and
-  templates (`.env.example`) pass. Building an app never needs a key's value, and a key Claude has read is a key it can use: in 2026
-  an agent found a full-access token in an unrelated file and deleted a company's production database and its backups with it.
-  To see which settings exist, Claude runs `env-names.mjs`, which prints names only. Shell commands that read such files already
-  asked; the guard and the shell guard share one list (`secret-files.mjs`). The cost: about 0.3 seconds before each read or
-  search, measured on a Windows computer, nearly all of it starting Node.
+  Claude's own login), or edit your shell start-up files. Inside the project they cover the key files in every folder (since
+  2.27.0; before, only the top folder's `.env` files): `.env` files, `.pem`, `.key`, `.p12`, `.pfx`, keystores, service-account
+  files and Terraform state. Building an app never needs a key's value, and a key Claude has read is a key it can use: in 2026 an
+  agent found a full-access token in an unrelated file and deleted a company's production database and its backups with it. To
+  see which settings exist, Claude runs `env-names.mjs`, which prints names only. Deny rules hold in every permission mode, cost
+  nothing per read, and Claude Code applies them to its search tools too (best effort, by its own docs). The doctor says when a
+  project is missing any of them, including a project set up by an older kit. Shell commands that read such files ask you first;
+  that list is `secret-files.mjs`.
 - **Fetch guard.** A web address that carries an API key, a token or a term from your private list is refused: the address
   itself would be the leak. Addresses at throwaway capture services (webhook.site, requestbin, ngrok and the like) and addresses
   with a long encoded value ask you first.

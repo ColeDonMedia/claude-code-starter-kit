@@ -124,8 +124,7 @@ test("file guard: the kit's installed files, its plan markers and the pre-ship p
 
 // ---------- shell tools no hook watched ----------
 test("the Monitor tool and terminal tools are shell tools: hooks.json sends them to the guards, and the guards decide", () => {
-  // The entries that run the shell guards ("gate.mjs pre"); since 2.27.0 Read and Grep have their own entry (gate.mjs read).
-  const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse.filter((h) => /gate\.mjs" pre$/.test(h.hooks[0].command));
+  const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse;
   const matches = (name) => pre.some((h) => (/^[\w|, -]+$/.test(h.matcher) ? h.matcher.split("|").includes(name) : new RegExp(h.matcher).test(name)));
   for (const t of ["Bash", "PowerShell", "Monitor", "mcp__terminal__run_in_terminal", "mcp__other__run_in_terminal"]) assert.ok(matches(t), `${t} is not sent to the guards`);
   assert.ok(!matches("Read") && !matches("TodoWrite"), "the shell matcher must not catch other tools");

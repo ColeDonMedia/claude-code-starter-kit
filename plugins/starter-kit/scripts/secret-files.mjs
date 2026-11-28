@@ -1,5 +1,6 @@
-// Which files usually hold keys, passwords or tokens: one list for every guard that asks before such a file is read, copied or
-// uploaded (the shell guard for `cat .env`, the read guard for Claude's own Read and Grep tools). Example and template files pass.
+// Which files usually hold keys, passwords or tokens: the list the shell guard asks about before a command reads, copies or
+// uploads one. Claude's own Read and Grep tools are kept out of the same files by the deny rules setup writes (doctor.mjs
+// CREDENTIAL_DENY), which cost nothing per read. Example and template files pass.
 // In 2026 an agent that hit a permission error found a full-access token in an unrelated file and used it to delete a production
 // database and its backups; building an app never needs a key's value, so reading one is the owner's call.
 const NAMES = [
@@ -21,11 +22,4 @@ export function isSecretFile(path) {
   const p = String(path ?? "").trim().replace(/^["']|["']$/g, "").replace(/\\/g, "/").replace(/\/+$/, "");
   if (!p || EXAMPLE.test(p)) return false;
   return SECRET_NAME.test(p) || SECRET_DIR.test(p);
-}
-
-// A search pattern for file names (a Grep tool `glob`, `rg -g`) that picks out such files on purpose.
-export function globTargetsSecrets(glob) {
-  const g = String(glob ?? "");
-  if (!g || /example|sample|template/i.test(g)) return false;
-  return /(^|[\/{,*])\.env\b|[.{,](pem|key|p12|pfx|tfstate)\b|id_(rsa|dsa|ecdsa|ed25519)|credentials|service[-_]?account|\.(netrc|npmrc|pypirc)\b/i.test(g);
 }

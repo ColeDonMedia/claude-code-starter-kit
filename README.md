@@ -370,7 +370,7 @@ How models are picked: [which model does what](docs/how-it-works.md#which-model-
 | Push gate | Pushes and deploys before the pre-ship scan passes for that exact commit |
 | Database guard | Connecting to any database that isn't on your computer |
 | Model check | A review started on a weaker model than its job needs |
-| File and web guards | Claude reading your key files (it asks first, `.env` files in the project included), or keys leaving in a web address; warns about injected orders in pages |
+| File and web guards | Claude reading your key files (`.env` files and keys in any project folder, and your logins), or keys leaving in a web address; warns about injected orders in pages |
 | Built-in scanners | Known flaws and malware in dependencies, unsafe workflows, Dockerfiles and Compose files, missing headers; keys that would reach visitors' browsers, database rules open to anyone, and tests deleted or weakened to make a change pass |
 
 The guards prove they are running at the start of each session. Details: [Safety and security](docs/safety.md).

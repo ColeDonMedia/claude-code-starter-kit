@@ -7,15 +7,16 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 3 rule sheets (`rules/`, read by the builder on demand),
-  24 hook scripts (`gate.mjs` runs the rest), 71 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 71 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
 - Decisions the owner delegated on 2026-11-27 are recorded as Claude's: D7, D8, D9, D11, D12 (see the plan).
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.27.0 (research "Vibe coding gaps and safeguards", owner said "Yes, build them" to its top five): read guard on Read and Grep
-  for key files (`hooks/read-guard.mjs`, one list in `scripts/secret-files.mjs`, `env-names.mjs`); `bundle-scan.mjs`,
+- 2.27.0 (research "Vibe coding gaps and safeguards", owner said "Yes, build them" to its top five): setup's deny rules cover key
+  files in every project folder (`doctor.mjs` CREDENTIAL_DENY; a hook per read was tried and dropped: 0.3 s each), the shell
+  guard's list in `scripts/secret-files.mjs`, `env-names.mjs`; `bundle-scan.mjs`,
   `test-guard.mjs` (the builder commits a RED COMMIT first) and `access-check.mjs`, run by the scan (steps 3-5) and re-run by
   `ship-mark.mjs`, which refuses on BLOCKING; the secret guard asks when git fails (G-2). Unit-tested on Windows
   (`hooks/research-gaps.test.mjs` plus one test file per script).
@@ -24,9 +25,9 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.24.0: running-cost check. 2.23.0: review of 2.18-2.22. 2.18-2.22: none tried live. 2.17.0 conductor: live in trial 3.
 
 ## Not verified (be honest about this)
-- 2.27.0: false alarms of the three new checks on real projects; the read guard's cost over a whole build (measured 0.3 s per read
-  here, Node start-up); whether the builder really commits its red tests first. Claude Code's per-hook `if` filter would make reads
-  free, but the docs don't say how it matches Read and Grep paths or what older versions do with it: try it in a trial (G-6).
+- 2.27.0: false alarms of the three new checks on real projects; whether the builder really commits its red tests first; whether
+  `Read(./**/.env)` also matches the top folder and how reliably Claude Code applies Read deny rules to Grep and Glob ("best
+  effort" in its docs). Try both in a trial with a canary `.env` value (G-6).
 - 2.26.0: whether builds come out leaner or cheaper; whether the builder opens a rule sheet when told to.
 - Everything from 2.18 on is untried in a live build (M-14, S-12, T-1). macOS and Linux pass the unit tests on GitHub only.
 - 2.25.0: that Claude Code sends Monitor and `mcp__*__run_in_terminal` calls to a regex matcher is from the docs, not seen live.
@@ -43,7 +44,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 
 ## Do this first next session
 1. T-1: start trial 3's next session on this version; compare review rounds and Opus share with milestone 1. Note the CUT LIST, the
-   RED COMMIT, the WEIGHT lines, any read-guard questions and any false BLOCKING line from the new checks.
+   RED COMMIT, the WEIGHT lines, and any false BLOCKING line from the new checks; run the doctor on that project.
 2. Check the first weekly `recipes` run. 3. Confirm `...@stable` installs and follows stable. 4. V9/V10 from the docs.
 
 ## Rules that must not regress

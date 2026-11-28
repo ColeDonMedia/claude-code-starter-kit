@@ -41,7 +41,11 @@ into a project's history, never invent a name, and never change the computer-wid
 
 ## 4. Permissions (`.claude/settings.json`)
 Merge into the existing file if there is one; never drop existing entries.
-- deny (add without asking — these only restrict): `Read(./.env)`, `Read(./.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, and the
+- deny (add without asking — these only restrict): the key files anywhere in the project, `Read(./.env)`, `Read(./.env.*)`,
+  `Read(./**/.env)`, `Read(./**/.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/*.p12)`, `Read(./**/*.pfx)`,
+  `Read(./**/*.keystore)`, `Read(./**/*.jks)`, `Read(./**/*.tfstate)`, `Read(./**/*.tfstate.backup)`, `Read(./**/*service-account*.json)`,
+  `Read(./**/*serviceAccount*.json)` (to see which settings exist, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/env-names.mjs" --project .`:
+  names only, never values), and the
   credential files in the user's home, which the file tools could otherwise read without any shell guard seeing it:
   `Read(~/.ssh/**)`, `Edit(~/.ssh/**)`, `Read(~/.aws/**)`, `Read(~/.azure/**)`, `Read(~/.config/gcloud/**)`, `Read(~/.gnupg/**)`,
   `Read(~/.kube/**)`, `Read(~/.docker/config.json)`, `Read(~/.git-credentials)`, `Read(~/.config/gh/**)`, `Read(~/.npmrc)`,

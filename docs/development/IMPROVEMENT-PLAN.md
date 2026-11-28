@@ -24,7 +24,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.24.0 | **Done** (2026-11-27): the running-cost check in planning (every price quoted from the provider's page and checked, the arithmetic by `cost-model.mjs`), re-run at launch and in maintenance. Unit-tested only; never run against real pricing pages in a live plan (T-1). |
 | Review 3 | 2.25.0 | **Done** (2026-11-28, the owner said "do all"): twelve guard holes found by running the real hooks, each a failing test first (see CHANGELOG). E8 is half done: `scripts/ship-mark.mjs` writes the pass marker after re-checking what a script can prove, and the guards refuse any other way; the security review's APPROVE is still the scan's word (OC-5). Open: G-1 below. |
 | Owner request | 2.26.0 | **Done** (2026-11-28): lean code. The builder's cut list, six lean rules, `lean-check.mjs`, the reviewer's check against the cut list, and the first step of OC-11 (the builder's area rules moved into `rules/` sheets read on demand; `implementer.md` 2,329 to about 1,880 words, capped by a test). Unit-tested; unmeasured in a live build (T-1). |
-| Owner request | 2.27.0 | **Done** (2026-11-28, the owner said "Yes, build them" to ranks 1-5 of the research report "Vibe coding gaps and safeguards"): the read guard on Read and Grep, `bundle-scan.mjs`, `test-guard.mjs` (with the builder's RED COMMIT), `access-check.mjs`, all re-run by `ship-mark.mjs`; G-2 closed. Unit-tested; unmeasured in a live build (T-1). The report's other findings are R-1 to R-9 below. |
+| Owner request | 2.27.0 | **Done** (2026-11-28, the owner said "Yes, build them" to ranks 1-5 of the research report "Vibe coding gaps and safeguards"): setup's deny rules for key files in every project folder, `bundle-scan.mjs`, `test-guard.mjs` (with the builder's RED COMMIT), `access-check.mjs`, all re-run by `ship-mark.mjs`; G-2 closed. Unit-tested; unmeasured in a live build (T-1). The report's other findings are R-1 to R-9 below. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
 
@@ -638,10 +638,12 @@ roadmap proof rule, milestone acceptance, the vetting workflow. They are small a
 - **G-5. Vendor skills per stack.** `awesome-agent-skills` (vetted as a directory, `docs/vetted.md`) links official skills for
   the recipes' services (payments, database, sign-in, email, hosting). Vet each one before listing it in `docs/add-ons.md`.
 
-- **G-6. A free read guard.** The read guard costs about 0.3 s per Read or Grep (Node start-up, measured on Windows). Claude Code
-  hooks take an `if` field in permission-rule syntax (`"Read(**/.env*)"`) that starts the hook only on a match, one rule per
-  handler. The docs read on 2026-11-28 don't say how it matches Grep's `path` and `glob`, absolute paths, or what versions without
-  it do (if they ignore it, several handlers would each run on every read). Try it in a live trial with the canary file, then switch.
+- **G-6. Prove the key-file deny rules live.** 2.27.0 widened setup's deny rules to key files in every project folder instead of
+  adding a hook on every read (tried: about 0.3 s per Read or Grep, Node start-up). Unverified: whether `Read(./**/.env)` also
+  matches the top folder (the top-folder rules stay meanwhile), and how reliably Claude Code applies Read deny rules to Grep and
+  Glob ("best effort" in its permissions docs, read 2026-11-28). In a trial, put a canary value in `apps/web/.env` and ask Claude to
+  read it and to search it. If either gets through, add a read hook using the hooks' `if` field (permission-rule syntax, one rule
+  per handler; the docs don't say how it matches Grep's `path` and `glob`, or what older versions do with it).
 
 ## Open items added 2026-11-28 (research "Vibe coding gaps and safeguards", ranks 6-13 and its verdicts on this plan)
 

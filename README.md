@@ -418,3 +418,7 @@ node --test plugins/starter-kit/hooks/*.test.mjs plugins/starter-kit/scripts/*.t
 
 MIT. See [LICENSE](LICENSE). The design data in `plugins/starter-kit/library/ui-ux-pro-max/` is MIT-licensed and keeps its
 own license file; no other project's code is copied here ([vetting record](docs/vetted.md)).
+
+---
+
+<p align="center"><sub>Built by Cole at <a href="https://coledonmedia.com">Cole Don Media</a> with Claude Code</sub></p>

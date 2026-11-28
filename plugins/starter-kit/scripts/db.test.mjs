@@ -45,6 +45,12 @@ const DENY = [
   `npx supabase db push`,
   `python manage.py migrate --settings=app.settings && DJANGO_SETTINGS_MODULE=app.settings.prod python manage.py migrate`,
   `cd api && psql postgres://u@10.1.2.3/app -c "DELETE FROM users;"`,
+  `bash -c "psql postgres://user:pass@prod.db.example.com/app"`,
+  `echo $(psql postgres://user:pass@prod.db.example.com/app)`,
+  `echo "$(psql postgres://user:pass@prod.db.example.com/app)"`,
+  `bash -c "bash -c 'psql postgres://user:pass@prod.db.example.com/app'"`,
+  `eval "psql postgres://user:pass@prod.db.example.com/app"`,
+  `sh -c "DATABASE_URL=postgres://u:p@db.example.com/app npx prisma migrate deploy"`,
 ];
 const ALLOW = [
   `psql postgres://postgres:postgres@localhost:5432/dev -c "select count(*) from users"`,
@@ -61,6 +67,7 @@ const ALLOW = [
   `echo "postgres://u:p@db.prod.example.com/app"`,
   `sqlite3 dev.db "select * from users limit 5"`,
   `npx supabase start`,
+  `bash -c "psql postgres://postgres:postgres@localhost:5432/dev -c 'select 1'"`,
 ];
 const ASK = [
   `psql -h localhost -U postgres dev -c "DROP TABLE users"`,
@@ -96,6 +103,18 @@ test("a migration tool with no explicit target is judged by the project's .env, 
     remote.done();
     local.done();
     unknown.done();
+  }
+});
+test("a local URL in an echo does not hide a migration that falls back to a remote .env, and repeated calls agree", () => {
+  const remote = dir({ ".env": "DATABASE_URL=postgresql://app:pw@db.prod.example.com:5432/app\n" });
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.equal(assessDbCommand("echo postgres://localhost/x && prisma migrate deploy", remote.d).decision, "deny");
+      assert.equal(assessDbCommand("psql postgres://localhost/x -c 'select 1'; prisma migrate deploy", remote.d).decision, "deny", "each command is judged on its own");
+      assert.equal(assessDbCommand("DATABASE_URL=postgres://localhost/x npx prisma migrate deploy", remote.d).decision, "allow");
+    }
+  } finally {
+    remote.done();
   }
 });
 test("host names are read correctly from connection strings", () => {

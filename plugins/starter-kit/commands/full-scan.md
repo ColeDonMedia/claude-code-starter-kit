@@ -54,7 +54,7 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
    A HIGH finding blocks shipping (follow `/starter-kit:db`). List every `accepted-risk` line for the owner, and remind them that the
    live database change is theirs to run from the runbook.
 13. Records, for projects with linked notes or a database: `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` must report the notes consistent
-   (no broken links, nothing relying on a superseded decision), and `schema-map.mjs --project .` and `arch-map.mjs --project .` (when those
+   (no broken links, nothing relying on a superseded decision), and `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project .` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/arch-map.mjs" --project .` (when those
    files exist) must say current. Regenerate with `--write` and say what changed.
 14. Speed: for anything with a screen, build and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/perf-budget.mjs" --dir <build folder>` (with the limits from
    CLAUDE.md's `Speed budget:`), run the speed test (CLAUDE.md's `Speed test:`), then `node "${CLAUDE_PLUGIN_ROOT}/scripts/speed-check.mjs" --project .` and
@@ -64,7 +64,7 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
 15. Design, for anything with a screen: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .`. A missing or incomplete DESIGN.md, or
    colors with unreadable contrast, blocks shipping; fix it.
 16. Size: `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project . --check` (no profile blocks a first launch: set it with the owner).
-   On the user's own computer: run `desktop-check.mjs` (see `/starter-kit:speed`); over budget blocks. Online: run `load-test.mjs` against a
+   On the user's own computer: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/desktop-check.mjs"` (see `/starter-kit:speed`); over budget blocks. Online: run `load-test.mjs` against a
    local copy seeded to the profile's size; BREAKS blocks; NOT REACHED does not block on its own, but for a large or very large profile
    say plainly that the host's staging copy must carry the target before launch, and that the owner runs or approves that test.
 17. Accessibility, for anything with a screen: run CLAUDE.md's `Accessibility test:`, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/a11y-check.mjs" --project .`.
@@ -89,7 +89,7 @@ Rules:
   1–5 and 8 must pass; 6 must APPROVE; 7 must have no FAIL; 9 must have nothing waiting; 10 and 11 must be complete for a first
   public launch; 12 must have no HIGH; 13 must be consistent and current; 14 must be within budget with no FAIL or HIGH; 15 must pass;
   16 must have a profile and no BREAKS or over-budget result; 17 must have no BLOCKING line.
-  ADVICE, MEDIUM and `ACCEPTED` lines do not block, but list them for the owner. If anything fails, fix it and re-run the full sweep.
+  ADVICE, MEDIUM and `ACCEPTED` lines do not block, but list them for the owner. If anything fails, fix it and re-run only the failed steps (plus any step the fix touched); do the full sweep once more just before recording the pass. After 2 failed rounds, stop and tell the owner in plain words what keeps failing and ask how to go on.
 
 When — and only when — every applicable step is green and security-reviewer returned APPROVE, record it
 so the push gate lets the push through: `node "${CLAUDE_PLUGIN_ROOT}/scripts/ship-mark.mjs" --project .`. It re-checks what a

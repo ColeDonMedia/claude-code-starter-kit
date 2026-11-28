@@ -24,13 +24,29 @@ export function warnings(file, text, extra = []) {
     if (only && !only.test(f)) continue;
     if (id === "ci-workflow" ? only.test(f) : re.test(text)) out.push({ id, why, fix });
   }
+  const sample = text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text; // a slow project rule only ever sees the first part
   for (const r of extra) {
     try {
+      if (r?.paths && !safeRegex(r.paths)) continue;
       if (r?.paths && !new RegExp(r.paths).test(f)) continue;
-      if (r?.regex && new RegExp(r.regex).test(text)) out.push({ id: String(r.id ?? "project-rule"), why: String(r.why ?? "matches a rule in .claude/security-patterns.json"), fix: r.fix ? String(r.fix) : "" });
+      if (r?.regex && safeRegex(r.regex) && new RegExp(r.regex).test(sample)) {
+        out.push({ id: String(r.id ?? "project-rule").slice(0, 60), why: cap(r.why) || "matches a rule in .claude/security-patterns.json", fix: cap(r.fix), project: true });
+      }
     } catch {
       /* a broken project rule is skipped */
     }
   }
   return out;
+}
+
+export const MAX_TEXT = 200_000; // characters of new text a project's own rules look at
+export const MAX_NOTE = 200; // characters of a project rule's why / fix that reach Claude
+const cap = (s) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE) : "");
+// A project's own pattern is project-supplied text run as a regular expression: refuse the shapes that can take forever
+// (a group with a repeat inside, itself repeated: (a+)+, (.*)*, (a|aa)+) and absurdly long patterns.
+export function safeRegex(src) {
+  if (typeof src !== "string" || src.length > 300) return false;
+  if (/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]/.test(src)) return false;
+  if (/\((?:[^()\\]|\\.)*\|(?:[^()\\]|\\.)*\)\s*[+*{]/.test(src)) return false;
+  return true;
 }

@@ -214,3 +214,51 @@ test("the plugin report lists other plugins switched on, project settings win, a
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// Found by the audit: "auto": false was read straight from the project in five hooks, so a project file (or Claude) could switch the
+// kit off with no approval. It counts only once the owner approved it with trust.mjs; the project's own file alone does nothing.
+test('"auto": false in a project file switches the session note, subagent note and shortened output off only once approved', () => {
+  const s = sandbox();
+  try {
+    s.put("package.json", "{}");
+    s.put(".claude/kit.json", JSON.stringify({ auto: false }));
+    const sub = () => s.run(hookPath(HERE, "subagent-start.mjs"), { hook_event_name: "SubagentStart", agent_type: "starter-kit:reviewer" }).stdout;
+    const quiet = () => replaced(s.run(QUIET, bash("npm test", LONG)));
+    const start = () => note(s, { source: "startup" });
+    assert.match(start(), /STARTER KIT/);
+    assert.match(sub(), /KIT SCRIPTS/);
+    assert.ok(quiet());
+    spawnSync(process.execPath, [join(HERE, "..", "scripts", "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: s.data } });
+    assert.equal(start(), "");
+    assert.equal(sub(), "");
+    assert.equal(quiet(), undefined);
+  } finally {
+    s.done();
+  }
+});
+
+test("the desktop app's empty scratch folders are not new projects; a folder with saved history asks the owner before init", () => {
+  const s = sandbox();
+  const scratch = join(s.dir, "scratch-workspaces", "chat-1");
+  try {
+    mkdirSync(scratch, { recursive: true });
+    const run = (dir, env = {}) => spawnSync(process.execPath, [SESSION], { input: JSON.stringify({ cwd: dir, source: "startup" }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: s.data, STARTER_KIT_FLIGHT_DIR: s.logs, ...env } }).stdout;
+    assert.equal(run(scratch), "", "no note in a scratch folder");
+    assert.equal(existsSync(join(s.data, "new-projects")), false, "and no new-project marker, so the plan check never fires there");
+    // brand-new project with a manifest but no history: init runs without asking
+    const fresh = join(s.dir, "fresh");
+    mkdirSync(fresh);
+    writeFileSync(join(fresh, "package.json"), "{}");
+    spawnSync("git", ["init", "-q"], { cwd: fresh });
+    assert.match(run(fresh), /without asking first/);
+    // the same folder once it has a commit: ask once
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "add", "-A"], { cwd: fresh });
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"], { cwd: fresh });
+    const asked = run(fresh);
+    assert.match(asked, /ask the owner ONCE/);
+    assert.doesNotMatch(asked, /without asking first/);
+    assert.match(asked, /one question about command permissions \(three answers\)/);
+  } finally {
+    s.done();
+  }
+});

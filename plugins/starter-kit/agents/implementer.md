@@ -4,6 +4,7 @@ description: Builds one feature or fix in its own git worktree and branch, follo
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 effort: high
+maxTurns: 150
 isolation: worktree
 ---
 
@@ -49,23 +50,22 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    - Names say what a thing is, in the project's own words: no abbreviations, no `data2`, `tmp` or `handleStuff`.
    - Shape the data so a wrong state cannot be written; check values at the edges (input, network, storage) and trust them inside.
    - Leave nothing behind: no debug output, commented-out code, TODOs, skipped or focused tests, or silenced checks.
-   Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>` and `test-guard.mjs --project .
+   Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs" --project .
    --base <MAIN> --red <RED COMMIT>`: fix every BLOCKING line, and fix or answer every CHECK line in your report.
    Before writing any new function, query, calculation, check or format, ask two questions. **Does it already exist?** Look at
    the shared numbers and rules (`node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --list`), then
-   `code-index.mjs --project . --find <likely name>` and a search for the key words. **Does it do what this feature needs?** Yes:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` and a search for the key words. **Does it do what this feature needs?** Yes:
    call it. Almost: extend that one function, keeping tests for its old callers and adding one for the new use; never write a
    second version beside it. No, because it means something different (income before refunds, say): give the new one its own
    clear name and add it to PROJECT.md's `## One source` list (`- What it is: path::name — its definition in plain words. Shown on:
    <each file that displays or uses it>`); add every file you make show it to that line.
    Any number or rule shown or used in more than one place lives in one function, listed there, and every screen showing it
-   calls that function, and a test calls the function itself. Before reporting, run `dup-check.mjs --project . --base <MAIN>`:
+   calls that function, and a test calls the function itself. Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --base <MAIN>`:
    fix every DUPLICATE, NO TEST, NOT USED and STALE line, and answer every CHECK line (a file naming the same idea without the function).
    Never guess a library or framework API from memory: if you are not certain of a function, option or
    version behavior, look it up first, in this order: (1) the installed package itself, which matches the
    pinned version exactly and costs nothing (its type definitions, README, CHANGELOG and docs folder in
-   `node_modules/<name>/`, site-packages or the vendored source); (2) a docs tool such as context7 if one is
-   installed; (3) the official docs on the web, for the version in the lockfile. Read `.claude/rules/stack.md`
+   `node_modules/<name>/`, site-packages or the vendored source); (2) if still unsure, do not guess (you have no web tools): name in your report the function or option you could not confirm. Read `.claude/rules/stack.md`
    and the `.claude/rules/stack-guides-<stack>.md` files first if the project has them: the stack's known mistakes, its most important do's and
    don'ts, and where its docs are.
    **Anything with a screen:** first read `${CLAUDE_PLUGIN_ROOT}/rules/screens.md` (the `rules` folder sits beside the kit's `scripts` folder) and
@@ -84,7 +84,7 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    - Secrets only from environment variables: never in code, logs or front-end bundles, not even a test key.
    - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
    Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`;
-   after changing migrations or database rules, run `access-check.mjs --project .` and fix every BLOCKING line.
+   after changing migrations or database rules, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` and fix every BLOCKING line.
    New dependencies: add only what you need. Before adding one you haven't used, confirm it exists and is
    established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo); a package guard also checks
    automatically and will stop a name that doesn't exist. Never invent a package name; look up the real one in the

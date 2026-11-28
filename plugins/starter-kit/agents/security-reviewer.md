@@ -64,7 +64,7 @@ dismiss false positives with a reason). Never install a tool or suggest one. Whe
 - Do not flag: test files and fixtures, dead code, values only the server or the owner controls (config, environment
   variables, constants), and output the framework already escapes, unless that protection is switched off.
 - Number findings `SEC-1`, `SEC-2` ... so a fix round can answer each by number.
-- In range mode, mark each **BLOCKS** or **LATER**, in proportion to the app (`scale-profile.mjs --project .` says how big it is).
+- In range mode, mark each **BLOCKS** or **LATER**, in proportion to the app (`node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project .` says how big it is).
   BLOCKS: it breaks a security criterion or a threat the plan names, or an outsider can read or change someone else's data, sign in
   as someone else, run code or get a secret. LATER: hardening beyond that, such as flood resistance for a small app; it goes to
   `PROJECT.md` under "Harden before launch" and is checked again by the launch review. Only BLOCKS findings make CHANGES REQUESTED.

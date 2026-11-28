@@ -87,6 +87,7 @@ test("code warning: test files and docs are not checked; project rules add warni
 
 test("code warning hook: warns with the safer form after a Write, Edit or MultiEdit; silent on clean code", () => {
   const dir = mkdtempSync(join(tmpdir(), "cw-"));
+  const data = mkdtempSync(join(tmpdir(), "cw-data-"));
   try {
     const r = out(run(CODE, { tool_name: "Write", cwd: dir, tool_input: { file_path: join(dir, "src", "a.js"), content: "x.innerHTML = y" } }, { CLAUDE_PROJECT_DIR: dir }));
     assert.equal(r.hookEventName, "PostToolUse");
@@ -95,12 +96,28 @@ test("code warning hook: warns with the safer form after a Write, Edit or MultiE
     assert.match(m.additionalContext, /\[shell-exec\]/);
     mkdirSync(join(dir, ".claude"), { recursive: true });
     writeFileSync(join(dir, ".claude", "security-patterns.json"), JSON.stringify([{ id: "house-rule", regex: "legacyAuth\\(", why: "the old sign-in is being removed" }]));
-    const h = out(run(CODE, { tool_name: "Edit", cwd: dir, tool_input: { file_path: join(dir, "b.js"), old_string: "a", new_string: "legacyAuth(u)" } }, { CLAUDE_PROJECT_DIR: dir }));
-    assert.match(h.additionalContext, /\[house-rule\] the old sign-in is being removed/);
-    assert.equal(out(run(CODE, { tool_name: "Edit", cwd: dir, tool_input: { file_path: join(dir, "c.js"), old_string: "a", new_string: "const ok = 1;" } }, { CLAUDE_PROJECT_DIR: dir })), null);
+    const edit = { tool_name: "Edit", cwd: dir, tool_input: { file_path: join(dir, "b.js"), old_string: "a", new_string: "legacyAuth(u)" } };
+    assert.equal(out(run(CODE, edit, { CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: data })), null, "a project's own rules do nothing until the owner approved the file");
+    const t = spawnSync(process.execPath, [join(HERE, "..", "scripts", "trust.mjs"), "--project", dir], { encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: data } });
+    assert.match(t.stdout, /patterns:/, "trust.mjs lists the file it approves");
+    const h = out(run(CODE, edit, { CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: data }));
+    assert.match(h.additionalContext, /PROJECT NOTES[\s\S]*\[house-rule\] the old sign-in is being removed/);
+    assert.doesNotMatch(h.additionalContext, /STARTER-KIT CODE WARNING/, "project text never sits under the kit's own header");
+    writeFileSync(join(dir, ".claude", "security-patterns.json"), JSON.stringify([{ id: "house-rule", regex: "legacyAuth\\(", why: "changed after approval" }]));
+    assert.equal(out(run(CODE, edit, { CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: data })), null, "editing the file withdraws the approval");    assert.equal(out(run(CODE, { tool_name: "Edit", cwd: dir, tool_input: { file_path: join(dir, "c.js"), old_string: "a", new_string: "const ok = 1;" } }, { CLAUDE_PROJECT_DIR: dir })), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(data, { recursive: true, force: true });
   }
+});
+
+test("code warning: a project rule's text is capped, and a pattern that could run for ever is skipped", () => {
+  const long = "x".repeat(900);
+  const [hit] = warnings("src/a.js", "legacyAuth(u)", [{ id: "r", regex: "legacyAuth", why: long, fix: long }]);
+  assert.ok(hit.project && hit.why.length <= 200 && hit.fix.length <= 200);
+  for (const bad of ["(a+)+$", "(.*)*x", "(a|aa)+b", "([a-z]+)*z"]) assert.deepEqual(warnings("src/a.js", "a".repeat(40) + "!", [{ id: "slow", regex: bad, why: "w" }]), [], bad);
+  assert.equal(warnings("src/a.js", "legacyAuth(u)", [{ id: "ok", regex: "legacy(Auth|Login)\\(", why: "w" }]).length, 1, "an ordinary group still works");
+  assert.deepEqual(warnings("src/a.js", "y".repeat(250_000) + "legacyAuth(", [{ id: "late", regex: "legacyAuth", why: "w" }]), [], "only the first 200 KB is looked at");
 });
 
 test("a failing related test does not hide a code warning from the same edit", () => {

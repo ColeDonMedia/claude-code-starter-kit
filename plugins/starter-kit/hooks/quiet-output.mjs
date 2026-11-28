@@ -32,7 +32,7 @@ try {
 } catch {
   /* unreadable: defaults */
 }
-if (cfg.quietOutput === false || cfg.auto === false || switchedOff(root, cfg, "auto")) process.exit(0);
+if (cfg.quietOutput === false || switchedOff(root, cfg, "auto")) process.exit(0);
 
 const stderr = typeof tr.stderr === "string" ? tr.stderr : "";
 const size = tr.stdout.length + stderr.length;
@@ -69,7 +69,7 @@ if (!out.trimmed && !err.trimmed) process.exit(0);
 const total = out.total + err.total;
 const kept = out.kept + err.kept;
 const note = `[starter-kit: ${kept} of ${total} lines shown (the start, failures and the summary). Full output: ${logRel}. Read the part you need.]`;
-if (cfg.flightLog !== false) record(root, { ev: "quiet", sid: input.session_id, lines: total, kept });
+if (!switchedOff(root, cfg, "flightLog")) record(root, { ev: "quiet", sid: input.session_id, lines: total, kept });
 process.stdout.write(
   JSON.stringify({
     hookSpecificOutput: {

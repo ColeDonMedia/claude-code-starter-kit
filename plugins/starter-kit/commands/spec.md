@@ -19,7 +19,7 @@ The user is not a programmer: you make the technical choices and explain them in
 none: one message of at most four questions with defaults (include the size question and two or three apps whose look they like,
 or "you pick"), no research agents unless the owner asks, a plan that fits on one screen (what it does, the defaults you chose,
 what it will not do), and a roadmap of one milestone. A detailed request is not a reason to skip this: the owner must see and
-correct your defaults before any code. In a new project a hook refuses app code until `ROADMAP.md` exists.
+correct your defaults before any code. In a new project a hook refuses app code until the owner has approved the plan (step 9 records it).
 
 **Taking over an app that is already partly built** (code but no `ROADMAP.md`, or "finish / continue / pick up this app"): read
 `${CLAUDE_PLUGIN_ROOT}/procedures/spec-takeover.md` and follow it before the steps below. Never start over or re-plan what works.
@@ -56,7 +56,7 @@ For an app meant to be sold or to win users (not a private tool), also read `${C
 run the market check it describes: demand, buyers, gaps, a verdict (**build it**, **build it narrower**, **pivot** or **think
 again**) and the cheapest real demand test. For an app that will be hosted, sold in a store or use paid services, also read
 `${CLAUDE_PLUGIN_ROOT}/procedures/spec-costs.md` and run the cost check: every price from the provider's own page, the arithmetic
-by `cost-model.mjs`. If there are no web tools, say so and continue.
+by `node "${CLAUDE_PLUGIN_ROOT}/scripts/cost-model.mjs"`. If there are no web tools, say so and continue.
 
 ## 4. Choose the stack (new projects only)
 First run `node "${CLAUDE_PLUGIN_ROOT}/scripts/presets.mjs" --match --project .`: the kit has tested recipes for common kinds of
@@ -116,7 +116,7 @@ payments, sign-in, roles, background jobs, email), read it and turn its tests in
 Use the project's existing design system if it has one. Otherwise run `/starter-kit:design`: it looks at the apps the owner likes,
 searches the kit's style library (89 styles, 194 contrast-checked palettes, 74 font pairings) for two or three directions that fit
 the product and those references, shows them side by side for the owner to pick, and writes `DESIGN.md` (Feel, Colors, Type,
-Spacing, Components, Speed feel, Accessibility, References, Quality bar), which must pass `design-check.mjs`. Every later screen follows
+Spacing, Components, Speed feel, Accessibility, References, Quality bar), which must pass `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs"`. Every later screen follows
 this file, and the ui-reviewer scores each screen against it. The accessibility target is WCAG 2.2 AA unless the owner needs more.
 
 ## 8. Present the plan — short, plain words
@@ -164,7 +164,7 @@ this file, and the ui-reviewer scores each screen against it. The accessibility 
 - **Not now** — what is deliberately left for later
 - **Assumptions** — every default you picked, so they can correct any of them
 Before showing it, have it checked once (skip at `prototype` rigor): launch the `challenger` agent in plan mode, with the model
-and effort `model-route.mjs --role challenger --mode plan` prints, giving it the draft plan, the scale profile and the decisions. Fix
+and effort `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --role challenger --mode plan` prints, giving it the draft plan, the scale profile and the decisions. Fix
 what it finds, and bring the owner only the choices that are really theirs.
 Ask the user to approve or correct it. Don't build until they do.
 
@@ -188,6 +188,7 @@ On approval, write the project's memory so any later session can pick up with fu
 - `.claude/ui.json` (anything with a screen): the Screens list as `{ "screens": [{ "path": "/invoices", "name": "Invoices", "parts":
   ["list", "dialog", "messages"], "items": 500 }], "exceptions": [] }`. Parts come from `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --parts`;
   `/invoices/:id` matches any one invoice. Every builder and reviewer works from it.
+- Record the owner's yes (never before it): `node "${CLAUDE_PLUGIN_ROOT}/scripts/plan-approve.mjs" --project .`. In a new project this is what lets app code be written.
 - `HANDOFF.md` and `CHANGELOG.md`: start them as described in `/starter-kit:init` if they don't exist.
 - `.claude/rules/stack.md` when a recipe was used: `node "${CLAUDE_PLUGIN_ROOT}/scripts/presets.mjs" --write <id> --project .` (the
   stack's known mistakes and where its docs are; Claude Code reads it in every session).

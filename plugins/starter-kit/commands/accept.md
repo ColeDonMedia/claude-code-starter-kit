@@ -26,7 +26,7 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    It compares the milestone with ROADMAP.md as first committed and lists DROPPED (an approved feature or criterion gone or
    reworded), SKIPPED (a cited test that never runs), SHARED (one test cited for several criteria) and MANUAL (a high-risk
    criterion checked only by hand). If it lists any, launch the `challenger` in milestone mode with the model and effort
-   `model-route.mjs --project . --role challenger --mode milestone` prints, giving it only that list and the milestone's lines, and asking per item: DROPPED, is the approved promise gone, or only
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --project . --role challenger --mode milestone` prints, giving it only that list and the milestone's lines, and asking per item: DROPPED, is the approved promise gone, or only
    reworded and still tested, and is there an owner decision for it in `DECISIONS.md`? SKIPPED, does the test really never run?
    SHARED, does that one test check each criterion it is cited for? MANUAL, should a test prove it?
    Each gap it confirms: a DROPPED item with no owner decision in `DECISIONS.md` goes to the owner in step 6 as a question; any
@@ -51,8 +51,7 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    and anything that would confuse a first-time user before asking the owner (unticked fixes under the milestone, built with
    `/starter-kit:feature`); the rest go to PROJECT.md `Harden before launch`. A deliberate difference goes into `.claude/ui.json`
    `exceptions` with the reason and who decided (`"by": "owner"` only when the owner said so in words, otherwise `"claude"`).
-4. **Make it easy to try.** Start the app (the run command in CLAUDE.md) and give the user the way in (an address to open, a
-   command, a file). If it can't be started here, say what is missing.
+4. **Make it easy to try.** Start the app (the run command in CLAUDE.md) and give the user the way in (an address to open, a file, or something to click; never a command for them to type). If it can't be started here, say what is missing.
 5. **Say exactly what to try**, in plain words and in order, taken from the acceptance criteria of that milestone's features:
    "Create an account. Sign out and back in. Save a recipe and find it in your list." Five to eight steps at most, each one a thing a
    non-programmer can do and see. Include what they should see if it works, and one line on what the user tester already walked.
@@ -68,4 +67,4 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    - They want changes: add each as an unticked feature under the milestone (so it can't be accepted until built), write what they said
      in `HANDOFF.md`, and carry on with `/starter-kit:feature`. Ask again when the changes are done.
    - If a change alters what the project is for, update the plan and tell them what it adds or delays.
-8. Before any launch the check `roadmap-check.mjs --acceptance` must report nothing waiting.
+8. Before any launch the check `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs" --acceptance` must report nothing waiting.

@@ -1,5 +1,5 @@
 ---
-description: Run yourself, without asking, when the session-start hook says the project isn't set up. Detects the stack, writes CLAUDE.md and hook config, and asks one yes/no about command permissions.
+description: Run yourself when the session-start hook says the project isn't set up (ask the owner first only if it already has saved history). Detects the stack, writes CLAUDE.md and hook config, and asks one question about command permissions, with three answers.
 ---
 
 Set up the current project for the starter kit. Work from what the project actually contains; where
@@ -20,6 +20,7 @@ go.mod, Cargo.toml, Gemfile, pom.xml / build.gradle, *.csproj, composer.json, Ma
 Taskfile, CI workflow files. From them work out the real commands for: install dependencies (for example
 `npm ci`, `pip install -e .`, `bundle install`; a fresh git worktree has none installed), dev/run,
 tests (run once), typecheck or static analysis, lint, build. Note the test runner and whether the project has a UI.
+In a project that already has files, tell the owner in plain words, BEFORE changing anything, which files you will add or change (CLAUDE.md gets text appended, `.claude/settings.json` is merged, git hooks, the GitHub checks workflow, `.gitignore`), and that none of their app code is touched.
 An empty folder is fine: write the template with `TODO` commands; `/starter-kit:spec` will choose the stack.
 Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stack-guides.mjs" --write --project .`: for a stack it knows (Laravel, Next.js, Svelte,
 Flutter, WPF and 18 more) it writes `.claude/rules/stack-guides-<stack>.md`, that stack's most important do's and don'ts with their docs
@@ -56,11 +57,11 @@ Merge into the existing file if there is one; never drop existing entries.
 - allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, with three answers,
   the first recommended:
   1. **"Ask me only before risky actions" (recommended).** Everyday work runs without asking: the project's install, test,
-     typecheck, lint and build commands (as `Bash(<command>:*)`), the kit's own scripts (`Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/*":*)`,
+     typecheck, lint and build commands (only the exact install that restores what the lockfile says, as a rule with no `:*`: `Bash(npm ci)`, `Bash(pnpm install --frozen-lockfile)`, `Bash(yarn install --immutable)`, `Bash(pip install -r requirements.txt)` or the project's equivalent; the others as `Bash(<command>:*)`), the kit's own scripts (`Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/*":*)`,
      with the real folder), and git's local steps: `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`,
      `Bash(git add:*)`, `Bash(git commit:*)`, `Bash(git switch:*)`, `Bash(git worktree:*)`, `Bash(git merge:*)`, `Bash(git branch:*)`,
-     `Bash(git rev-parse:*)`, `Bash(git ls-files:*)`, plus the same for PowerShell where the user has it. Pushing, installing new
-     packages and everything else still asks. The kit's guards still question every risky command even when it is allowed (deleting
+     `Bash(git rev-parse:*)`, `Bash(git ls-files:*)`, plus the same for PowerShell where the user has it. Pushing, adding or updating a package
+     (even a plain `npm install <name>`) and everything else still asks. The kit's guards still question every risky command even when it is allowed (deleting
      code, hard resets, dropping a branch or stash, destructive SQL, pushes before the pre-ship scan), and a snapshot is saved first,
      so a wrong "yes" can be undone. Tell the user that in one line.
   2. **"Only tests and builds"**: the project's install, test, typecheck, lint and build commands plus `git status`, `git diff`,
@@ -96,7 +97,7 @@ plain sentence that it is public history risk, and that the key must be rotated.
 The checks, the related-tests runner and any switch above come from a file inside the project, so they run only
 after the user approves them on this computer. Ask this together with the permission question in step 4, as ONE question:
 "How much should I ask before running things here? 1. Only before risky actions (recommended) 2. Only tests and builds run
-freely 3. Ask every time", listing the project's commands. For answer 1 or 2, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
+freely 3. Ask every time", listing the project's commands and, in plain words, anything else that approval will switch on: each off switch from kit.json, each `guardAllow` rule id, and `"rigor": "prototype"` (cheaper, lighter reviews). For answer 1 or 2, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
 (Claude Code then shows them a permission prompt listing the exact commands, which is their real approval). For answer 3 skip it:
 the project works, only the automatic checks stay off, and you don't ask again this session.
 
@@ -160,10 +161,10 @@ tests can all pass while the page is broken; this is what catches that.
 - Accessibility: add `@axe-core/playwright` as a dev dependency (the package guard vets it; it is MPL-2.0, fine as an unmodified
   dependency), copy `${CLAUDE_PLUGIN_ROOT}/templates/a11y.spec.js` to `e2e/a11y.spec.js` unchanged, and record
   `Accessibility test: <command that runs e2e/a11y.spec.js>` in CLAUDE.md. It checks WCAG 2.2 AA with axe plus a keyboard walk,
-  reflow, zoom and motion; `a11y-check.mjs` judges the results. Add `.claude/a11y-results-*.json` to `.gitignore`.
+  reflow, zoom and motion; `node "${CLAUDE_PLUGIN_ROOT}/scripts/a11y-check.mjs"` judges the results. Add `.claude/a11y-results-*.json` to `.gitignore`.
 - UI checkpoint: copy `${CLAUDE_PLUGIN_ROOT}/templates/ui-checkpoint.js` to `e2e/ui-checkpoint.js` unchanged and write the smoke test
   with it (`import { test, expect, checkpoint } from "./ui-checkpoint.js"`, then `await checkpoint(page, testInfo, "home")`). Every
-  later browser test calls it at each state; `ui-check.mjs` judges what it measured against the kit's UI checklist. Create
+  later browser test calls it at each state; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs"` judges what it measured against the kit's UI checklist. Create
   `.claude/ui.json` as `{ "screens": [], "exceptions": [] }` if it is missing (committed: the plan's screen list and the accepted
   exceptions), and add `.claude/ui-results/` to `.gitignore`.
 Skip all of this, and write `none` in CLAUDE.md, for projects with no browser UI (a command-line tool, a library, an API only).

@@ -18,7 +18,7 @@ accounts, adding a payment method, pasting keys into a hosting dashboard). Never
 put a secret value in any file, and ask before anything that costs money or creates an account.
 
 ## 0. Before you start
-- Every job `roadmap-check.mjs --project .` lists as "proven only on GitHub" has passed on the pushed commit (`gh run list`, or the
+- Every job `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs" --project .` lists as "proven only on GitHub" has passed on the pushed commit (`gh run list`, or the
   owner checks the repository's Actions tab); until then those criteria are not proven.
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs" --project . --acceptance` must show nothing waiting (the owner has tried every finished
   milestone), and `/starter-kit:full-scan` must have passed. If the app has sign-in, payments, personal data or uploads, the
@@ -68,7 +68,7 @@ other stacks skip it without mentioning it. The parts list is kept with the rele
 
 ## 4. Backups that have been restored
 Turn on automatic daily database backups (and file/upload storage backups if the app has uploads), with a retention period.
-Then ACTUALLY RESTORE one into a scratch database and check the data is there. A backup nobody has restored is only a hope.
+Then have one ACTUALLY RESTORED into a scratch database and the data checked. Live data never comes to this computer (`/starter-kit:db`): the owner, or the host's own restore tool, restores on the host's side and tells you what they saw; or you restore an anonymised copy into a local scratch database. A backup nobody has restored is only a hope.
 Write the steps, and `Restore last tested: <today's date>`, under "Backups and restore".
 
 ## 5. A rollback you have practised
@@ -94,7 +94,7 @@ are left and why.
 
 ## 7. Costs and limits
 Check the costs again from CURRENT pricing pages: follow `${CLAUDE_PLUGIN_ROOT}/procedures/spec-costs.md` (re-check every price
-`cost-model.mjs` calls STALE, add whatever the launch set-up added, such as error tracking or uptime checks), and run
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/cost-model.mjs"` calls STALE, add whatever the launch set-up added, such as error tracking or uptime checks), and run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/cost-model.mjs" --project . --verify` until it passes. Tell the owner what changed since the plan.
 Set a spending alert on every paid service, just above the recommended monthly figure, and write into "Costs and limits" the
 estimate, the upgrade points (each as the number to watch: "move the database up at about 2,500 users"), each free-tier limit and
@@ -139,5 +139,4 @@ Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/runbook-check.mjs" --project .` and fix
 Do a final smoke check against the live-like staging address (the home page loads, sign-up works, the error alert fires on a test
 error). Then tell the user, in plain words, what is ready, what it will cost, and what you are about to do, and ASK for the go-ahead
 before the first production deploy: going live is public and hard to take back. After it, add the `Launched:` line, watch the
-first error reports and uptime for a while, and add a line to `CHANGELOG.md` and `HANDOFF.md`. Then `/starter-kit:legal` should be
-done (privacy policy, terms) if it has not been already.
+first error reports and uptime for a while, and add a line to `CHANGELOG.md` and `HANDOFF.md`. Legal (privacy policy, terms) was already checked in step 0, so there is nothing more to do on it here.

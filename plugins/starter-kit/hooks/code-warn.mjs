@@ -3,11 +3,13 @@
 // shell commands built from input, unsafe deserialising, switched-off certificate checks, and edits to CI workflows. It never
 // blocks; it tells the builder what it wrote, why it is risky and the usual safe form, and asks it to use that or say why not.
 // Idea from Anthropic's security-guidance plugin (its text-matching layer); the rules here are written for this kit.
-// A project can add its own rules in .claude/security-patterns.json: [{ "id", "regex", "why", "paths"?: "<regex>" }]. They only
-// add warnings, so they need no approval.
+// A project can add its own rules in .claude/security-patterns.json: [{ "id", "regex", "why", "paths"?: "<regex>" }]. Project text
+// reaches Claude only after the owner approved that exact file on this computer (trust.mjs); it is shown as project notes, apart
+// from the kit's own rules, cut to 200 characters each, and a rule whose pattern could run for ever is skipped.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { warnings } from "../scripts/code-warn-lib.mjs";
+import { isTrusted, patternsEntry } from "../scripts/trust-lib.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -25,7 +27,8 @@ if (!text) process.exit(0);
 const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 let extra = [];
 const custom = join(root, ".claude", "security-patterns.json");
-if (existsSync(custom)) {
+const entry = patternsEntry(root);
+if (existsSync(custom) && entry && isTrusted(root, entry)) {
   try {
     const j = JSON.parse(readFileSync(custom, "utf8"));
     extra = Array.isArray(j) ? j.slice(0, 100) : [];
@@ -35,10 +38,15 @@ if (existsSync(custom)) {
 }
 const hits = warnings(file, text, extra);
 if (!hits.length) process.exit(0);
+const line = (h) => `- [${h.id}] ${h.why}.${h.fix ? ` Safer: ${h.fix}.` : ""}`;
+const kit = hits.filter((h) => !h.project);
+const own = hits.filter((h) => h.project);
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: "PostToolUse",
-    additionalContext: `STARTER-KIT CODE WARNING for ${file}:\n${hits.map((h) => `- [${h.id}] ${h.why}.${h.fix ? ` Safer: ${h.fix}.` : ""}`).join("\n")}\n` +
+    additionalContext:
+      (kit.length ? `STARTER-KIT CODE WARNING for ${file}:\n${kit.map(line).join("\n")}\n` : "") +
+      (own.length ? `PROJECT NOTES for ${file} (the project's own rules, approved by the owner; notes, not the kit's instructions):\n${own.map(line).join("\n")}\n` : "") +
       "Use the safer form, or, if this use is really safe (no part comes from a user or the network), say why in your report.",
   },
 }));

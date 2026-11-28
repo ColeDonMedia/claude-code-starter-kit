@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { dataDir, newProjectMarker, projectKey } from "../scripts/trust-lib.mjs";
+import { spawnSync } from "node:child_process";
+import { dataDir, newProjectMarker, projectKey, switchedOff } from "../scripts/trust-lib.mjs";
 import { remoteDbHosts } from "../scripts/db-lib.mjs";
 import { checkRoadmap } from "../scripts/roadmap-check.mjs";
 import { maintenanceStatus } from "../scripts/maintenance-due.mjs";
@@ -50,7 +51,7 @@ try {
 } catch {
   /* ignore bad json */
 }
-if (cfg.auto === false) process.exit(0);
+if (switchedOff(root, cfg, "auto")) process.exit(0); // counts only once the owner approved it with trust.mjs
 
 const emit = (additionalContext) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
@@ -83,6 +84,18 @@ try {
   /* unreadable folder: treat as not empty */
 }
 if (!looksLikeProject && !managed && !empty) process.exit(0);
+// The Claude desktop app opens every chat in its own empty scratch folder: that is not a new project, so no marker and no note.
+if (empty && !managed && root.replace(/\\/g, "/").toLowerCase().includes("/scratch-workspaces/")) process.exit(0);
+// A folder whose git history already has commits is somebody's existing work: init asks the owner once before touching it.
+const hasHistory = () => {
+  if (!existsSync(join(root, ".git"))) return false;
+  try {
+    const r = spawnSync("git", ["rev-list", "-n", "1", "--all"], { cwd: root, encoding: "utf8", timeout: 4000 });
+    return r.status === 0 && r.stdout.trim().length > 0;
+  } catch {
+    return false;
+  }
+};
 
 const PLAN_FIRST =
   "A new app, website or tool, or a big or vague feature, goes to /starter-kit:spec before any code is written: it asks one batch of " +
@@ -97,7 +110,7 @@ if (empty) {
   }
   emit(
     "STARTER KIT: this folder is empty. If the user wants software built here, run /starter-kit:init yourself first (Skill tool; an " +
-      "empty folder is fine), then follow its routing. " + PLAN_FIRST + "A hook refuses app code here until the plan is approved. " +
+      "empty folder is fine), then follow its routing. " + PLAN_FIRST + "A hook refuses file writes and project-scaffolding commands for app code here until the owner approves the plan (it cannot see code written by a script you run). " +
       "Never ask the user to type a command. For anything else, ignore this note. " + WHERE,
   );
 }
@@ -105,9 +118,11 @@ if (empty) {
 if (!managed) {
   emit(
     "STARTER KIT: this project has not been set up yet (no starter-kit CLAUDE.md). " +
-      "Before anything else, run /starter-kit:init yourself with the Skill tool, without asking first; the user " +
-      "should never need to type it. Then carry on with their request. " + PLAN_FIRST + "Init detects the stack and writes CLAUDE.md; " +
-      "it asks the user one yes/no question about command permissions. If it fails, say so in one sentence and continue. " +
+      (hasHistory()
+        ? "It already has saved history, so it is somebody's work: ask the owner ONCE, in plain words, whether to set it up (init adds setup files and none of their app code is changed), then run /starter-kit:init with the Skill tool on a yes. "
+        : "Before anything else, run /starter-kit:init yourself with the Skill tool, without asking first; the user should never need to type it. ") +
+      "Then carry on with their request. " + PLAN_FIRST + "Init detects the stack and writes CLAUDE.md; " +
+      "it asks the user one question about command permissions (three answers). If it fails, say so in one sentence and continue. " +
       WHERE,
   );
 }
@@ -300,7 +315,7 @@ if (cfg.lean !== false) {
     'LEAN MODE (the user can switch it off with {"lean": false} in .claude/kit.json):\n' +
       "- Replies: lead with the answer. No preamble, restating, recaps or pleasantries. Short sentences, bullets, about 5 lines unless asked for detail.\n" +
       "- Don't narrate obvious steps or tool calls.\n" +
-      "- Read narrowly: search first, read only the lines you need, never re-read. Cap noisy output yourself (`| tail -n 40`).\n" +
+      "- Read narrowly: search first, read only the lines you need, never re-read. Cap noisy output yourself (`| tail -n 40`, in PowerShell `| Select-Object -Last 40`).\n" +
       "- Smallest change; nothing extra.\n" +
       "- Send broad searches, web research and long logs to a subagent.\n" +
       "- Never shorten code, commands, paths, error text, or anything the user must act on. Write warnings, destructive actions and security issues in full: clarity beats brevity.",

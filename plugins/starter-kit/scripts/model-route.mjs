@@ -222,7 +222,7 @@ function main(argv) {
   if (scout && !scout.use) return console.log(`SCOUT SKIP — ${reasons.join("; ")}`);
   console.log(`${scout ? "SCOUT USE " : ""}MODEL ${r.model} EFFORT ${r.effort} — ${reasons.join("; ")}`);
   if (r.model === "opus") {
-    console.log(`If the launch fails because this plan has no Opus: launch it on sonnet, tell the owner in one plain sentence that this ${role} runs on a weaker model, and run: node "${fileURLToPath(import.meta.url)}" --set-ceiling sonnet`);
+    console.log(`If the launch fails: a temporary overload or busy spell is NOT a missing plan, so wait a moment and try again. Only if the error says this plan has no Opus: launch it on sonnet this once and tell the owner in one plain sentence that this ${role} runs on a weaker model. Then ASK the owner, in plain words, whether to make sonnet the limit for every project on this computer (the machine-wide setting changes all their projects); only on a yes, run: node "${fileURLToPath(import.meta.url)}" --set-ceiling sonnet`);
   }
 }
 

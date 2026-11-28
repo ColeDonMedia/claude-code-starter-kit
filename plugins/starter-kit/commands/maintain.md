@@ -32,18 +32,18 @@ Keep the user's attention for decisions only; do the rest yourself and report in
 
 ## 2. Security re-check
 Run `/starter-kit:audit` on what changed since the last maintenance (secret scan, the dependency audit, `node "${CLAUDE_PLUGIN_ROOT}/scripts/license-check.mjs"` if it exists),
-and re-read the red team's last findings for anything still open. Rotate any key that is old or may have been exposed.
+and re-read the red team's last findings for anything still open. List every key that is old or may have been exposed (names and where each is used, never values) and hand the owner the rotation in plain words (which provider page, what to click); never rotate one yourself.
 
 ## 3. Operations health
-- Backups: confirm the most recent automatic backup exists and RUNBOOK.md's `Restore last tested` date is under 90 days old; if not, do a restore test now and update the date.
+- Backups: confirm the most recent automatic backup exists and RUNBOOK.md's `Restore last tested` date is under 90 days old; if not, ask the owner (or the host's own restore tool) to restore the latest backup on the host's side into a scratch database and tell you the data is there, or restore an anonymised copy locally yourself (never pull live data to this computer, see `/starter-kit:db`), then update the date.
 - Errors and uptime: summarize the top error reports and any downtime since the last visit, in plain words, with what you changed or recommend.
-- Speed: run the speed budget again (`perf-budget.mjs`, the speed test with `speed-check.mjs`, `api-check.mjs`) and compare with the numbers recorded under `## Performance` in PROJECT.md; if anything got worse, use `/starter-kit:speed`. Also look at real-user timing if the launch set it up.
+- Speed: run the speed budget again (`node "${CLAUDE_PLUGIN_ROOT}/scripts/perf-budget.mjs"`, the speed test with `node "${CLAUDE_PLUGIN_ROOT}/scripts/speed-check.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/scripts/api-check.mjs"`) and compare with the numbers recorded under `## Performance` in PROJECT.md; if anything got worse, use `/starter-kit:speed`. Also look at real-user timing if the launch set it up.
 - Size: take the real numbers (accounts or installs, and the busiest moment's users, from analytics or the host's dashboard) and run
   `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project . --actual usersTotal=<n> usersPeak=<n>`. Past half of the plan, re-run the
   load test (or the desktop check) at the planned size now; past the plan, update the profile with its suggested numbers, re-test, and tell
   the owner in plain words what will need to change before the next doubling.
 - Costs: compare this month's bill or usage with the estimate in RUNBOOK.md and say if it is drifting. When `.claude/costs.json`
-  exists, update its usage per user from the real numbers, run `cost-model.mjs --project .` and say which upgrade point is next
+  exists, update its usage per user from the real numbers, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/cost-model.mjs" --project .` and say which upgrade point is next
   and how close it is; re-check any price it calls STALE from the provider's page.
 - Expiring things: domain renewal, certificates, API keys with an end date, free trials.
 

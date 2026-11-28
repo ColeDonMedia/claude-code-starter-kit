@@ -65,13 +65,33 @@ test("the log is stored outside the project, so it can never be committed", () =
   }
 });
 
+test("a PowerShell command is recorded by its program name too, never its content", () => {
+  const s = sandbox();
+  try {
+    fire(s.dir, s.logs, { hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_use_id: "t2", tool_input: { command: "Get-ChildItem C:\\private\\folder" } });
+    const text = readFileSync(logPath(s.dir), "utf8");
+    assert.match(text, /"prog":"Get-ChildItem"/);
+    assert.ok(!text.includes("private"));
+  } finally {
+    s.done();
+  }
+});
+
 test("{ flightLog: false } in kit.json switches recording off", () => {
   const s = sandbox();
   try {
     mkdirSync(join(s.dir, ".claude"));
     writeFileSync(join(s.dir, ".claude", "kit.json"), JSON.stringify({ flightLog: false }));
-    fire(s.dir, s.logs, { hook_event_name: "SessionStart", source: "startup" });
+    const data = mkdtempSync(join(tmpdir(), "flightdata-"));
+    const go = () => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ cwd: s.dir, session_id: "s1", hook_event_name: "SessionStart", source: "startup" }), env: { ...process.env, CLAUDE_PROJECT_DIR: s.dir, STARTER_KIT_FLIGHT_DIR: s.logs, KIT_DATA_DIR: data }, encoding: "utf8" });
+    go();
+    assert.equal(readdirSync(s.logs).length > 0, true, "a project file alone cannot switch the recorder off: it counts once approved");
+    rmSync(s.logs, { recursive: true, force: true });
+    mkdirSync(s.logs);
+    spawnSync(process.execPath, [join(HERE, "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: data } });
+    go();
     assert.equal(readdirSync(s.logs).length, 0);
+    rmSync(data, { recursive: true, force: true });
   } finally {
     s.done();
   }

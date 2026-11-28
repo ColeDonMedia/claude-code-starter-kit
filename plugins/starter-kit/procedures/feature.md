@@ -77,7 +77,7 @@ If a reviewer says CHANGES REQUESTED:
   existing worktree. Do not launch a fresh implementer: that would create a second, empty worktree.
 - If the original implementer can't be resumed, launch a new one and tell it to ignore the worktree it
   was given, and instead work in the existing WORKTREE path on the existing BRANCH.
-- Then review again, but only the fix, and only by the reviewers that objected, each launched with the model `model-route.mjs ...
+- Then review again, but only the fix, and only by the reviewers that objected, each launched with the model `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
   --mode recheck` prints: give each `git diff <the commit it reviewed>..BRANCH`
   and its own earlier findings, to confirm each is resolved and that the fix broke nothing that depends on it. A reviewer that
   approved is not re-run, except that a fix touching a risky area (the list above) also goes to the security reviewer, and a fix
@@ -135,7 +135,7 @@ Done is something you can show, not something you say. Before reporting or ticki
   - `DECISIONS.md`: one new line per decision made (`- <date> — <decision> {#D-nnn}, because <reason>; rejected: <alternative>`), with the next
     number from `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project . --next-id D`. Append only; it is what later sessions read first, so keep each
     line short. If a decision replaces an earlier one, add `status: superseded by [[D-nnn]]` to the OLD line (or `status: reversed`), then
-    run `notes-graph.mjs --project .` and update every note it lists as still relying on it. In `ROADMAP.md` and `PROJECT.md`, point at
+    run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and update every note it lists as still relying on it. In `ROADMAP.md` and `PROJECT.md`, point at
     decisions with `[[D-nnn]]` and give features and areas their own `{#F-nnn}` / `{#A-name}` anchors, so a change shows what depends on it.
   - `SCHEMA.md`, when migrations changed: `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project . --write` (the one-page picture of the database).
   - `HANDOFF.md`: rewrite it for the next session, and set its `Covers-through:` line to the newest code commit
@@ -143,15 +143,15 @@ Done is something you can show, not something you say. Before reporting or ticki
   Write only what is true. If something was not verified, say so in "Failed or not verified" instead of leaving it out.
 - If `ROADMAP.md` lists this feature, tick its box as described above and commit that.
 - Tell the user in plain words, a few lines at most (a conductor puts this in its report): what now works, how to see it for
-  themselves (the command to run or the page to open), and anything the reviewer flagged that was left as-is. No git details unless
+  themselves (you start it; they get an address to open or something to click, never a command to type), and anything the reviewer flagged that was left as-is. No git details unless
   something went wrong. End with the line `node "${CLAUDE_PLUGIN_ROOT}/scripts/status.mjs" --project . --line` prints after the
   records commit, word for word: progress against the approved scope.
 - If anything stopped early, say exactly where the work is (branch and worktree path) so nothing is lost.
 - **Checkpoint.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.mjs" --project .`. If one is due (every 3 merged features), stop building and
-  re-verify everything first: the full test suite, `roadmap-check.mjs`, `drift-check.mjs`, and the approved plan in `PROJECT.md`
+  re-verify everything first: the full test suite, `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/scripts/drift-check.mjs"`, and the approved plan in `PROJECT.md`
   read against what was really built (anything missing, changed or added without agreement). Fix what you can, report the rest in plain
   words, refresh `ARCHITECTURE.md` (`node "${CLAUDE_PLUGIN_ROOT}/scripts/arch-map.mjs" --project . --write`, in a project with a code index) and
-  `SCHEMA.md`, run `notes-graph.mjs --project .` and fix what it reports, run `compact-records.mjs` if a record is oversized, then `checkpoint.mjs --project . --record` and commit.
+  `SCHEMA.md`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and fix what it reports, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/compact-records.mjs"` if a record is oversized, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.mjs" --project . --record` and commit.
 - **Going in circles?** If you are about to try an approach that already failed, stop and tell the user what is blocking it, with a
   smaller step or a different approach to choose from. (Review rounds have their own stop rule in step 2.)
 - In the main conversation: if `ROADMAP.md` has more unticked items and nothing needs the user's decision, start the next one now.

@@ -26,6 +26,6 @@ try {
   console.error("kit.json is not valid JSON; nothing approved.");
   process.exit(1);
 }
-const entries = entriesOf(cfg);
+const entries = entriesOf(cfg, project);
 trustEntries(project, entries);
 console.log(`Approved for ${project}:\n- ${entries.join("\n- ")}`);

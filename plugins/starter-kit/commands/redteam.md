@@ -22,9 +22,9 @@ anything at a deployed site, a real service, real accounts or real data.
 
 ## 2. Attack
 Launch the starter-kit `red-team` agent (it works in its own worktree). Give it the run command, the main
-features and routes, the security acceptance criteria, and where to focus. For anything beyond a small app, launch two or
-three in parallel on separate areas (sign-in and data access; input and uploads; business logic and any AI-model
-features), each told to use a different localhost port. Pass the `model` and `effort` that
+features and routes, the security acceptance criteria, and where to focus. Default to ONE red-team agent. For a big app with sign-in, payments or other people's data, tell the owner the cost in plain words first (two or three
+attackers on the strongest model cost several times as much as one) and launch them only on a yes: in parallel on separate areas (sign-in and
+data access; input and uploads; business logic and any AI-model features), each told to use a different localhost port. Pass the `model` and `effort` that
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --project . --role red-team` prints. If `--role scout` prints SCOUT USE, give
 each attacker the `scout` agent's list of entry points with "this list may be incomplete: find what it missed".
 Each confirmed break comes back with a failing test on its branch and the exact request that proves it.
@@ -38,7 +38,7 @@ the main logic means the tests are too weak to trust: say so.
 
 ## 4. Argue against "done"
 Launch the `challenger` agent on the whole feature set (brief: the roadmap's acceptance criteria and ticked items;
-worktree: the red team's or a fresh one), on the model `model-route.mjs --role challenger` prints. It must show what it tried
+worktree: the red team's or a fresh one), on the model `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --role challenger` prints. It must show what it tried
 even when it finds nothing.
 
 ## 5. Deal with what was found

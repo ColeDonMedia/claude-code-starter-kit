@@ -32,6 +32,20 @@ The aim is code a senior programmer reads without asking "why is this here?".
 - **Its limit:** it finds litter, not clumsy design. Structure is still judged by the reviewers, and nothing has measured yet
   whether these rules make the code leaner in a real build.
 
+## Tests can't be bent to pass
+
+"The tests pass" is what every check in the kit stops on, and AI agents have been measured editing tests, hard-coding answers
+and deleting checks to get there. You can't tell a weakened test from a real fix, so since 2.27.0 a script compares the tests:
+
+- **The builder commits its failing tests first** (its RED COMMIT), before any code, and names that commit in its report.
+- **`test-guard.mjs`** compares every test file with how it was at the last release and at the red commit. It *blocks* when a
+  test file is gone, or has fewer tests or fewer assertions (a commented-out check counts as gone). It *asks* when an assertion now
+  expects something different, or a precise check became a loose one (`toBe(3)` → `toBeTruthy()`). New tests are never flagged.
+- **Dropping tests on purpose** (you removed a feature) is declared in a commit message, `Test-removed: <file>: <why>`; it is then
+  listed for the reviewer and for you instead of blocking.
+- The builder and the reviewer run it on every feature, the pre-ship scan runs it since the last release, and the pass is not
+  recorded while it blocks. **Its limit:** it counts and compares lines; a test can still be wrong in a way that keeps its count.
+
 ## Reviewers
 
 | Reviewer | What it checks |

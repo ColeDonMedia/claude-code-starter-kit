@@ -338,9 +338,9 @@ passed for that exact commit.**
 |---|---|---|
 | 1 | Every test | any fails |
 | 2 | Type checks | any error |
-| 3 | Lint, and the lean check (nothing left behind: debugger statements, focused tests, conflict markers, packages nothing uses) | any error, or any leftover |
-| 4 | Production build | it fails |
-| 5 | Security scanners: every dependency in every language against the OSV.dev database of known flaws and malware, GitHub workflows, Dockerfiles, Compose files, plus `npm audit` | a HIGH finding (or the owner records it as an accepted risk) |
+| 3 | Lint, the lean check (nothing left behind: debugger statements, focused tests, conflict markers, packages nothing uses), and the test guard (no test deleted, cut down or weakened since the last release) | any error, any leftover, or a test removed without a stated reason |
+| 4 | Production build, then the bundle scan (no key in the files visitors download or in a public setting) | it fails, or a secret key would reach the browser |
+| 5 | Security scanners: every dependency in every language against the OSV.dev database of known flaws and malware, GitHub workflows, Dockerfiles, Compose files, plus `npm audit`; and the access check (database rules open to anyone, Supabase tables without row-level security, Firebase rules in test mode) | a HIGH finding (or the owner records it as an accepted risk), or an open database rule |
 | 6 | Security reviewer on everything changed since the last ship (Opus) | it doesn't approve |
 | 7 | Launch readiness (first launch of a hosted app): HTTPS, headers, CORS, database rules, key privileges, rate limits, backups, rollback; plus the red team for apps with sign-in, payments, personal data or uploads | any FAIL, or a critical or high break unfixed |
 | 8 | Real-browser tests | any fails |
@@ -412,12 +412,14 @@ These hooks run automatically around every command and file change, in every wor
   snapshot of the work and copies the local database file, so a wrong "yes" can be undone (`snapshot.mjs`)
   (`git reset --hard`, database resets, `curl | sh`).
 - **Secret guard:** scans what's about to leave in a commit, push, pull request, publish or deploy for keys, `.env` files and your private
-  terms.
+  terms. If git can't show it what is leaving, it asks you.
+- **Read guard:** asks you before Claude's Read or Grep tool opens a file that usually holds keys (`.env`, `.pem`, cloud logins).
 - **Package guard:** looks up each package before install; one that doesn't exist is blocked, a brand-new or barely used one asks you.
 - **Database guard:** blocks connecting to any database that isn't on your computer.
 - **Push gate:** blocks pushes and deploys until the pre-ship scan passed for that exact commit.
 - **Plan gate:** in a new project, blocks app code until a plan is approved.
-- **File and web guards:** stop Claude reading key files, and stop keys leaving inside a web address.
+- **File and web guards:** stop Claude reading the key files in your home folder, editing the kit's own files, and sending keys
+  inside a web address.
 - **Agent rules:** only the conductor starts builders and reviewers, and no review starts on a weaker model than its job needs.
 
 **After a command or edit:**

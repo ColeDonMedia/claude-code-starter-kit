@@ -5,6 +5,9 @@
 //   - the project's own checks (kit.json "verify") pass at this commit: the stop hook's result is reused when it is for exactly
 //     this state of the code, otherwise they run here. Checks the owner has not approved are not run, and the marker is refused.
 //   - no finished milestone is still waiting for the owner's acceptance (ROADMAP.md)
+//   - since 2.27.0: no key would reach visitors' browsers (bundle-scan.mjs), no database access rule is left open
+//     (access-check.mjs), and no test was deleted or cut down since the last ship (test-guard.mjs; the last ship is the latest
+//     tag, else the upstream branch, else where this branch left origin's default). A BLOCKING line from any of them refuses.
 // What it cannot prove, it does not claim: the security review's APPROVE and the other judged steps stay the scan's job.
 //   node ship-mark.mjs --project <folder>
 import { spawnSync } from "node:child_process";
@@ -13,6 +16,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isTrusted } from "./trust-lib.mjs";
 import { checkRoadmap } from "./roadmap-check.mjs";
+import { run as bundleScan } from "./bundle-scan.mjs";
+import { run as accessCheck } from "./access-check.mjs";
+import { run as testGuard } from "./test-guard.mjs";
 
 const args = process.argv.slice(2);
 const pi = args.indexOf("--project");
@@ -62,6 +68,17 @@ if (commands.length && !(last.fingerprint === fingerprint && last.ok === true)) 
     if (r.status !== 0) refuse(`the check "${cmd}" fails:\n${out.trimEnd().split("\n").slice(-20).join("\n")}`);
   }
 }
+
+// The last ship: the latest tag, else the upstream branch, else where this branch left origin's default branch.
+const lastShip = [["describe", "--tags", "--abbrev=0"], ["rev-parse", "--abbrev-ref", "@{upstream}"], ["merge-base", "origin/HEAD", "HEAD"]]
+  .map((a) => git(...a))
+  .find((r) => r.status === 0 && r.stdout.trim())?.stdout.trim();
+const blocks = [
+  ...bundleScan(root).blocking,
+  ...accessCheck(root).blocking,
+  ...(lastShip ? testGuard(root, { base: lastShip }).blocking : []),
+];
+if (blocks.length) refuse(`these must be fixed first:\n${blocks.map((b) => `- ${b.kind}: ${b.text}`).join("\n")}`);
 
 const road = checkRoadmap(root);
 if (road.unaccepted?.length) {

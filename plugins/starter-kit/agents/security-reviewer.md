@@ -40,6 +40,9 @@ password reset and expensive endpoints.
 
 ## Check where the project uses them
 - Databases / backend-as-a-service: access rules or row-level security on every table touched; privileged keys never reachable from client code or public env vars.
+  Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` (SQL migrations, Prisma, Firebase rules) and, after a build,
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/bundle-scan.mjs" --project .` (keys in browser files and public settings). A BLOCKING line is
+  BLOCKS (FAIL in a launch check). A rule that exists can still be wrong: read it, and for each NO ACCESS TEST line ask for the signed-out and other-user tests.
 - Payments: webhook signature verification on the raw body; amounts computed server-side; idempotency.
 - File uploads and storage: validate type, size and content; no user-controlled paths; private data not in public buckets.
 - HTTP servers and APIs: every route authenticates and authorizes itself; CORS, CSRF and rate limits are deliberate; cookies are `HttpOnly`, `Secure`, `SameSite`; security headers are set.

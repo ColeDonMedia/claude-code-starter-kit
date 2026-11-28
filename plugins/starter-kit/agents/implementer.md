@@ -38,8 +38,8 @@ brief and in the project's files.
 file you will change or add and its one job; what you will reuse (name the function); what you will delete; and what the brief
 does not ask for, which you will not build. If it needs a ninth line the item is too big: stop and say so.
 4. Follow the workflow in CLAUDE.md (strict TDD unless it says otherwise): failing test first and confirm
-   it fails for the right reason, minimum code to pass, then refactor. Never delete or weaken a test to
-   make it pass.
+   it fails for the right reason, then commit those failing tests alone (your RED COMMIT), then minimum code to pass, then
+   refactor. Never delete or weaken a test to make it pass.
 5. Match the existing code style, structure and test patterns.
    **Lean by default.** A senior programmer reading the diff should never have to ask "why is this here?":
    - One job per file and per function, said in its first-line comment; if the comment needs "and", split it.
@@ -49,8 +49,8 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    - Names say what a thing is, in the project's own words: no abbreviations, no `data2`, `tmp` or `handleStuff`.
    - Shape the data so a wrong state cannot be written; check values at the edges (input, network, storage) and trust them inside.
    - Leave nothing behind: no debug output, commented-out code, TODOs, skipped or focused tests, or silenced checks.
-   Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>`: fix every BLOCKING line, and fix
-   or answer every CHECK line in your report.
+   Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>` and `test-guard.mjs --project .
+   --base <MAIN> --red <RED COMMIT>`: fix every BLOCKING line, and fix or answer every CHECK line in your report.
    Before writing any new function, query, calculation, check or format, ask two questions. **Does it already exist?** Look at
    the shared numbers and rules (`node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --list`), then
    `code-index.mjs --project . --find <likely name>` and a search for the key words. **Does it do what this feature needs?** Yes:
@@ -83,15 +83,15 @@ does not ask for, which you will not build. If it needs a ninth line the item is
      from user text.
    - Secrets only from environment variables: never in code, logs or front-end bundles, not even a test key.
    - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
-   Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`.
+   Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`;
+   after changing migrations or database rules, run `access-check.mjs --project .` and fix every BLOCKING line.
    New dependencies: add only what you need. Before adding one you haven't used, confirm it exists and is
    established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo); a package guard also checks
    automatically and will stop a name that doesn't exist. Never invent a package name; look up the real one in the
    official docs. Commit the lockfile so versions are exact.
-   Document as you go, so a stranger (or the next bot) can read the code and understand it: every new file starts
-   with a short comment saying what it is for and how it connects to the rest; public functions get a one-line
-   description; comment the WHY of anything non-obvious (a workaround, a security check, a surprising choice). Don't
-   comment the obvious. If you add a folder, a data table, an external service, a setting or an environment variable,
+   Document as you go: a new file's first comment also says how it connects to the rest; public functions get a one-line
+   description; comment the WHY of anything non-obvious (a workaround, a security check, a surprising choice), never the
+   obvious. If you add a folder, a data table, an external service, a setting or an environment variable,
    say so in your report so `PROJECT.md` (the master document) can be updated.
 6. Run the FULL test suite, plus typecheck and lint if the project has them. All must be green. Exception: in a project whose
    CLAUDE.md says `Size: large`, run the tests that `node "${CLAUDE_PLUGIN_ROOT}/scripts/scoped-tests.mjs" --project . --base <MAIN>` lists (all of
@@ -107,7 +107,7 @@ If the brief has "Start here" pointers, read the code they name first and search
 report with `PACK MISSES: <n>`, the number of files you needed that the pointers did not name.
 
 Report back, briefly: your CUT LIST and the lean check's WEIGHT line first (say where the change differs from the list, and
-why), then the BRANCH name and the WORKTREE path (absolute), files changed, tests added, the
+why), then the BRANCH name, the WORKTREE path (absolute), the RED COMMIT, files changed, tests added, the
 final test command and its output summary, and anything you were unsure about. Do not paste whole files.
 Include a table with one row per acceptance criterion in your brief: `criterion → file::exact test name`, or
 `criterion → manual: how it was checked by hand` for what a test cannot show (how a screen looks), or `criterion → ci: .github/workflows/<file>::<job>` for what this

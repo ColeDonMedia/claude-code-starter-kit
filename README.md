@@ -149,7 +149,8 @@ was really built.
 every other, and accessibility is checked by hand. Then you get five to eight things to try. Your verdict is recorded in your own words,
 and changes you ask for become roadmap items.
 
-**8. Nothing leaves without the pre-ship scan.** Seventeen checks: tests, types, lint, build, dependency and configuration scanners, a
+**8. Nothing leaves without the pre-ship scan.** Seventeen checks: tests (and that none was deleted or weakened), types, lint, build
+(and no key in the files visitors download), dependency and configuration scanners (and no database rule open to anyone), a
 security review, browser tests, your acceptance, database changes, records, speed, design, load and accessibility. A hook blocks every
 push and deploy until that exact commit has passed. **[All seventeen, with what makes each one block a push](docs/every-step.md#8-before-anything-leaves-your-computer-full-scan).**
 
@@ -369,8 +370,8 @@ How models are picked: [which model does what](docs/how-it-works.md#which-model-
 | Push gate | Pushes and deploys before the pre-ship scan passes for that exact commit |
 | Database guard | Connecting to any database that isn't on your computer |
 | Model check | A review started on a weaker model than its job needs |
-| File and web guards | Claude reading your key files, or keys leaving in a web address; warns about injected orders in pages |
-| Built-in scanners | Known flaws and malware in dependencies, unsafe workflows, Dockerfiles and Compose files, missing headers |
+| File and web guards | Claude reading your key files (it asks first, `.env` files in the project included), or keys leaving in a web address; warns about injected orders in pages |
+| Built-in scanners | Known flaws and malware in dependencies, unsafe workflows, Dockerfiles and Compose files, missing headers; keys that would reach visitors' browsers, database rules open to anyone, and tests deleted or weakened to make a change pass |
 
 The guards prove they are running at the start of each session. Details: [Safety and security](docs/safety.md).
 
@@ -382,7 +383,7 @@ The guards prove they are running at the start of each session. Details: [Safety
 
 ## What's proven and what isn't
 
-- **Proven:** over 570 automated tests over the hooks and scripts, including hundreds of disguised attacks thrown at the guards. Every push runs them on Windows, macOS and Linux.
+- **Proven:** over 700 automated tests over the hooks and scripts, including hundreds of disguised attacks thrown at the guards. Every push runs them on Windows, macOS and Linux.
 - **Not yet proven:** a full real-world build from idea to launch. A [trial](docs/trials.md) has built a real app's first milestone
   (three features, accepted by its owner) on Windows; what it found is fixed, but those fixes haven't run in a live build yet. Found a problem? [Open an issue](https://github.com/ColeDonMedia/claude-code-starter-kit/issues).
 

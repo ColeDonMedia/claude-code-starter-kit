@@ -70,6 +70,23 @@ A silently broken hook looks exactly like a working one, so the kit checks itsel
 - The reason shows the file and line with the value redacted, never the secret. Placeholders such as `your-key-here` pass.
 - The same scan runs as a real git pre-commit hook (so it protects commits from any tool, or from you) and in a GitHub check.
 - If a real key was ever committed, rotate it: deleting it later does not remove it from git history.
+- If git fails to show it what is leaving, it asks you instead of letting the command through unchecked (since 2.27.0).
+
+### Keys in the browser, and databases anyone can open
+
+Two leaks the secret guard can't see, because nothing secret is committed: the build itself copies the key into the files every
+visitor downloads, or the database is open to anyone who has the app's public key. Scans of thousands of published AI-built apps
+found both, in hundreds of apps. Two checks run in the pre-ship scan, and the pass is not recorded while either blocks:
+
+- **Bundle scan** (`bundle-scan.mjs`). Blocks a secret key in the built browser files (`dist`, `build`, `out`, `.next/static` and
+  the like), a Supabase service-role key (the anon key is public by design and passes), and a "public" setting (`NEXT_PUBLIC_`,
+  `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_` ...) whose name says secret or whose value is a secret key. Asks about public settings named
+  TOKEN or KEY, and Google keys (fine in a browser only when restricted to your site).
+- **Access check** (`access-check.mjs`). Reads SQL migrations, the Prisma schema and Firebase rules. Blocks a Supabase table without
+  row-level security, a policy that lets anyone change or delete every row, a policy that trusts user metadata (users can edit
+  their own), and Firebase rules open to everyone (including the test-mode date). For every table of users' data it asks for a
+  test that names it and shows a signed-out visitor and another user are both refused. It reads rules; it does not run the
+  database, so a rule that exists can still be wrong. That is what the tests are for.
 
 ### Private repositories, and features that need keys
 
@@ -98,6 +115,13 @@ matching, done on this computer: no model, no network, no tokens.
 - **Credential files.** Setup adds deny rules so Claude's file tools can't read the keys in your home folder (`~/.ssh`, `~/.aws`,
   `~/.azure`, `~/.config/gcloud`, `~/.gnupg`, `~/.kube`, Docker, git and GitHub credentials, `.npmrc`, `.pypirc`, `.netrc`, and
   Claude's own login), or edit your shell start-up files. The doctor says when a project is missing them.
+- **Read guard (since 2.27.0).** Inside the project too, Claude's Read and Grep tools ask you before opening a file that usually
+  holds keys: `.env` files, `.pem` and `.key` files, service-account files, Terraform state, SSH keys and cloud logins. Examples and
+  templates (`.env.example`) pass. Building an app never needs a key's value, and a key Claude has read is a key it can use: in 2026
+  an agent found a full-access token in an unrelated file and deleted a company's production database and its backups with it.
+  To see which settings exist, Claude runs `env-names.mjs`, which prints names only. Shell commands that read such files already
+  asked; the guard and the shell guard share one list (`secret-files.mjs`). The cost: about 0.3 seconds before each read or
+  search, measured on a Windows computer, nearly all of it starting Node.
 - **Fetch guard.** A web address that carries an API key, a token or a term from your private list is refused: the address
   itself would be the leak. Addresses at throwaway capture services (webhook.site, requestbin, ngrok and the like) and addresses
   with a long encoded value ask you first.
@@ -139,7 +163,8 @@ Opengrep or Semgrep (code patterns). It never asks you to install one.
   are blocked until the full pre-ship scan has passed for that exact commit. A new commit means a new scan. So are
   `gh pr merge` and `gh repo create --push`. [The seventeen checks](every-step.md#8-before-anything-leaves-your-computer-full-scan).
 - The pass is recorded by the kit's `ship-mark.mjs`, which first re-checks what a script can prove: everything is committed, the
-  project's own checks pass at that commit, and no finished milestone is waiting for you. Claude cannot write the record by hand.
+  project's own checks pass at that commit, no finished milestone is waiting for you, and (since 2.27.0) the bundle scan, the
+  access check and the test guard find nothing that blocks. Claude cannot write the record by hand.
   What a script cannot prove (the security reviewer's approval) still rests on the scan itself.
 
 ## Model check: reviews on the right model

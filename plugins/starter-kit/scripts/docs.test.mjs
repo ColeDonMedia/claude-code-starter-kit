@@ -137,11 +137,16 @@ test("commands and agents name the kit's files only through ${CLAUDE_PLUGIN_ROOT
   assert.ok(existsSync(join(PLUGIN, "templates", "speed.spec.js")));
 });
 
-test("hooks run only for the tools that need them (no hook process for every Read, Grep or Glob), and every shell tool is covered", () => {
+test("hooks run only for the tools that need them (reads get only the light read guard, Glob nothing), and every shell tool is covered", () => {
   const cfg = JSON.parse(readFileSync(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks;
+  // Since 2.27.0 Read and Grep start one small hook before they run (the read guard, about 0.3 s on a Windows machine, nearly all
+  // of it Node starting): nothing else, and never after a read.
+  const reads = cfg.PreToolUse.filter((g) => g.matcher === "Read|Grep");
+  assert.equal(reads.length, 1);
+  assert.match(reads[0].hooks[0].command, /gate\.mjs" read$/);
   for (const ev of ["PreToolUse", "PostToolUse"]) {
-    // The main group covers every shell and edit tool; extra groups (web fetches, MCP tools) are narrow. None runs for reads.
-    const all = cfg[ev].flatMap((g) => {
+    // The main group covers every shell and edit tool; extra groups (web fetches, MCP tools) are narrow.
+    const all = cfg[ev].filter((g) => g !== reads[0]).flatMap((g) => {
       assert.ok(g.matcher && g.matcher !== "*" && g.matcher !== ".*", `${ev} must not match every tool`);
       return g.matcher.split("|");
     });

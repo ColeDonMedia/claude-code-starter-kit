@@ -6,7 +6,8 @@
 // is never printed.
 //
 // Off switches in .claude/kit.json: { "secretGuard": false } or { "auto": false }. Claude is told never to change them.
-// Any parse or git problem allows the command: this hook must never block by accident.
+// Input it cannot parse, or a folder that is not a git repository, allows the command. But when git fails to show what is about
+// to leave (since 2.27.0), it asks instead of treating "could not read" as "nothing found". A crash refuses (gate.mjs).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -52,7 +53,14 @@ const isAdd = Boolean(addMatch) || act.adds.length > 0 || act.broadAdd;
 const isDeploy = act.deploy || (/(^|[;&|(]\s*)(npx\s+|pnpm\s+|yarn\s+)?((npm|pnpm|yarn)\s+publish|cargo\s+publish|twine\s+upload|docker\s+push|vercel(\s+deploy)?\b[^;&|]*--prod|netlify\s+deploy\b[^;&|]*--prod|(fly|flyctl)\s+deploy|firebase\s+deploy|wrangler\s+(deploy|publish)|gh\s+release\s+create)\b/.test(command) && !/--dry-run/.test(command));
 if (!isCommit && !isPush && !isPr && !isAdd && !isDeploy && !act.gist) allow();
 
-const git = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+// `what` names what a call shows; a call that fails then goes on the list of things that could not be checked.
+// KIT_TEST_GUARD_FAULT=1 makes those calls fail, for the tests.
+const unread = new Set();
+const git = (args, what) => {
+  const r = what && process.env.KIT_TEST_GUARD_FAULT === "1" ? { status: 1, stdout: "" } : spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (what && (r.error || r.status !== 0)) unread.add(what);
+  return r;
+};
 if (git(["rev-parse", "--is-inside-work-tree"]).status !== 0) allow();
 const terms = loadPrivateTerms();
 
@@ -64,7 +72,7 @@ const scanned = (list, what) => {
 };
 
 if (isDeploy) {
-  const tracked = (git(["ls-files"]).stdout ?? "").split("\n").filter(Boolean).slice(0, 4000);
+  const tracked = (git(["ls-files"], "the list of files to publish").stdout ?? "").split("\n").filter(Boolean).slice(0, 4000);
   scanned(scanFiles(tracked.map((f) => resolve(root, f)), terms), "the files about to be published or deployed");
 }
 if (act.gist) {
@@ -78,15 +86,17 @@ if (isAdd) {
   scanned(scanFiles(named.map((t) => resolve(root, t)), terms), "the files being added");
   if (broad) {
     // a broad add stages everything: check the untracked and modified files it would take
-    const status = git(["status", "--porcelain"]).stdout ?? "";
+    const status = git(["status", "--porcelain"], "the files being added").stdout ?? "";
     const list = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
     scanned(scanFiles(list.map((f) => resolve(root, f)), terms), "the files being added");
   }
 }
 if (isCommit) {
-  scanned(scanDiff(git(["diff", "--cached", "--no-color", "-U0"]).stdout ?? "", terms), "the staged changes");
-  // `commit -a` (or an add earlier in the same command) also takes every change to a tracked file.
-  if (act.commitAll || isAdd) scanned(scanDiff(git(["diff", "HEAD", "--no-color", "-U0"]).stdout ?? "", terms), "the changes this commit takes");
+  scanned(scanDiff(git(["diff", "--cached", "--no-color", "-U0"], "the staged changes").stdout ?? "", terms), "the staged changes");
+  // `commit -a` (or an add earlier in the same command) also takes every change to a tracked file. Before the first commit there
+  // is no HEAD to compare with, and the staged changes above are all there is.
+  const hasHead = git(["rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
+  if ((act.commitAll || isAdd) && hasHead) scanned(scanDiff(git(["diff", "HEAD", "--no-color", "-U0"], "the changes this commit takes").stdout ?? "", terms), "the changes this commit takes");
 }
 if (isPush || isPr) {
   // push or PR: everything not yet on the remote
@@ -100,16 +110,22 @@ if (isPush || isPr) {
   // Scan every commit in the range, not just the final tree: a secret that was committed and then removed
   // is still in history and still leaves with the push. With no remote, the range is the whole history.
   const range = base ?? "HEAD";
-  const pushed = scanDiff(git(["log", "-p", "--no-color", "-U0", "--format=", range]).stdout ?? "", terms);
-  const names = (git(["log", "--name-only", "--format=", range]).stdout ?? "").split("\n").map((n) => n.trim()).filter(Boolean);
+  const what = isPr ? "the commits in this pull request" : "the commits about to be pushed";
+  const pushed = scanDiff(git(["log", "-p", "--no-color", "-U0", "--format=", range], what).stdout ?? "", terms);
+  const names = (git(["log", "--name-only", "--format=", range], what).stdout ?? "").split("\n").map((n) => n.trim()).filter(Boolean);
   for (const n of new Set(names)) {
     if (FORBIDDEN_NAME.test(n) && !FILE_OK.test(n)) {
       pushed.push({ sev: "HIGH", file: n, line: 0, rule: "forbidden-file", message: "file type that must not be committed (env file or key)", sample: "" });
     }
   }
-  scanned(pushed, isPr ? "the commits in this pull request" : "the commits about to be pushed");
+  scanned(pushed, what);
 }
 
+if (!findings.length && unread.size) {
+  const reason = `Starter-kit secret guard: git could not show ${[...unread].join(" or ")}, so it was not checked for keys or private data. Find out why git failed (run the same git command and read its error) and try again; approve only if you are sure nothing secret is in it.`;
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } }));
+  process.exit(0);
+}
 if (!findings.length) allow();
 const seen = new Set();
 findings = findings.filter((f) => {

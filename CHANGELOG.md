@@ -4,6 +4,33 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.27.0] — 2026-11-28
+Research into what AI-built apps actually ship with found the worst failures are ones the owner can't see. The owner approved the
+top five changes it ranked. Each closes a hole with a check a script can prove, and each was a failing test first.
+- **Read guard.** Claude's Read and Grep tools now ask before opening a file that usually holds keys (`.env`, `.pem`, `.key`,
+  service-account files, Terraform state, SSH keys, cloud logins); examples and templates pass. Shell reads already asked. One
+  shared list (`scripts/secret-files.mjs`) now serves both guards, so `cat server.pem` asks too. `scripts/env-names.mjs` lists a
+  project's settings by name, never by value. Cost: about 0.3 s before each read or search on a Windows computer (Node starting).
+- **Bundle scan** (`scripts/bundle-scan.mjs`). Blocks a secret key in the files visitors download (`dist`, `build`, `out`,
+  `.next/static` ...), a Supabase service-role key (the anon key passes), and a public setting (`NEXT_PUBLIC_`, `VITE_`,
+  `EXPO_PUBLIC_` ...) whose name says secret or whose value is a secret key. Asks about Google keys and public TOKEN or KEY settings.
+- **Test guard** (`scripts/test-guard.mjs`). Blocks a deleted test file, or fewer tests or assertions than before; asks when an
+  assertion expects something different or a precise check became a loose one. The builder now commits its failing tests first
+  (its RED COMMIT) and the guard compares against that too. A removal the owner agreed to is declared as
+  `Test-removed: <file>: <why>` in a commit message.
+- **Access check** (`scripts/access-check.mjs`). Blocks a Supabase table without row-level security, a policy that lets anyone
+  change or delete every row, a policy built on user-editable metadata, and Firebase rules open to everyone or in test mode. Asks
+  for a signed-out test and an other-user test for every table of users' data (SQL migrations and Prisma).
+- **The secret guard asks when git fails** to show what is leaving, instead of treating "could not read" as "nothing found"
+  (plan item G-2). A crashing guard already refused the command; the package guard still allows when the registry can't be
+  reached, because an install fails offline anyway.
+- **Enforced, not only advised.** The pre-ship scan runs the three new checks (steps 3, 4 and 5, still 17 steps), and
+  `ship-mark.mjs` re-runs them and refuses to record a pass while any of them blocks. The builder, reviewer and security reviewer run
+  them on every feature.
+- The research's other ranked changes and its verdicts on the plan are recorded as open items in the improvement plan.
+- Unit-tested on Windows. Not tried in a live build: false alarms in real projects and the read guard's cost over a whole build
+  are unmeasured.
+
 ## [2.26.0] — 2026-11-28
 The owner asked for the leanest, cleanest code the kit can produce ("measure twice, cut once") at a lower token cost.
 - **A cut list before any code.** The builder first writes, in at most eight lines, each file it will touch and that file's one

@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
 import { entriesOf, switchedOff, approvedAllows } from "../scripts/trust-lib.mjs";
 import { commandWord, gitSubcommand, nativePath, parse as parseShell, SHELLS } from "../scripts/shell-lib.mjs";
+import { isSecretFile } from "../scripts/secret-files.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -134,7 +135,6 @@ function checkOutside(raw) {
 }
 const WIDE = /^(\*|\.|\.\/|\.\/\*|\.\.|\.\.\/|\.\*|\.\\|\.\\\*)$/;
 const PROTECTED_BRANCH = /^(main|master|trunk|develop|production|prod|release\/.+)$/;
-const SECRET_FILE = /(^|[\\/])(\.env(\.(?!example$|sample$|template$|dist$)[\w.-]+)?|id_rsa|id_dsa|id_ecdsa|id_ed25519|\.netrc|\.npmrc|\.pypirc|\.git-credentials|credentials(\.json)?)$/i;
 
 const findings = [];
 const add = (level, id, reason) => {
@@ -255,7 +255,7 @@ const SECRET_READERS = new Set(["cat", "type", "more", "less", "head", "tail", "
   "copy-item", "cpi", "select-string", "sls", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "compress-archive", "format-hex", "curl", "wget", "scp", "sftp", "rsync", "nc", "ncat", "base64", "tar", "zip", "7z", "xxd", "strings", "openssl", "gpg", "http", "https"]);
 // An argument may be a secret file directly (`cat .env`), or hidden in an option (`-d @.env`, `--data=@.env`, `file=@.env`).
 function touchesSecretFile(args) {
-  return args.some((a) => [a, ...a.split(/[@=]/)].some((p) => p && !p.startsWith("-") && SECRET_FILE.test(p)));
+  return args.some((a) => [a, ...a.split(/[@=]/)].some((p) => p && !p.startsWith("-") && isSecretFile(p)));
 }
 
 function checkGit(args) {

@@ -14,15 +14,19 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
 1. Full test suite (run once, not watch mode).
 2. Typecheck / static analysis.
 3. Lint, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <last ship>` (leftovers: debugger statements,
-   focused tests, conflict markers, packages nothing uses). A BLOCKING line blocks; list the CHECK lines for the owner.
-4. Production build / package / compile.
+   focused tests, conflict markers, packages nothing uses) and `node "${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs" --project . --base <last ship>`
+   (tests deleted, cut down or weakened). A BLOCKING line blocks; list the CHECK lines for the owner.
+4. Production build / package / compile, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/bundle-scan.mjs" --project .` (a key in the files
+   visitors download, or in a public setting such as `NEXT_PUBLIC_` or `VITE_`). A BLOCKING line blocks: move the key to the server
+   and have the owner rotate it at the provider.
 5. Security checks: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sec-tools.mjs" --project .` and every RUN line it prints. The first is
    always the kit's own checks, which need nothing installed: every dependency in every language's lockfile against OSV.dev (known
    flaws and known malware), GitHub workflows, Dockerfiles and Compose files. Any other line is an extra scanner that happens to be
    on this computer. Also run `npm audit --omit=dev` for a Node project (it comes with npm). A HIGH finding blocks; fix it, or
    record it as an accepted risk with the owner. Don't auto-upgrade packages; list what needs upgrading and why. If the kit says
    dependencies were not checked (no internet), mark that part "not run" in the report, never as passed. Never install a tool or
-   suggest one.
+   suggest one. Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` (database access rules left open, and
+   tables of users' data that no test shows are private): a BLOCKING line blocks; NO ACCESS TEST lines go to the security reviewer.
 6. Only once steps 1–5 are green: the starter-kit `security-reviewer` agent on everything changed since
    the last ship, with the `model` and `effort` that `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --project . --role security-reviewer --mode range`
    prints (if it says capped, put that at the top of the report).
@@ -89,6 +93,7 @@ Rules:
 
 When — and only when — every applicable step is green and security-reviewer returned APPROVE, record it
 so the push gate lets the push through: `node "${CLAUDE_PLUGIN_ROOT}/scripts/ship-mark.mjs" --project .`. It re-checks what a
-script can prove (everything committed, the project's checks passing at this commit, no milestone waiting for the owner) and
+script can prove (everything committed, the project's checks passing at this commit, no milestone waiting for the owner, and no
+BLOCKING line from the bundle scan, the access check or the test guard) and
 writes the marker only then; the guards refuse any other way of writing it. If it says NOT RECORDED, fix what it names and run
 the sweep again. Never run it on a failing or partial run.

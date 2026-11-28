@@ -24,6 +24,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.24.0 | **Done** (2026-11-27): the running-cost check in planning (every price quoted from the provider's page and checked, the arithmetic by `cost-model.mjs`), re-run at launch and in maintenance. Unit-tested only; never run against real pricing pages in a live plan (T-1). |
 | Review 3 | 2.25.0 | **Done** (2026-11-28, the owner said "do all"): twelve guard holes found by running the real hooks, each a failing test first (see CHANGELOG). E8 is half done: `scripts/ship-mark.mjs` writes the pass marker after re-checking what a script can prove, and the guards refuse any other way; the security review's APPROVE is still the scan's word (OC-5). Open: G-1 below. |
 | Owner request | 2.26.0 | **Done** (2026-11-28): lean code. The builder's cut list, six lean rules, `lean-check.mjs`, the reviewer's check against the cut list, and the first step of OC-11 (the builder's area rules moved into `rules/` sheets read on demand; `implementer.md` 2,329 to about 1,880 words, capped by a test). Unit-tested; unmeasured in a live build (T-1). |
+| Owner request | 2.27.0 | **Done** (2026-11-28, the owner said "Yes, build them" to ranks 1-5 of the research report "Vibe coding gaps and safeguards"): the read guard on Read and Grep, `bundle-scan.mjs`, `test-guard.mjs` (with the builder's RED COMMIT), `access-check.mjs`, all re-run by `ship-mark.mjs`; G-2 closed. Unit-tested; unmeasured in a live build (T-1). The report's other findings are R-1 to R-9 below. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
 
@@ -625,9 +626,10 @@ roadmap proof rule, milestone acceptance, the vetting workflow. They are small a
   no force-push, no deletion. These cannot block the promote job's fast-forward push. Requiring the tests check would also stop a
   direct push to main, but could stop the promote job too; try that only with a test release. A repository setting, so it needs
   the owner's yes.
-- **G-2. Crash behaviour of the other shell guards.** The safety guard now asks when it fails internally (2.25.0). The db,
-  secret, push and package guards still allow on an internal error, by design ("never block by accident"). Decide after a trial
-  whether a failed secret or push check should ask instead.
+- **G-2. DONE in 2.27.0 — Crash behaviour of the other shell guards.** A guard that crashes already refuses the shell command
+  (`gate.mjs` fails closed). What stayed open was the secret guard reading "git failed" as "nothing found": it now asks. The package
+  guard still allows when the registry can't be reached (an install fails offline anyway); the push gate allows only outside a git
+  repository or a kit-managed project.
 - **G-3. Instruction weight.** The five largest instruction files total about 12,500 words against the 4,500 target (OC-11).
   2.26.0 took about 450 off the builder with rule sheets. Next with the same move: `spec.md` (3,275), `init.md` (3,106) and
   `procedures/feature.md` (2,458), each split into what every run needs and sheets for the rest.
@@ -635,6 +637,46 @@ roadmap proof rule, milestone acceptance, the vetting workflow. They are small a
   like the secret scanner would make GitHub refuse leftovers whoever commits. Decide after a trial shows its CHECK lines are quiet.
 - **G-5. Vendor skills per stack.** `awesome-agent-skills` (vetted as a directory, `docs/vetted.md`) links official skills for
   the recipes' services (payments, database, sign-in, email, hosting). Vet each one before listing it in `docs/add-ons.md`.
+
+- **G-6. A free read guard.** The read guard costs about 0.3 s per Read or Grep (Node start-up, measured on Windows). Claude Code
+  hooks take an `if` field in permission-rule syntax (`"Read(**/.env*)"`) that starts the hook only on a match, one rule per
+  handler. The docs read on 2026-11-28 don't say how it matches Grep's `path` and `glob`, absolute paths, or what versions without
+  it do (if they ignore it, several handlers would each run on every read). Try it in a live trial with the canary file, then switch.
+
+## Open items added 2026-11-28 (research "Vibe coding gaps and safeguards", ranks 6-13 and its verdicts on this plan)
+
+The report ranked thirteen changes by evidence, severity, whether an owner could notice the failure, and effort; ranks 1-5 shipped
+in 2.27.0. Most prevalence figures in it come from companies that sell a fix, and no study covers non-programmers: weigh it so.
+- **R-1. T-1 first.** Run the live trial before any item marked L. Record token spend, owner interruptions, guard questions and
+  false blocks, rounds per feature, time to milestone (with OC-12's counts).
+- **R-2. An AI-features pattern card plus one check.** Server-side keys, per-user rate limits, a hard spend cap or kill switch at the
+  provider, provider key restrictions, prompt injection from users' text, naming each AI vendor in the privacy policy, a consent
+  screen App Review can see (Apple 5.1.2(i), since 2025-11-13), an "AI" label for chatbots (EU AI Act Art. 50, since 2026-08-02).
+  The check: an AI SDK imported in browser code blocks.
+- **R-3. P3-4 widened.** The database guard for MCP database tools, plus hosting and cloud delete commands (`vercel remove`,
+  `railway down`, `fly apps destroy`, `aws s3 rb`, `gcloud ... delete`, `terraform destroy`, `firebase ... delete`) and
+  `curl -X DELETE` against a provider's API. The destructive guard knows none of these today.
+- **R-4. G-1 widened.** Branch rules on `main` and `stable`, least-privilege CI tokens, signed tags or trusted publishing, and a
+  hidden-Unicode check on every instruction, skill and hook file (an extension once shipped a wiper prompt this way).
+- **R-5. OC-5 as the home of every provable check.** Fold in the bundle, test and access checks, a dependency licence allowlist,
+  a check that every required setting exists at start-up, a lint for raw-HTML sinks, and a flag on new packages with install scripts.
+- **R-6. Launch proofs.** SPF, DKIM and DMARC records exist for the sending domain (Gmail and Outlook reject mail without them);
+  certificate and domain expiry are monitored; backups live outside the production server and account; no live keys in the dev
+  machine's env files; the database plan does not pause when idle; previews and staging sit behind a login; the RUNBOOK names the
+  72-hour breach-notice clock.
+- **R-7. The kit's own spend.** Read Claude Code's local usage logs, compare with a monthly budget the owner sets, warn at
+  thresholds, and require a budget and a stop rule before OC-4 runs anything unattended.
+- **R-8. Privacy proofs.** In a real browser: no analytics or pixel request before consent, the account-deletion path removes rows,
+  files and third-party records, and the Global Privacy Control signal is honoured where tracking exists.
+- **R-9. Short cards, text only.** File uploads (type and size limits, storage outside the web root, private buckets), a CSRF
+  token line in the sign-in card for non-cookie flows, and a self-serve cancel path and a merchant-of-record option in billing.
+- **Plan moves the report argues for:** up: T-1, G-1, P3-4, OC-5, OC-2 (add the safety steps only the owner can do: hard caps at
+  each provider, key restrictions, backups, DNS records, two-factor on hosting and registrar), OC-7 (recipes with deny-by-default
+  database rules, server-side AI calls, a connection pooler, persistent storage and CI that runs the checks). Change: OC-4 (a
+  budget cap; after two failed rounds restart fresh with a summary of the failure; re-run the security review after fix rounds)
+  and OC-8 (previews behind a login, test data only). Down: P3-2, P3-3 (unless the access tests need it), P3-7, OC-10, W-1 and W-2
+  (keep only "size the ceremony to the task"). Too weakly evidenced to build: load-testing tools, a third-party security scanner,
+  heavier specs, a duplication gate.
 
 ## Owner decisions (ask once, with the recommendation)
 

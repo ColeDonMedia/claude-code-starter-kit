@@ -176,13 +176,17 @@ export function parseLock(name, text) {
 
 const LOCK_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "requirements.txt", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "Gemfile.lock"]);
 
-function severityOf(v) {
+// `known` is false when no detail record was fetched (past the lookup limit): the severity is then "UNKNOWN", never a made-up MEDIUM.
+function severityOf(v, known = true) {
   if (/^MAL-/.test(v.id) || (v.aliases || []).some((a) => /^MAL-/.test(a))) return "HIGH";
   const s = String(v.database_specific?.severity || "").toUpperCase();
   if (s === "CRITICAL" || s === "HIGH") return "HIGH";
   if (s === "LOW") return "LOW";
-  return "MEDIUM";
+  if (s === "MODERATE" || s === "MEDIUM") return "MEDIUM";
+  return known ? "MEDIUM" : "UNKNOWN";
 }
+
+const OSV_TIMEOUT_MS = 15_000;
 
 function fixedIn(v, pkg) {
   for (const a of v.affected || []) {
@@ -197,16 +201,16 @@ export async function checkDeps(pkgs, { fetchImpl = fetch, file = "lockfile" } =
   const hits = [];
   for (let i = 0; i < pkgs.length; i += 1000) {
     const chunk = pkgs.slice(i, i + 1000);
-    const r = await fetchImpl("https://api.osv.dev/v1/querybatch", { method: "POST", headers: { "content-type": "application/json" },
+    const r = await fetchImpl("https://api.osv.dev/v1/querybatch", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(OSV_TIMEOUT_MS),
       body: JSON.stringify({ queries: chunk.map((p) => ({ package: { name: p.name, ecosystem: p.ecosystem }, version: p.version })) }) });
     if (!r.ok) throw new Error(`OSV answered ${r.status}`);
     const j = await r.json();
-    (j.results || []).forEach((res, k) => (res.vulns || []).forEach((v) => hits.push({ pkg: chunk[k], id: v.id })));
+    (j.results || []).forEach((res, k) => (res.vulns || []).forEach((v) => hits.push({ pkg: chunk[k], id: v.id, batch: v })));
   }
   const details = new Map();
   for (const id of [...new Set(hits.map((h) => h.id))].slice(0, 60)) {
     try {
-      const r = await fetchImpl(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
+      const r = await fetchImpl(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(OSV_TIMEOUT_MS) });
       if (r.ok) details.set(id, await r.json());
     } catch {
       // a missing detail only loses the severity and fixed version
@@ -216,16 +220,18 @@ export async function checkDeps(pkgs, { fetchImpl = fetch, file = "lockfile" } =
   hits.sort((a, b) => Number(!a.id.startsWith("GHSA")) - Number(!b.id.startsWith("GHSA")));
   const kept = new Map();
   for (const h of hits) {
-    const v = details.get(h.id) || { id: h.id };
+    const fetched = details.get(h.id);
+    const v = fetched || { ...h.batch, id: h.id }; // whatever the batch answer itself carried (a severity, aliases) is kept
     const key = `${h.pkg.ecosystem}|${h.pkg.name}|${h.pkg.version}`;
     const seen = kept.get(key) || new Set();
     if (seen.has(v.id) || (v.aliases || []).some((a) => seen.has(a))) continue;
     [v.id, ...(v.aliases || [])].forEach((a) => seen.add(a));
     kept.set(key, seen);
-    const mal = severityOf(v) === "HIGH" && /^MAL-/.test(v.id);
+    const sev = severityOf(v, Boolean(fetched));
+    const mal = sev === "HIGH" && /^MAL-/.test(v.id);
     const fix = fixedIn(v, h.pkg);
-    out.push(finding(severityOf(v), mal ? "dep-malware" : "dep-flaw", h.pkg.file || file, 0,
-      `${h.pkg.name} ${h.pkg.version} (${h.pkg.ecosystem}): ${mal ? "known MALWARE" : "known flaw"} ${v.id}${v.summary ? ` — ${v.summary}` : ""}`,
+    out.push(finding(sev, mal ? "dep-malware" : "dep-flaw", h.pkg.file || file, 0,
+      `${h.pkg.name} ${h.pkg.version} (${h.pkg.ecosystem}): ${mal ? "known MALWARE" : "known flaw"} ${v.id}${sev === "UNKNOWN" ? " (severity unknown: details were not looked up, check the link)" : ""}${v.summary ? ` — ${v.summary}` : ""}`,
       mal ? "remove it now and check this computer for what it may have run" : fix ? `upgrade to ${fix} or later` : "check https://osv.dev/vulnerability/" + v.id));
   }
   return out;
@@ -237,7 +243,7 @@ export const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/
 export async function checkLive(url, { fetchImpl = fetch } = {}) {
   if (!LOCAL.test(url)) throw new Error("live checks only run against this computer's own copy (localhost)");
   const out = [];
-  const get = (path, headers = {}) => fetchImpl(new URL(path, url), { headers, redirect: "manual" });
+  const get = (path, headers = {}) => fetchImpl(new URL(path, url), { headers, redirect: "manual", signal: AbortSignal.timeout(OSV_TIMEOUT_MS) });
   const r = await get("/", { origin: "https://attacker.example" });
   const h = (k) => r.headers.get(k);
   const html = /html/i.test(h("content-type") || "");
@@ -312,7 +318,7 @@ export async function scan(root, { url, offline = false, fetchImpl = fetch } = {
       notes.push(`Live checks not run: ${e.message}.`);
     }
   }
-  const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  const rank = { HIGH: 0, UNKNOWN: 1, MEDIUM: 2, LOW: 3 };
   out.sort((a, b) => rank[a.severity] - rank[b.severity]);
   return { findings: out, notes };
 }

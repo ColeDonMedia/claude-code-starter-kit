@@ -95,7 +95,9 @@ const RULES = [
   [(f) => /\/plugins\/data\/starter-kit\/model-ceiling\.json$/.test(f) || inData(f), "the kit's data folder (approvals, plan-check markers, check records, the model ceiling) belongs to the kit and its owner; only the kit's own scripts change it."],
   [(f) => /(^|\/)\.claude\/last-full-scan$/.test(f), `the pre-ship pass marker is written only by the kit's ship-mark script, which re-checks first: node "${fileURLToPath(new URL("../scripts/ship-mark.mjs", import.meta.url))}" --project .`],
   [(f) => /(^|\/)\.claude\/(last-verified|last-docs-check)$/.test(f), "the kit's check records are written only by the kit's own hooks; a forged one would make an unchecked state look checked."],
-  [(f) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(f), "the project's settings belong to its owner: their `env` can set the kit's test variables, and `disableAllHooks` or `enabledPlugins` turn the kit off. Tell the user what should change and let them edit the file."],
+  // Setup (/starter-kit:init) merges permissions into settings.json, so an ordinary change asks the owner; one that would switch
+  // the kit off (or set its test-only variables) is refused outright.
+  [(f) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(f), "the project's settings belong to its owner: their `env` can set the kit's test variables, and `disableAllHooks` or `enabledPlugins` turn the kit off. Tell the user what should change and let them edit the file.", "settings"],
 ];
 let hit = null;
 for (const f of spellings) {
@@ -104,12 +106,24 @@ for (const f of spellings) {
 }
 if (!hit) process.exit(0);
 
+let decision = "deny";
+let reason = `Blocked by the starter-kit file guard: ${hit[1]}`;
+if (hit[2] === "settings") {
+  const ti = input.tool_input ?? {};
+  const added = [ti.content, ti.new_string, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])].filter((s) => typeof s === "string").join("\n");
+  const switchesOff = /disableAllHooks|\b(KIT|STARTER_KIT)_[A-Z_]+\b|"starter-kit@[^"]*"\s*:\s*false/.test(added);
+  if (!switchesOff) {
+    decision = "ask";
+    reason = "Starter kit: this changes the project's Claude Code settings (permissions), which belong to the owner. Check the change before you allow it.";
+  }
+}
+
 process.stdout.write(
   JSON.stringify({
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: `Blocked by the starter-kit file guard: ${hit[1]}`,
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
     },
   }),
 );

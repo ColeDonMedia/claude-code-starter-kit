@@ -17,9 +17,9 @@ const PROJ = realpathSync(mkdtempSync(join(tmpdir(), "fg-project-long-name-")));
 mkdirSync(join(PROJ, ".claude"), { recursive: true });
 test.after(() => [DATA, PROJ].forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-const decide = (file_path, { cwd = PROJ, tool = "Write" } = {}) => {
+const decide = (file_path, { cwd = PROJ, tool = "Write", content = "x" } = {}) => {
   const r = spawnSync(process.execPath, [FILE], {
-    input: JSON.stringify({ cwd, hook_event_name: "PreToolUse", tool_name: tool, tool_input: { file_path, content: "x" } }),
+    input: JSON.stringify({ cwd, hook_event_name: "PreToolUse", tool_name: tool, tool_input: { file_path, content } }),
     encoding: "utf8",
     env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ },
   });
@@ -51,10 +51,25 @@ test("file guard: another spelling of a protected path is still refused", () => 
 test("file guard: the whole kit data folder, the verified and docs-check records and the project's settings belong to the owner", () => {
   const d = fwd(DATA);
   const p = fwd(PROJ);
-  for (const f of [`${d}/model-ceiling.json`, `${d}/private-terms.txt`, `${d}/projects/abc/last-verified`, `${d}/auto-update.stamp`, `${p}/.claude/last-verified`, `${p}/.claude/last-docs-check`, `${p}/.claude/settings.json`, `${p}/.claude/settings.local.json`, `${p}/.claude/./settings.json${STREAM}`]) {
+  for (const f of [`${d}/model-ceiling.json`, `${d}/private-terms.txt`, `${d}/projects/abc/last-verified`, `${d}/auto-update.stamp`, `${p}/.claude/last-verified`, `${p}/.claude/last-docs-check`]) {
     assert.equal(decide(f), "deny", f);
   }
+  // settings: setup merges permissions there, so an ordinary change asks the owner (never passes silently) ...
+  const settings = [`${p}/.claude/settings.json`, `${p}/.claude/settings.local.json`, `${p}/.claude/./settings.json${STREAM}`];
+  for (const f of settings) assert.equal(decide(f, { content: '{"permissions":{"deny":["Read(./.env)"]}}' }), "ask", f);
+  // ... and one that switches the kit off, or sets its test-only variables, is refused, in every spelling
+  for (const content of ['{"disableAllHooks": true}', '{"env":{"KIT_GATE_ONLY":"flight-recorder"}}', '{"env":{"KIT_DATA_DIR":"./x"}}', '{"enabledPlugins":{"starter-kit@starter-kit-marketplace": false}}']) {
+    for (const f of settings) assert.equal(decide(f, { content }), "deny", `${f} ${content}`);
+  }
+  assert.equal(decide(`${p}/.claude/settings.json`, { tool: "Edit", content: undefined }), "ask", "an Edit is judged by what it adds");
   for (const f of [`${p}/.claude/kit.json`, `${p}/src/settings.json`, `${p}/src/app.js`, `${p}/.claude/rules/x.md`]) assert.equal(decide(f), "allow", f);
+});
+
+test("file guard: an Edit or MultiEdit that adds an off-switch to settings is refused", () => {
+  const run = (tool_name, tool_input) => JSON.parse(spawnSync(process.execPath, [FILE], { input: JSON.stringify({ cwd: PROJ, tool_name, tool_input: { file_path: join(PROJ, ".claude", "settings.json"), ...tool_input } }), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ } }).stdout).hookSpecificOutput.permissionDecision;
+  assert.equal(run("Edit", { old_string: "{", new_string: '{"disableAllHooks": true,' }), "deny");
+  assert.equal(run("MultiEdit", { edits: [{ old_string: "a", new_string: "b" }, { old_string: "{", new_string: '{"env":{"STARTER_KIT_FLIGHT_DIR":"x"},' }] }), "deny");
+  assert.equal(run("Edit", { old_string: "[]", new_string: '["Bash(git status:*)"]' }), "ask");
 });
 
 test("file guard: the settings message says the owner edits them", () => {

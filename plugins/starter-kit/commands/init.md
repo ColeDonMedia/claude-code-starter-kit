@@ -41,7 +41,7 @@ into a project's history, never invent a name, and never change the computer-wid
   sections at the end, leaving the user's text untouched, and say what you added.
 
 ## 4. Permissions (`.claude/settings.json`)
-Merge into the existing file if there is one; never drop existing entries.
+Merge into the existing file if there is one; never drop existing entries. The kit shows the owner a prompt before this file changes.
 - deny (add without asking — these only restrict): the key files anywhere in the project, `Read(./.env)`, `Read(./.env.*)`,
   `Read(./**/.env)`, `Read(./**/.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/*.p12)`, `Read(./**/*.pfx)`,
   `Read(./**/*.keystore)`, `Read(./**/*.jks)`, `Read(./**/*.tfstate)`, `Read(./**/*.tfstate.backup)`, `Read(./**/*service-account*.json)`,

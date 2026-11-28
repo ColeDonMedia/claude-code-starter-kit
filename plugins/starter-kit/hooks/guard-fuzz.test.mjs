@@ -202,6 +202,12 @@ test("round 7: the approval script run on its own still asks (never denied, neve
   assert.equal(await decide('node "/kit/scripts/trust.mjs" --project .'), "ask");
   assert.equal(await decide("node /kit/scripts/trust.mjs --project . --list"), "allow");
 });
+// 2.27.1: recording the plan approval opens the plan gate, so Claude can't do it silently or bundled with a ROADMAP.md write.
+test("round 8: recording a plan approval asks the owner, alone; bundled it is denied; --status passes", async () => {
+  assert.equal(await decide('node "/kit/scripts/plan-approve.mjs" --project .'), "ask");
+  assert.equal(await decide("node /kit/scripts/plan-approve.mjs --project . --status"), "allow");
+  assert.equal(await decide("echo '## Milestone 1' > ROADMAP.md && node /kit/scripts/plan-approve.mjs --project ."), "deny");
+});
 // The kit's own files, the plan-gate markers and the pass marker for the pre-ship scan are the kit's, not Claude's.
 const KIT = "~/.claude/plugins/cache/starter-kit-marketplace/starter-kit/2.24.0";
 const MKT = "~/.claude/plugins/marketplaces/starter-kit-marketplace";

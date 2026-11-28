@@ -597,7 +597,7 @@ function analyze(text, depth = 0) {
   // (2.25.0: `cp other.json .claude/kit.json && node trust.mjs` showed one list and approved another).
   const runsTrust = allSegs.some((s) => {
     const w = commandWord(s.tokens);
-    return w.cmd === "node" && w.args.some((a) => /(^|[\\/])trust\.mjs$/i.test(a)) && !w.args.includes("--list");
+    return w.cmd === "node" && ((w.args.some((a) => /(^|[\\/])trust\.mjs$/i.test(a)) && !w.args.includes("--list")) || (w.args.some((a) => /(^|[\\/])plan-approve\.mjs$/i.test(a)) && !w.args.includes("--status")));
   });
   if (runsTrust && (depth > 0 || allSegs.length > 1)) add("deny", "trust-commands", "the approval script must run on its own, as a command of its own, so the list the owner is shown is the list that gets approved");
   if (/:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/.test(text)) add("deny", "fork-bomb", "fork bomb");
@@ -687,6 +687,8 @@ function analyze(text, depth = 0) {
       if (script) inMode(false, () => analyze(script, depth + 1));
     } else if (cmd === "eval" && args.length) analyze(args.join(" "), depth + 1);
     else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) inMode(true, () => analyze(args.filter((a) => !/^-command$/i.test(a)).join(" "), depth + 1));
+    // Recording the owner's yes to a plan opens the plan gate, so the owner confirms it in a real permission prompt too.
+    if (cmd === "node" && args.some((a) => /(^|[\\/])plan-approve\.mjs$/i.test(a)) && !args.includes("--status")) add("ask", "trust-commands", "record that YOU approved this project's plan in ROADMAP.md, which lets Claude start writing the app's code");
     // Approving a project's commands: always shown to the user as a real permission prompt with the exact list.
     if (cmd === "node" && args.some((a) => /(^|[\\/])trust\.mjs$/i.test(a)) && !args.includes("--list")) {
       const pi = args.indexOf("--project");

@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanText } from "./secret-scan.mjs";
-import { envFiles, parseEnv } from "./env-names.mjs";
+import { envFiles, parseEnv, workspaceDirs } from "./env-names.mjs";
 import { isTestFile } from "./code-index.mjs";
 
 // Folders of files the browser downloads. Server output (.next/server, .output/server) is not sent to visitors.
@@ -29,6 +29,24 @@ const KEY_WORD = /TOKEN|KEY|CREDENTIAL|AUTH/;
 const PUBLIC_OK = /ANON|PUBLISHABLE|PUBLIC_?KEY$|SITE_?KEY|MEASUREMENT|DSN|CLIENT_?ID|APP_?ID|PROJECT_?ID|_URL$|_HOST$/;
 const JWT = /\beyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}/g;
 
+// A dangling symlink makes statSync throw: treat it as not there (size Infinity keeps it out of the scan).
+const sizeOf = (p) => {
+  try {
+    return statSync(p).size;
+  } catch {
+    return Infinity;
+  }
+};
+const isDir = (p) => {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+// Folders that can hold an app's build output: the project, and up to three folders down (apps/web, packages/ui).
+const BASE_SKIP = new RegExp(`${SKIP_DIR.source}|^\\.`);
+
 function walk(dir, exts, out, limit = 5000) {
   let list = [];
   try {
@@ -41,7 +59,7 @@ function walk(dir, exts, out, limit = 5000) {
     const p = join(dir, d.name);
     if (d.isDirectory()) {
       if (!SKIP_DIR.test(d.name) || exts === BUILT) walk(p, exts, out, limit);
-    } else if (exts.has(extname(d.name).toLowerCase()) && statSync(p).size < 20_000_000) out.push(p);
+    } else if (exts.has(extname(d.name).toLowerCase()) && sizeOf(p) < 20_000_000) out.push(p);
   }
   return out;
 }
@@ -67,8 +85,8 @@ export function run(root) {
   const add = (list, kind, key, text) => !once.has(`${kind}:${key}`) && (once.add(`${kind}:${key}`), list.push({ kind, text }));
 
   // 1. The built files the browser downloads, at the top of the project and one folder down (apps in a monorepo).
-  const bases = [root, ...readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !SKIP_DIR.test(d.name) && !d.name.startsWith(".")).map((d) => join(root, d.name))];
-  const builds = bases.flatMap((b) => BUILD_DIRS.map((d) => join(b, d))).filter((d) => existsSync(d) && statSync(d).isDirectory());
+  const bases = workspaceDirs(root, BASE_SKIP).map((w) => w.dir);
+  const builds = bases.flatMap((b) => BUILD_DIRS.map((d) => join(b, d))).filter((d) => isDir(d));
   let files = 0;
   for (const dir of builds) {
     for (const file of walk(dir, BUILT, [])) {

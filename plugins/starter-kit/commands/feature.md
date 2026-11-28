@@ -1,5 +1,5 @@
 ---
-description: Use when the user asks to build a new feature, add functionality, or fix a non-trivial bug (more than a few lines, or touching several files). Builds it in an isolated branch/worktree with a subagent, reviews it, then merges it into the main branch. Keeps the main conversation small.
+description: Use when the user asks to build a new feature, add functionality, or fix a non-trivial bug (more than a few lines, or touching several files). Builds it in an isolated worktree with a subagent, reviews it, merges it and keeps the main conversation small.
 ---
 
 Build this in isolation and merge it when it's proven: $ARGUMENTS
@@ -21,5 +21,5 @@ Build this in isolation and merge it when it's proven: $ARGUMENTS
    effort `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --project . --role conductor --feature "<the feature>"` prints. Then:
    MERGED: tell the owner in plain words what works and how to see it, then the PROGRESS line as printed, run `/starter-kit:accept` if NEXT says a milestone finished,
    and carry on with the next roadmap item. NEEDS OWNER: ask the owner, then send the answer to the same conductor (a new one if it
-   cannot be resumed). BLOCKED: tell the owner plainly, where the work is, and what `worth-it.mjs --project .` recommends. CANNOT DELEGATE, or the launch failed: step 4.
+   cannot be resumed). BLOCKED: tell the owner plainly, where the work is, and what `node "${CLAUDE_PLUGIN_ROOT}/scripts/worth-it.mjs" --project .` recommends. CANNOT DELEGATE, or the launch failed: step 4.
 4. **RUN HERE:** read `${CLAUDE_PLUGIN_ROOT}/procedures/feature.md` and follow it in this conversation.

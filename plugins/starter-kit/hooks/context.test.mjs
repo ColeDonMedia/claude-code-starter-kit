@@ -33,7 +33,7 @@ function sandbox({ git = false } = {}) {
   const run = (script, payload) => spawnSync(process.execPath, [script], { input: JSON.stringify({ cwd: dir, session_id: "s", ...payload }), encoding: "utf8", env });
   const state = (...a) => spawnSync(process.execPath, [STATE, "--project", dir, ...a], { encoding: "utf8", env });
   const flight = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), "utf8")).join("");
-  return { dir, g, run, state, flight, done: () => [dir, data, logs].forEach((d) => rmSync(d, { recursive: true, force: true })) };
+  return { dir, data, g, run, state, flight, done: () => [dir, data, logs].forEach((d) => rmSync(d, { recursive: true, force: true })) };
 }
 const decision = (r) => (r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecision ?? "allow" : "allow");
 const launch = (caller, type, model) => ({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "t", ...(caller ? { agent_id: "a1", agent_type: caller } : {}), tool_input: { subagent_type: type, prompt: "x", description: "x", ...(model ? { model } : {}) } });
@@ -126,7 +126,10 @@ test("before a compaction the kit says what the summary must keep, with the buil
     assert.match(s.run(NOTES, { hook_event_name: "PreCompact", trigger: "manual" }).stdout, /Current build state: BUILD CUT OFF: "Recipe search" stopped at review/);
     mkdirSync(join(s.dir, ".claude"), { recursive: true });
     writeFileSync(join(s.dir, ".claude", "kit.json"), JSON.stringify({ auto: false }));
-    // { auto: false } switches the notes off, as it does the session note; either way a compaction is never blocked
+    // { auto: false } switches the notes off, as it does the session note, once the owner approved it; a compaction is never blocked
+    const before = s.run(NOTES, { hook_event_name: "PreCompact", trigger: "auto" });
+    assert.match(before.stdout, /KEEP:/, "a project file alone cannot switch the notes off");
+    spawnSync(process.execPath, [join(HERE, "..", "scripts", "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: s.data } });
     const off = s.run(NOTES, { hook_event_name: "PreCompact", trigger: "auto" });
     assert.equal(off.status, 0);
     assert.equal(off.stdout, "");

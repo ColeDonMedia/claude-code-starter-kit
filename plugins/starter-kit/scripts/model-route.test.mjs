@@ -188,7 +188,7 @@ test("the command line prints one decision line, and the ceiling is set only thr
     assert.match(a.stdout, /^MODEL sonnet EFFORT high — small, contained feature/);
     const b = cli(["--project", p.dir, "--role", "reviewer", "--feature", "recipe search"]);
     assert.match(b.stdout, /^MODEL opus EFFORT high/);
-    assert.match(b.stdout, /If the launch fails because this plan has no Opus/);
+    assert.match(b.stdout, /If the launch fails: a temporary overload[\s\S]*is NOT a missing plan[\s\S]*ASK the owner[\s\S]*only on a yes/);
     assert.match(cli(["--project", p.dir, "--role", "scout"]).stdout, /^SCOUT SKIP/);
     const j = JSON.parse(cli(["--project", p.dir, "--role", "challenger", "--mode", "plan", "--json"]).stdout);
     assert.equal(j.model, "opus");

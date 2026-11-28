@@ -13,7 +13,7 @@ Read by `/starter-kit:spec` (step 3) only for an app meant to be sold or to win 
 1. **Research, one researcher per angle:** **demand** (people asking for it on forums and review sites, searches, paid ads and job
    posts around the problem, competitors' growth); **buyers** (who pays, what they pay today for the current fix, and a few named
    kinds of first customers the owner could reach); **gaps** (what no competitor does well, the complaints nobody answers, a group
-   of users everyone ignores). Every report goes through `cite-check.mjs` first.
+   of users everyone ignores). Every report goes through `node "${CLAUDE_PLUGIN_ROOT}/scripts/cite-check.mjs"` first.
 2. **Judge it yourself** (not the researcher): how crowded it is (a few leaders with loyal users and free plans is crowded;
    scattered, old or disliked tools is open), and what would be hard to copy (a niche served better, data or connections others
    lack, a workflow built for one trade).

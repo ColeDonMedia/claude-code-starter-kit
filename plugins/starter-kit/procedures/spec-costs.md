@@ -57,7 +57,7 @@ platform host and a serverless host); **email, texts and sign-in**; **domain, AP
 Tell each one: only the provider's own pricing page or its official price list, every price written as
 `<claim> [source: <url> | "<the exact words on that page, with the number>"]`, the plan limits and free amounts too, and the
 date. Where a provider publishes a machine-readable price list (for example AWS's Price List bulk files or Azure's Retail Prices
-API, both public with no key), it is the most current source. Run each report through `cite-check.mjs` and drop or re-source every NOT
+API, both public with no key), it is the most current source. Run each report through `node "${CLAUDE_PLUGIN_ROOT}/scripts/cite-check.mjs"` and drop or re-source every NOT
 FOUND line. Pages that need scripts to show prices come back UNREACHABLE: re-source them from a page that loads without scripts,
 or mark them "checked by hand" in the plan.
 

@@ -2,10 +2,11 @@
 // ending) to a private log in the user's own folder. A tool that was about to run but never finished was blocked or
 // failed, which is exactly what you want to see after a trial run. It records names only, never content (see
 // scripts/flight-lib.mjs). It never blocks anything and never prints. Switch off with { "flightLog": false } in
-// .claude/kit.json.
+// .claude/kit.json (it counts once the owner approved it with trust.mjs).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { switchedOff } from "../scripts/trust-lib.mjs";
 import { count, effortName, modelName, record, transcriptUsage } from "../scripts/flight-lib.mjs";
 
 let raw = "";
@@ -23,7 +24,7 @@ try {
   const p = join(root, ".claude", "kit.json");
   if (existsSync(p)) {
     const cfg = JSON.parse(readFileSync(p, "utf8"));
-    off = cfg.flightLog === false || cfg.auto === false;
+    off = switchedOff(root, cfg, "flightLog", "auto"); // counts only once the owner approved it on this computer
   }
 } catch {
   /* bad json: keep recording */
@@ -86,7 +87,7 @@ else if (ev === "PreToolUse" || ev === "PostToolUse") {
       if (m && String(e.agent).endsWith(":implementer")) e.miss = Number(m[1]);
     }
   }
-  if (input.tool_name === "Bash" && typeof ti.command === "string") {
+  if ((input.tool_name === "Bash" || input.tool_name === "PowerShell") && typeof ti.command === "string") {
     // the program only: the first word, never what follows it
     e.prog = (ti.command.trim().match(/^[\w./\\:-]+/) ?? [""])[0].split(/[\\/]/).pop();
   }

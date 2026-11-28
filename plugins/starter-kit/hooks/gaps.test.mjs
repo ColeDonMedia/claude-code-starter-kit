@@ -136,8 +136,13 @@ test("the Monitor tool and terminal tools are shell tools: hooks.json sends them
     assert.match(c.stdout, /canary ok/, tool);
   }
 });
-test("agents that use a deny-list also deny the Monitor tool, which runs shell commands", () => {
-  for (const n of ["researcher", "ui-reviewer"]) {
+test("agents that use a deny-list also deny the Monitor tool, which runs shell commands; the researcher has an allow-list of read-only tools", () => {
+  const research = readFileSync(join(HERE, "..", "agents", "researcher.md"), "utf8").split("---")[1];
+  assert.equal(/^tools:(.*)$/m.exec(research)?.[1].trim(), "Read, Grep, Glob, WebSearch, WebFetch", "an allow-list: no terminal, browser, computer-use, Skill or SendMessage tools");
+  assert.doesNotMatch(research, /^disallowedTools:/m);
+  const ui = readFileSync(join(HERE, "..", "agents", "ui-reviewer.md"), "utf8").split("---")[1];
+  assert.match(/^disallowedTools:(.*)$/m.exec(ui)?.[1] ?? "", /\bTask\b/, "the deny-list names Task as well as Agent");
+  for (const n of ["ui-reviewer"]) {
     const head = readFileSync(join(HERE, "..", "agents", `${n}.md`), "utf8").split("---")[1];
     assert.match(/^disallowedTools:(.*)$/m.exec(head)?.[1] ?? "", /\bMonitor\b/, n);
   }

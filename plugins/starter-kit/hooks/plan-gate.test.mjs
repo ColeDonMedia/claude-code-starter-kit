@@ -26,23 +26,30 @@ function sandbox() {
     const r = run(GATE, { hook_event_name: "PreToolUse", tool_name: tool, tool_use_id: "w", tool_input: { file_path: file, content: "x" } });
     return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "allow";
   };
+  const shell = (command, tool = "Bash") => {
+    const r = run(GATE, { hook_event_name: "PreToolUse", tool_name: tool, tool_use_id: "w", tool_input: { command } });
+    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "allow";
+  };
+  const approvePlan = () => spawnSync(process.execPath, [join(HERE, "..", "scripts", "plan-approve.mjs"), "--project", dir], { env, encoding: "utf8" });
   const startEmpty = () => run(SESSION, { hook_event_name: "SessionStart", source: "startup" });
   // Approves switches the way the trust script does, in this sandbox's own data folder.
   const approve = (cfg) =>
     spawnSync(process.execPath, ["--input-type=module", "-e", `const t = await import(${JSON.stringify(new URL("../scripts/trust-lib.mjs", import.meta.url).href)}); t.trustEntries(${JSON.stringify(dir)}, t.entriesOf(${JSON.stringify(cfg)}));`], { env, encoding: "utf8" });
-  return { dir, put, write, startEmpty, approve, done: () => [dir, data].forEach((d) => rmSync(d, { recursive: true, force: true })) };
+  return { dir, put, write, shell, approvePlan, startEmpty, approve, done: () => [dir, data].forEach((d) => rmSync(d, { recursive: true, force: true })) };
 }
 
 test("a project born in an empty folder gets no app code until a plan exists; setup, records and test config are fine", () => {
   const s = sandbox();
   try {
-    assert.match(s.startEmpty().stdout, /A hook refuses app code here until the plan is approved/);
+    assert.match(s.startEmpty().stdout, /A hook refuses file writes and project-scaffolding commands for app code here until the owner approves the plan/);
     s.put("CLAUDE.md", "<!-- starter-kit:managed -->\n");
     for (const f of ["index.html", "src/app.js", "src/calc.js", "sw.js", "tests/calc.test.cjs", join(s.dir, "src", "styles.css")]) assert.equal(s.write(f), "deny", f);
     assert.equal(s.write("src/app.js", "Edit"), "deny");
     for (const f of ["CLAUDE.md", "PROJECT.md", "README.md", "LICENSE", ".gitignore", ".claude/kit.json", ".github/workflows/checks.yml", "package.json", "package-lock.json", "e2e/a11y.spec.js", "e2e/playwright.config.js", "playwright.config.js", "tsconfig.json", "docs/screenshot.png"]) assert.equal(s.write(f), "allow", f);
     s.put("ROADMAP.md", "## Milestone 1\nAccepted: pending\n- [ ] Quote page [S] — build quotes\n");
-    assert.equal(s.write("src/app.js"), "allow", "an approved plan opens the gate");
+    assert.equal(s.write("src/app.js"), "deny", "a ROADMAP.md Claude wrote itself does not open the gate");
+    assert.equal(s.approvePlan().status, 0);
+    assert.equal(s.write("src/app.js"), "allow", "the owner's recorded yes opens the gate");
   } finally {
     s.done();
   }
@@ -77,6 +84,38 @@ test("the reason tells Claude exactly what to do, and odd input never fails", ()
     const r = spawnSync(process.execPath, [GATE], { input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Write", cwd: s.dir, tool_input: { file_path: "index.html" } }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: s.dir, KIT_DATA_DIR: join(dirname(s.dir), "nowhere") } });
     assert.equal(r.status, 0);
     assert.equal(spawnSync(process.execPath, [GATE], { input: "not json", encoding: "utf8" }).status, 0);
+  } finally {
+    s.done();
+  }
+});
+
+test("shell commands are held to the same rule: redirects, PowerShell writes and scaffolders", () => {
+  const s = sandbox();
+  try {
+    s.startEmpty();
+    for (const c of ["cat > src/server.js <<EOF\nconsole.log(1)\nEOF", "echo hi >> app.js", "printf x | tee src/a.js", "cp x.js src/y.js", "npm create vite@latest app", "npx create-react-app app", "pnpm create next-app", "npm init vite", "yarn create vite", "cargo new demo", "rails new blog", "django-admin startproject site", "bash -c \"echo x > index.html\""]) assert.equal(s.shell(c), "deny", c);
+    for (const c of ["Set-Content src/app.js 'x'", "'x' | Out-File index.html", "Add-Content -Path src\\a.js -Value x", "New-Item -Path src/main.py -ItemType File"]) assert.equal(s.shell(c, "PowerShell"), "deny", c);
+    for (const c of ["ls src", "npm install", "npm init -y", "git status 2>&1", "echo hi > notes.md", "echo x > .gitignore", "Set-Content package.json '{}'", "node tool.mjs > /dev/null", "echo x > ../elsewhere.js", "npm test"]) assert.equal(s.shell(c), "allow", c);
+    assert.equal(s.shell("Set-Content package.json '{}'", "PowerShell"), "allow");
+    assert.equal(s.shell("Set-Content .claude/kit.json '{}'", "PowerShell"), "allow");
+    s.put("ROADMAP.md", "## Milestone 1\n- [ ] A [S] - a\n");
+    assert.equal(s.shell("npm create vite@latest app"), "deny", "a ROADMAP.md alone is not the owner's yes");
+    assert.equal(s.approvePlan().status, 0);
+    assert.equal(s.shell("npm create vite@latest app"), "allow");
+    assert.equal(s.shell("cat > src/server.js <<EOF\nx\nEOF"), "allow");
+  } finally {
+    s.done();
+  }
+});
+
+test("plan-approve refuses to record a plan that has no milestone", () => {
+  const s = sandbox();
+  try {
+    s.startEmpty();
+    assert.equal(s.approvePlan().status, 1, "no ROADMAP.md");
+    s.put("ROADMAP.md", "just notes\n");
+    assert.equal(s.approvePlan().status, 1, "no milestone");
+    assert.equal(s.write("src/app.js"), "deny");
   } finally {
     s.done();
   }

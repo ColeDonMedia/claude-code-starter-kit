@@ -23,7 +23,7 @@ try {
 } catch {
   /* unreadable: defaults */
 }
-if (cfg.auto === false || switchedOff(root, cfg, "auto")) process.exit(0);
+if (switchedOff(root, cfg, "auto")) process.exit(0);
 
 const lines = [
   "Starter kit, for this summary. KEEP: the roadmap item being built and how far it got (stage, branch, worktree, the last commit",

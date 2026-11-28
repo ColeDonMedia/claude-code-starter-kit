@@ -125,7 +125,12 @@ test('session-start: silent when .claude/kit.json has "auto": false', () => {
   try {
     s.put("package.json", "{}");
     s.put(".claude/kit.json", '{"auto":false}');
-    assert.equal(runHook(SESSION, {}, s.dir).stdout, "");
+    const data = mkdtempSync(join(tmpdir(), "kit-auto-data-"));
+    const run = () => spawnSync("node", [SESSION], { input: "{}", encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: s.dir, KIT_DATA_DIR: data } });
+    assert.match(run().stdout, /STARTER KIT/, "a switch in the project file alone does nothing (found by the audit: it was read without approval)");
+    spawnSync("node", [join(HERE, "..", "scripts", "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: data } });
+    assert.equal(run().stdout, "", "approved on this computer, it switches the note off");
+    rmSync(data, { recursive: true, force: true });
   } finally {
     s.cleanup();
   }

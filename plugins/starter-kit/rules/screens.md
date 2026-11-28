@@ -19,7 +19,7 @@ at the phone (375 px) and desktop (1280 px) sizes. Map the criterion to it as `â
 UI checklist: before building a screen, read `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --manual --parts <its parts>` (the
 parts are in `.claude/ui.json`'s `screens`; add the screen there if missing, with its path, name, parts and the plan's expected
 number of items) and build so every [BLOCKS] item is a yes. In the browser tests import `test` and `expect` from
-`./ui-checkpoint.js` (copy `${CLAUDE_PLUGIN_ROOT}/templates/ui-checkpoint.js` to `e2e/` unchanged if it is missing or `ui-check.mjs`
+`./ui-checkpoint.js` (copy `${CLAUDE_PLUGIN_ROOT}/templates/ui-checkpoint.js` to `e2e/` unchanged if it is missing or `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs"`
 says it is old) and call `await checkpoint(page, testInfo, "<state>")` at EVERY state a person can see (empty, loading, error,
 success, each popup or menu open, a half-filled form, not found); with a popup open, end with `await checkEscape(page, testInfo,
 "<state>")`. The checkpoint saves the screenshot for the reviewers (`.claude/screens/`) and measures the screen. Then run the tests

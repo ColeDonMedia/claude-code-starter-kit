@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { switchedOff } from "../scripts/trust-lib.mjs";
 
 const SCRIPTS = fileURLToPath(new URL("../scripts", import.meta.url));
 
@@ -22,7 +23,7 @@ const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd(
 let off = false;
 try {
   const p = join(root, ".claude", "kit.json");
-  if (existsSync(p)) off = JSON.parse(readFileSync(p, "utf8")).auto === false;
+  if (existsSync(p)) off = switchedOff(root, JSON.parse(readFileSync(p, "utf8")), "auto"); // counts only once the owner approved it
 } catch {
   /* bad json: still say where the scripts are */
 }

@@ -247,3 +247,33 @@ test("a local Postgres or MySQL database named in a destructive command is dumpe
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("dump safety: a database name cannot leave the backup folder, a MySQL password never goes on the command line, old dumps are pruned", async () => {
+  const { dumpPlans, dumpLocalDatabases } = await import("../scripts/snapshot-lib.mjs");
+  const evil = dumpPlans("psql -d ../../../foo -c 'DROP TABLE x'");
+  assert.equal(evil.length, 1);
+  assert.match(evil[0].name, /^[A-Za-z0-9._-]+$/, "no slashes in the name that becomes a file name");
+  assert.ok(!evil[0].name.includes("/") && !evil[0].name.startsWith(".."));
+  const my = dumpPlans("mysql -u root -psecret shop -e 'DROP TABLE orders'")[0];
+  assert.ok(!my.args.some((a) => /secret/.test(a)), "the password must not be on the command line");
+  assert.equal(my.env.MYSQL_PWD, "secret");
+  const url = dumpPlans("mysql://root:pw%21@localhost/shop")[0];
+  assert.ok(!url.args.some((a) => /^-p/.test(a)));
+  assert.equal(url.env.MYSQL_PWD, "pw!");
+  const { dir } = makeRepo();
+  try {
+    let seen;
+    const fake = (tool, args, opts) => ((seen = opts), { status: 0, stdout: "-- dump\n" });
+    const files = dumpLocalDatabases(dir, "psql -d ../../../foo -c 'DROP TABLE x'", fake);
+    assert.equal(files.length, 1);
+    assert.ok(files[0].startsWith(".claude/backups/") && !files[0].includes(".."), files[0]);
+    dumpLocalDatabases(dir, "mysql -u root -psecret shop -e 'DROP TABLE orders'", fake);
+    assert.equal(seen.env.MYSQL_PWD, "secret");
+    const base = join(dir, ".claude", "backups");
+    for (let i = 0; i < 15; i++) mkdirSync(join(base, `2020010${i % 10}-0000${String(i).padStart(2, "0")}-aaaa-dump`), { recursive: true });
+    dumpLocalDatabases(dir, "psql -d shop -c 'DROP TABLE x'", fake);
+    assert.ok(readdirSync(base).filter((n) => n !== ".gitignore").length <= 10, "only the newest 10 dump folders are kept");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

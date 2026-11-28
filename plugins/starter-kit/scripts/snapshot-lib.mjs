@@ -120,6 +120,15 @@ export function restoreSnapshot(dir, id, path = ".") {
 
 // ---------- database dumps (Postgres, MySQL on this computer) ----------
 const LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
+// A database name becomes a file name: no folders, no leading dots (`psql -d ../../../foo` must not write outside the backups).
+const dbSlug = (s) => slug(s).replace(/\.{2,}/g, "-").replace(/^[.-]+/, "") || "db";
+const safeDecode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
 // What to dump for a destructive command aimed at a local Postgres or MySQL database, from the command's own words:
 // a postgres:// or mysql:// address on this computer, or `psql -d <db>` / `mysql <db>` with a local or no host.
 // Returns [{ tool, args, name }] (nothing for a database elsewhere: the database guard refuses those anyway).
@@ -128,10 +137,11 @@ export function dumpPlans(command) {
   for (const m of String(command).matchAll(/\b(postgres(?:ql)?|mysql):\/\/([^\s"'@/]*@)?([^\s"':/]+|\[[^\]]+\])(?::(\d+))?\/([\w.-]+)/gi)) {
     if (!LOCAL.test(m[3])) continue;
     const url = m[0];
-    if (/^postgres/i.test(m[1])) plans.push({ tool: "pg_dump", args: ["--no-owner", url], name: m[5] });
+    if (/^postgres/i.test(m[1])) plans.push({ tool: "pg_dump", args: ["--no-owner", url], name: dbSlug(m[5]) });
     else {
       const [user, pass] = (m[2] ?? "").replace(/@$/, "").split(":");
-      plans.push({ tool: "mysqldump", args: [...(user ? [`-u${decodeURIComponent(user)}`] : []), ...(pass ? [`-p${decodeURIComponent(pass)}`] : []), "-h", "127.0.0.1", ...(m[4] ? ["-P", m[4]] : []), m[5]], name: m[5] });
+      // the password goes in the environment (MYSQL_PWD), not on the command line where any process list shows it
+      plans.push({ tool: "mysqldump", args: [...(user ? [`-u${safeDecode(user)}`] : []), "-h", "127.0.0.1", ...(m[4] ? ["-P", m[4]] : []), m[5]], env: pass ? { MYSQL_PWD: safeDecode(pass) } : {}, name: dbSlug(m[5]) });
     }
   }
   if (plans.length) return plans;
@@ -144,7 +154,7 @@ export function dumpPlans(command) {
   if (pi >= 0) {
     const h = host("-h");
     const db = host("-d") ?? words.slice(pi + 1).find((w, i, a) => !w.startsWith("-") && !/^-/.test(a[i - 1] ?? ""));
-    if (db && !/^(postgres|-)/.test(db) && (!h || LOCAL.test(h))) plans.push({ tool: "pg_dump", args: ["--no-owner", ...(h ? ["-h", h] : []), ...(host("-U") ? ["-U", host("-U")] : []), db], name: db });
+    if (db && !/^(postgres|-)/.test(db) && (!h || LOCAL.test(h))) plans.push({ tool: "pg_dump", args: ["--no-owner", ...(h ? ["-h", h] : []), ...(host("-U") ? ["-U", host("-U")] : []), db], name: dbSlug(db) });
   }
   const mi = words.findIndex((w) => /^(mysql|mariadb)$/i.test(w));
   if (mi >= 0) {
@@ -152,7 +162,7 @@ export function dumpPlans(command) {
     const rest = words.slice(mi + 1);
     const db = rest.find((w, i) => !w.startsWith("-") && !/^-(h|u|P|e)$/.test(rest[i - 1] ?? ""));
     const pw = rest.find((w) => /^-p.+/.test(w));
-    if (db && (!h || LOCAL.test(h))) plans.push({ tool: "mysqldump", args: [...(host("-u") ? [`-u${host("-u")}`] : []), ...(pw ? [pw] : []), ...(h ? ["-h", h] : []), db], name: db });
+    if (db && (!h || LOCAL.test(h))) plans.push({ tool: "mysqldump", args: [...(host("-u") ? [`-u${host("-u")}`] : []), ...(h ? ["-h", h] : []), db], env: pw ? { MYSQL_PWD: pw.slice(2) } : {}, name: dbSlug(db) });
   }
   return plans;
 }
@@ -166,15 +176,22 @@ export function dumpLocalDatabases(dir, command, run = spawnSync) {
   const dest = join(base, `${stamp()}-${randomBytes(2).toString("hex")}-dump`);
   const out = [];
   for (const p of plans) {
-    const r = run(p.tool, p.args, { encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 30, windowsHide: true });
+    const r = run(p.tool, p.args, { encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 30, windowsHide: true, env: { ...process.env, ...(p.env ?? {}) } });
     if (r.status !== 0 || !r.stdout) continue;
     mkdirSync(dest, { recursive: true });
     writeFileSync(join(base, ".gitignore"), "*\n");
-    const file = join(dest, `${p.name}.sql`);
+    const file = join(dest, `${dbSlug(p.name)}.sql`);
     writeFileSync(file, r.stdout);
     out.push(relative(root, file).split(sep).join("/"));
   }
+  if (out.length) pruneBackups(base);
   return out;
+}
+
+// Keep the newest KEEP_DB backup folders (database copies and dumps share the folder; names start with the time).
+function pruneBackups(base) {
+  const runs = readdirSync(base).filter((n) => n !== ".gitignore").sort();
+  for (const old of runs.slice(0, Math.max(0, runs.length - KEEP_DB))) rmSync(join(base, old), { recursive: true, force: true });
 }
 
 // ---------- database copies ----------
@@ -223,7 +240,6 @@ export function backupDatabases(dir, hint = []) {
     }
     copied.push(rel.split(sep).join("/"));
   }
-  const runs = readdirSync(base).filter((n) => n !== ".gitignore").sort();
-  for (const old of runs.slice(0, Math.max(0, runs.length - KEEP_DB))) rmSync(join(base, old), { recursive: true, force: true });
+  pruneBackups(base);
   return copied;
 }

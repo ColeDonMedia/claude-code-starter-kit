@@ -12,11 +12,11 @@
 // Does nothing in projects that aren't set up with the starter kit, or before any code has been committed.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkRoadmap } from "../scripts/roadmap-check.mjs";
-import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectStateFile, switchedOff } from "../scripts/trust-lib.mjs";
 
 const done = () => process.exit(0);
 let raw = "";
@@ -71,7 +71,14 @@ problems.push(...road.problems.map((p) => `ROADMAP.md: ${p}`));
 if (!problems.length) done();
 
 const fingerprint = createHash("sha256").update(codeSha).update(problems.join("\n")).digest("hex");
-const stateFile = join(root, ".claude", "last-docs-check");
+// Kept in the kit's data folder, keyed by project, not in the project (a file there could be forged to silence this check).
+// The old project-local file is never read, only removed.
+const stateFile = projectStateFile(root, "last-docs-check");
+try {
+  rmSync(join(root, ".claude", "last-docs-check"), { force: true });
+} catch {
+  /* best effort */
+}
 let alreadySaid = false;
 try {
   alreadySaid = JSON.parse(read(stateFile) ?? "{}").fingerprint === fingerprint;
@@ -80,7 +87,7 @@ try {
 }
 if (alreadySaid) done();
 try {
-  mkdirSync(join(root, ".claude"), { recursive: true });
+  mkdirSync(dirname(stateFile), { recursive: true });
   writeFileSync(stateFile, JSON.stringify({ fingerprint, when: new Date().toISOString() }));
 } catch {
   /* best effort */

@@ -12,9 +12,11 @@
 //   node ship-mark.mjs --project <folder>
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isTrusted } from "./trust-lib.mjs";
+import { isTrusted, projectStateFile } from "./trust-lib.mjs";
+import { remoteDbHosts } from "./db-lib.mjs";
+import { runLimited } from "./run-limited.mjs";
 import { checkRoadmap } from "./roadmap-check.mjs";
 import { run as bundleScan } from "./bundle-scan.mjs";
 import { run as accessCheck } from "./access-check.mjs";
@@ -51,15 +53,25 @@ if (unapproved.length) {
 
 // The same fingerprint the stop hook (verify-gate.mjs) saves: this commit plus anything uncommitted.
 const fingerprint = createHash("sha256").update(head.stdout).update(git("status", "--porcelain").stdout ?? "").update(git("diff", "HEAD").stdout ?? "").digest("hex");
+// The stop hook's record lives in the kit's data folder. The old project-local .claude/last-verified is never trusted (anyone
+// could write one): it is only removed.
+try {
+  rmSync(join(root, ".claude", "last-verified"), { force: true });
+} catch {
+  /* best effort */
+}
 let last = {};
 try {
-  last = JSON.parse(readFileSync(join(root, ".claude", "last-verified"), "utf8"));
+  last = JSON.parse(readFileSync(projectStateFile(root, "last-verified"), "utf8"));
 } catch {
   /* never verified */
 }
 if (commands.length && !(last.fingerprint === fingerprint && last.ok === true)) {
+  // Same rule as the stop hook: never run a project's checks against a database somewhere else.
+  const remote = remoteDbHosts(root);
+  if (remote.length) refuse(`the project's settings point at a database that is not on this computer (${remote.join(", ")}), so its checks were not run: tests can change or wipe real data. Point them at a local copy, then run this again.`);
   for (const cmd of commands) {
-    const r = spawnSync(cmd, { cwd: root, shell: true, encoding: "utf8", timeout: 900000, maxBuffer: 64 * 1024 * 1024 });
+    const r = await runLimited(cmd, { cwd: root, timeout: 900000 });
     const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
     if (r.error) refuse(`the check "${cmd}" did not finish (${r.error.code ?? r.error.message}).`);
     if (/is not recognized as an internal or external command|: command not found|^\S*sh: \d+: .+: not found$|executable file not found/im.test(out)) {
@@ -72,7 +84,9 @@ if (commands.length && !(last.fingerprint === fingerprint && last.ok === true)) 
 // The last ship: the latest tag, else the upstream branch, else where this branch left origin's default branch.
 const lastShip = [["describe", "--tags", "--abbrev=0"], ["rev-parse", "--abbrev-ref", "@{upstream}"], ["merge-base", "origin/HEAD", "HEAD"]]
   .map((a) => git(...a))
-  .find((r) => r.status === 0 && r.stdout.trim())?.stdout.trim();
+  .find((r) => r.status === 0 && r.stdout.trim())?.stdout.trim()
+  // A repository with no tag, upstream or origin: compare with where it started, so deleted tests are still caught.
+  ?? git("rev-list", "--max-parents=0", "HEAD").stdout?.trim().split(/\r?\n/).filter(Boolean).pop();
 const blocks = [
   ...bundleScan(root).blocking,
   ...accessCheck(root).blocking,

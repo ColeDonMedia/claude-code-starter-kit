@@ -11,11 +11,11 @@
 //
 // KIT_DRY_RUN=1 prints the command it would run (and where) instead of running it.
 // The tests in test-related.test.mjs use that.
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { isTrusted } from "../scripts/trust-lib.mjs";
+import { isTrusted, switchedOff } from "../scripts/trust-lib.mjs";
 import { remoteDbHosts } from "../scripts/db-lib.mjs";
+import { runLimited } from "../scripts/run-limited.mjs";
 
 const done = () => process.exit(0);
 
@@ -97,13 +97,19 @@ function findFile(names) {
 
 const cfg = readJson(join(base, ".claude", "kit.json")) ?? readJson(join(root, ".claude", "kit.json")) ?? {};
 if (cfg.relatedTests === false) done();
+if (switchedOff(root, cfg, "auto")) done(); // counts only once the owner approved it on this computer
+
+// Characters a shell would act on even inside double quotes (or that end the quoting). A path with one is never given to a shell.
+const SHELLY = /[`$"%\r\n&|^<>!;']/;
 
 const ext = extname(file).toLowerCase();
-let cmd = null;
+let cmd = null; // the command as text (shown in the failure message and the dry run)
+let argv = null; // the same command as a program and arguments, for the built-in runners: run with no shell at all
 let cwd = base;
 
 if (typeof cfg.relatedTests === "string") {
   if (Array.isArray(cfg.extensions) && !cfg.extensions.includes(ext)) done();
+  if (SHELLY.test(file)) done(); // the project's command is a shell command: its {file} must not carry shell syntax
   cmd = cfg.relatedTests.replaceAll("{file}", q(file));
 } else if ([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].includes(ext) && !file.endsWith(".d.ts")) {
   const dir = findUp(dirname(file), ["package.json"], base);
@@ -111,18 +117,22 @@ if (typeof cfg.relatedTests === "string") {
   const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
   if (dir) cwd = dir;
   // --no-install: never let npx download a test runner the project hasn't installed.
-  if (deps.vitest) cmd = `npx --no-install vitest related --run --passWithNoTests ${q(file)}`;
-  else if (deps.jest) cmd = `npx --no-install jest --findRelatedTests --passWithNoTests ${q(file)}`;
+  if (deps.vitest) argv = ["npx", "--no-install", "vitest", "related", "--run", "--passWithNoTests", file];
+  else if (deps.jest) argv = ["npx", "--no-install", "jest", "--findRelatedTests", "--passWithNoTests", file];
 } else if (ext === ".py") {
   const name = basename(file, ".py");
   const target = /^test_|_test$/.test(name) ? file : findFile([`test_${name}.py`, `${name}_test.py`]);
-  if (target) cmd = `python -m pytest -q ${q(target)}`;
+  if (target) argv = ["python", "-m", "pytest", "-q", target];
 } else if (ext === ".go") {
   if (findUp(dirname(file), ["go.mod"], base)) {
     cwd = dirname(file);
-    cmd = "go test .";
+    argv = ["go", "test", "."];
   }
 }
+// On Windows npx is a .cmd file, which cannot start without a shell: only there is the (checked) path given to one.
+const needsShell = argv && process.platform === "win32" && argv[0] === "npx";
+if (argv && needsShell && argv.some((a) => SHELLY.test(a))) done();
+if (argv) cmd = argv.map((a, i) => (i > 0 && /[\\/]/.test(a) ? q(a) : a)).join(" "); // paths are shown quoted
 
 if (!cmd) done();
 
@@ -138,11 +148,12 @@ if (remoteDbHosts(root).length) {
 }
 
 if (process.env.KIT_DRY_RUN) {
-  process.stdout.write(`CMD: ${cmd}\nCWD: ${cwd}\n`);
+  process.stdout.write(`CMD: ${cmd}\nCWD: ${cwd}\nSHELL: ${argv && !needsShell ? "no" : "yes"}\n`);
   done();
 }
 
-const res = spawnSync(cmd, { cwd, shell: true, encoding: "utf8", timeout: 110_000 });
+// The time limit kills the whole process tree (a shell's timeout alone leaves the test run going on Windows).
+const res = argv && !needsShell ? await runLimited(argv[0], { args: argv.slice(1), cwd, timeout: 110_000 }) : await runLimited(cmd, { cwd, timeout: 110_000 });
 if (res.error || res.status === 0) done();
 
 const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;

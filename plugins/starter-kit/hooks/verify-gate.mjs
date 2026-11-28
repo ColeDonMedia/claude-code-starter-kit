@@ -12,11 +12,12 @@
 // out, or .claude/kit.json has { "verifyGate": false } or { "auto": false }.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isTrusted, switchedOff } from "../scripts/trust-lib.mjs";
+import { isTrusted, projectStateFile, switchedOff } from "../scripts/trust-lib.mjs";
 import { remoteDbHosts } from "../scripts/db-lib.mjs";
+import { runLimited } from "../scripts/run-limited.mjs";
 
 const done = () => process.exit(0);
 let raw = "";
@@ -56,7 +57,22 @@ const status = git("status", "--porcelain").stdout ?? "";
 const diff = git("diff", "HEAD").stdout ?? "";
 const fingerprint = createHash("sha256").update(head.stdout).update(status).update(diff).digest("hex");
 
-const stateFile = join(root, ".claude", "last-verified");
+// The record of what was checked lives in the kit's data folder, keyed by project: a file inside the project could be forged
+// (scripts/ship-mark.mjs would have trusted it). The old project-local file is never read, only removed.
+const stateFile = projectStateFile(root, "last-verified");
+try {
+  rmSync(join(root, ".claude", "last-verified"), { force: true });
+} catch {
+  /* best effort */
+}
+const saveState = (state) => {
+  try {
+    mkdirSync(dirname(stateFile), { recursive: true });
+    writeFileSync(stateFile, JSON.stringify(state));
+  } catch {
+    /* best effort */
+  }
+};
 let last = {};
 try {
   last = JSON.parse(read(stateFile) ?? "{}");
@@ -76,12 +92,7 @@ if (last.head === head.stdout.trim()) {
 // text on this computer (see scripts/trust-lib.mjs); otherwise ask once and run nothing.
 const unapproved = commands.filter((c) => !isTrusted(root, `verify:${c}`));
 if (unapproved.length) {
-  try {
-    mkdirSync(join(root, ".claude"), { recursive: true });
-    writeFileSync(stateFile, JSON.stringify({ fingerprint, head: head.stdout.trim(), ok: null, untrusted: true, when: new Date().toISOString() }));
-  } catch {
-    /* best effort */
-  }
+  saveState({ fingerprint, head: head.stdout.trim(), ok: null, untrusted: true, when: new Date().toISOString() });
   const trustScript = fileURLToPath(new URL("../scripts/trust.mjs", import.meta.url));
   process.stderr.write(
     "This project lists check commands that you have not approved on this computer, so none were run:\n" +
@@ -105,11 +116,20 @@ const budgetMs = Number(process.env.KIT_VERIFY_BUDGET_MS || 240000);
 const started = Date.now();
 let failure = null;
 const notRun = []; // a check whose tool is missing has not passed (until 2.25.0 it was recorded as a pass)
+let timedOut = null; // the check that ran out of time
 for (const cmd of commands) {
   const left = budgetMs - (Date.now() - started);
-  if (left <= 0) done(); // out of time: say nothing rather than guess
-  const r = spawnSync(cmd, { cwd: root, shell: true, encoding: "utf8", timeout: left, maxBuffer: 64 * 1024 * 1024 });
-  if (r.error) done(); // timed out or could not start: not a verdict
+  if (left <= 0) {
+    timedOut = cmd;
+    break;
+  }
+  // On time-out the whole process tree is killed (the shell's own timeout leaves the test run going on Windows).
+  const r = await runLimited(cmd, { cwd: root, timeout: left });
+  if (r.timedOut) {
+    timedOut = cmd;
+    break;
+  }
+  if (r.error) done(); // could not start: not a verdict
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   if (/is not recognized as an internal or external command|: command not found|^\S*sh: \d+: .+: not found$|executable file not found/im.test(out)) {
     notRun.push({ cmd, line: out.trim().split("\n").find((l) => /not (recognized|found)/i.test(l)) ?? "" });
@@ -121,12 +141,15 @@ for (const cmd of commands) {
   }
 }
 
-try {
-  mkdirSync(join(root, ".claude"), { recursive: true });
-  const ok = failure ? false : notRun.length ? null : true;
-  writeFileSync(stateFile, JSON.stringify({ fingerprint, head: head.stdout.trim(), ok, notRun: notRun.map((n) => n.cmd), when: new Date().toISOString() }));
-} catch {
-  /* best effort */
+// Recorded for this exact state of the code either way, so a check that is too slow is not run again (240 s each time) until
+// the code changes.
+saveState({ fingerprint, head: head.stdout.trim(), ok: failure ? false : timedOut || notRun.length ? null : true, notRun: notRun.map((n) => n.cmd), timedOut: timedOut ?? undefined, when: new Date().toISOString() });
+if (timedOut && !failure) {
+  process.stderr.write(
+    `The project's checks did not finish in time (${Math.round(budgetMs / 1000)} seconds), so they were stopped and have NOT passed. The slow one: ${timedOut}\n` +
+      "They will not be run again until the code changes. Tell the user in plain words that the automatic checks are too slow to finish here and that this work has not been verified; never report it as passed.\n",
+  );
+  process.exit(2);
 }
 if (!failure && notRun.length) {
   // Said once for this state of the code (the saved fingerprint), so it never loops.

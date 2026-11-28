@@ -6,22 +6,36 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The env files at the top of a project and in its first-level folders (apps/web/.env in a monorepo), examples included.
-export function envFiles(root) {
-  const out = [];
-  const look = (dir, rel) => {
+// The project's folders down to `depth` levels (apps/web/.env, packages/ui/dist in a monorepo), breadth first, as { dir, rel }.
+// `skip` is a regex of folder names to leave out. Symlinked folders are not followed (no loops, no dangling links).
+export function workspaceDirs(root, skip, depth = 3, limit = 3000) {
+  const out = [{ dir: root, rel: "" }];
+  for (let i = 0; i < out.length && out.length < limit; i++) {
+    const { dir, rel } = out[i];
+    if (rel && rel.split("/").length >= depth) continue;
     let names = [];
     try {
       names = readdirSync(dir, { withFileTypes: true });
     } catch {
-      return;
+      continue;
     }
-    for (const d of names) {
-      if (d.isFile() && /^\.env(\.[\w.-]+)?$/.test(d.name)) out.push(rel ? `${rel}/${d.name}` : d.name);
-      else if (!rel && d.isDirectory() && !/^(node_modules|\.git|dist|build|\.next|vendor|\.venv|venv)$/.test(d.name)) look(join(dir, d.name), d.name);
+    for (const d of names) if (d.isDirectory() && !skip.test(d.name)) out.push({ dir: join(dir, d.name), rel: rel ? `${rel}/${d.name}` : d.name });
+  }
+  return out;
+}
+
+// The env files at the top of a project and up to three folders down (apps/web/.env in a monorepo), examples included.
+export function envFiles(root) {
+  const out = [];
+  for (const { dir, rel } of workspaceDirs(root, /^(node_modules|\.git|dist|build|\.next|vendor|\.venv|venv)$/)) {
+    let names = [];
+    try {
+      names = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
     }
-  };
-  look(root, "");
+    for (const d of names) if (d.isFile() && /^\.env(\.[\w.-]+)?$/.test(d.name)) out.push(rel ? `${rel}/${d.name}` : d.name);
+  }
   return out.sort();
 }
 

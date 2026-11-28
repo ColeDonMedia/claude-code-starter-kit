@@ -53,7 +53,7 @@ test("page text drops scripts, styles and tags, and evens out entities, quotes a
 });
 
 test("each citation gets VERIFIED, CLOSE, NOT FOUND or UNREACHABLE", async () => {
-  const r = await checkCitations(extractCitations(REPORT), { fetcher: fakeFetch });
+  const r = await checkCitations(extractCitations(REPORT), { fetcher: fakeFetch, lookup: PUBLIC });
   const by = Object.fromEntries(r.map((x) => [x.claim.slice(0, 30), x.verdict]));
   assert.equal(by["Acme's team plan is $12 per us"], "VERIFIED");
   assert.equal(by["Acme's free plan allows 3 proj"], "VERIFIED");
@@ -63,6 +63,57 @@ test("each citation gets VERIFIED, CLOSE, NOT FOUND or UNREACHABLE", async () =>
   assert.equal(by["Competitor B blocks bots"], "UNREACHABLE");
   assert.equal(by["A page that times out"], "UNREACHABLE");
   assert.equal(by["Close wording"], "CLOSE");
+});
+
+test("an entity that is not a real character is left as it is instead of crashing", () => {
+  assert.doesNotThrow(() => pageText("<p>big &#99999999; and &#x110000; and &#xD800; ok</p>"));
+  assert.match(pageText("<p>big &#99999999; ok</p>"), /&#99999999;/);
+  assert.match(pageText("<p>a &#65; b</p>"), /a a b/);
+});
+
+const PUBLIC = async () => [{ address: "93.184.216.34", family: 4 }];
+
+test("a redirect to a private or metadata address is never requested, and every hop is checked", async () => {
+  for (const target of ["http://169.254.169.254/latest/meta-data", "http://127.0.0.1:8080/admin", "http://[::1]/", "http://10.0.0.5/"]) {
+    const asked = [];
+    const fetcher = async (url, opts) => {
+      asked.push(url);
+      assert.equal(opts.redirect, "manual", "the client must not follow redirects by itself");
+      return { ok: false, status: 302, headers: { get: (h) => (h.toLowerCase() === "location" ? target : null) }, text: async () => "" };
+    };
+    const [r] = await checkCitations([{ line: 1, claim: "c", url: "https://acme.example/go", quote: "some words in a quote" }], { fetcher, lookup: PUBLIC });
+    assert.equal(r.verdict, "UNREACHABLE", target);
+    assert.match(r.why, /non-public/);
+    assert.deepEqual(asked, ["https://acme.example/go"], `${target} must never be requested`);
+  }
+});
+
+test("a public redirect is followed by hand, a relative one too, and a loop stops after 5 hops", async () => {
+  const fetcher = async (url) => {
+    if (url === "https://acme.example/old") return { ok: false, status: 301, headers: { get: () => "/pricing" }, text: async () => "" };
+    return { ok: true, status: 200, headers: { get: () => "text/html" }, text: async () => PAGES[url] ?? "" };
+  };
+  const q = { line: 1, claim: "c", url: "https://acme.example/old", quote: "The Team plan costs $12 per user per month" };
+  assert.equal((await checkCitations([q], { fetcher, lookup: PUBLIC }))[0].verdict, "VERIFIED");
+  let n = 0;
+  const loop = async () => (n++, { ok: false, status: 302, headers: { get: () => `https://acme.example/${n}` }, text: async () => "" });
+  const [r] = await checkCitations([q], { fetcher: loop, lookup: PUBLIC });
+  assert.equal(r.verdict, "UNREACHABLE");
+  assert.match(r.why, /redirect/);
+  assert.ok(n <= 6, `${n} requests`);
+});
+
+test("a name that resolves to a private, loopback, link-local or ULA address is refused before any request", async () => {
+  for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.0.9", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1"]) {
+    let asked = 0;
+    const fetcher = async () => (asked++, { ok: true, status: 200, headers: { get: () => "" }, text: async () => "x" });
+    const lookup = async () => [{ address: "93.184.216.34", family: 4 }, { address, family: address.includes(":") ? 6 : 4 }];
+    const [r] = await checkCitations([{ line: 1, claim: "c", url: "https://rebind.example/x", quote: "some words in a quote" }], { fetcher, lookup });
+    assert.equal(r.verdict, "UNREACHABLE", address);
+    assert.equal(asked, 0, address);
+  }
+  const [fine] = await checkCitations([{ line: 1, claim: "c", url: "https://forum.example/thread/9", quote: "exporting invoices took forever" }], { fetcher: fakeFetch, lookup: async () => [{ address: "2606:2800:220:1:248:1893:25c8:1946", family: 6 }] });
+  assert.equal(fine.verdict, "VERIFIED", "a public IPv6 address is fine");
 });
 
 test("a quote must be long enough to mean something", () => {

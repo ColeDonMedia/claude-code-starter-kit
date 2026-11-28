@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,6 +82,27 @@ test("no build folder is said plainly; the command line exits 1 on a block and 0
   assert.equal(ok.status, 0);
   assert.match(ok.stdout, /no build output/i);
   assert.equal(cli(project({ "out/a.js": `"${STRIPE_SECRET}"` })).status, 1);
+});
+
+test("monorepo: env files and build folders are found two folders down (apps/web, packages/ui)", () => {
+  const dir = project({ "apps/web/.env": "A=1\n", "apps/web/dist/main.js": `"${STRIPE_SECRET}"`, "packages/ui/dist/ui.js": `"${OPENAI}"`, "apps/web/node_modules/x/.env": "NO=1\n" });
+  assert.deepEqual(envNames(dir).map((f) => f.file), ["apps/web/.env"]);
+  const r = run(dir);
+  assert.equal(r.blocking.length, 2, JSON.stringify(r.blocking));
+  assert.match(JSON.stringify(r.blocking), /apps\/web\/dist\/main\.js/);
+  assert.match(JSON.stringify(r.blocking), /packages\/ui\/dist\/ui\.js/);
+});
+
+test("a dangling symlink does not crash the scans", (t) => {
+  const dir = project({ "dist/ok.js": "var a=1;", ".env": "A=1\n" });
+  try {
+    symlinkSync(join(dir, "gone.js"), join(dir, "dist", "link.js"));
+    symlinkSync(join(dir, "gone-dir"), join(dir, "dist", "link-dir"), "dir");
+  } catch {
+    return t.skip("this system does not allow creating symlinks");
+  }
+  assert.doesNotThrow(() => run(dir));
+  assert.doesNotThrow(() => envNames(dir));
 });
 
 test("env-names lists names and whether each is set, never a value", () => {

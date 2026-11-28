@@ -4,8 +4,10 @@
 // they are never printed or stored.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parse, commandWord, SHELLS } from "./shell-lib.mjs";
 
 const URL_RE = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|sqlserver|mssql|cockroachdb|clickhouse|libsql|cassandra)(?:\+\w+)?:\/\/([^\s'"`]+)/gi;
+const URL_ONE = new RegExp(URL_RE.source, "i"); // not global: a global regex's .test() remembers its position between calls
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "host.docker.internal", ""]);
 
 // Commands that talk to a database server, or run migrations against whatever the project's settings point at.
@@ -71,14 +73,39 @@ export function envHosts(root) {
 
 // Commands whose arguments are just text (a commit message, a search, a printout): their words are not database commands.
 const DATA_CMDS = new Set(["git", "echo", "printf", "grep", "rg", "egrep", "fgrep", "cat", "less", "more", "head", "tail", "ls", "find", "wc", "sort", "uniq", "diff", "gh", "code", "notepad", "type", "dir"]);
+const quoteTok = (t) => (/\s/.test(t) ? `"${t}"` : t);
+// Every command in the line as { cmd, text }, read with the shared shell parser: text keeps the command's own leading
+// VAR=value assignments. Descends into `bash -c "..."`, `eval`, `iex`, `$(...)` and backticks (also inside double quotes).
+// Shells and eval are not listed themselves: the commands inside them are.
+export function unitsOf(text, ps = false, depth = 0) {
+  const out = [];
+  if (typeof text !== "string") return out;
+  for (const seg of parse(text, ps)) {
+    const w = commandWord(seg.tokens);
+    if (!w.cmd) continue;
+    if (depth > 6) {
+      out.push({ cmd: "?", text: seg.tokens.map(quoteTok).join(" ") }); // too deep to follow: judge it as written
+      continue;
+    }
+    for (const t of seg.tokens) {
+      for (const m of t.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) out.push(...unitsOf(m[1] ?? m[2], ps, depth + 1));
+    }
+    const { cmd, args } = w;
+    if (cmd === "powershell" || cmd === "pwsh") {
+      const k = args.findIndex((a) => /^-(c|co|com|comm|comma|comman|command)$/i.test(a));
+      if (k >= 0 && args[k + 1]) out.push(...unitsOf(args.slice(k + 1).join(" "), true, depth + 1));
+    } else if (SHELLS.has(cmd)) {
+      const k = args.findIndex((a) => /^(-c|-command|\/c|\/k)$/i.test(a) || /^-[a-z]*c$/.test(a));
+      if (k >= 0 && args[k + 1]) out.push(...unitsOf(args.slice(k + 1).join(" "), false, depth + 1));
+    } else if (cmd === "eval" && args.length) out.push(...unitsOf(args.join(" "), ps, depth + 1));
+    else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) out.push(...unitsOf(args.filter((a) => !/^-command$/i.test(a)).join(" "), true, depth + 1));
+    else out.push({ cmd, text: seg.tokens.map(quoteTok).join(" ") });
+  }
+  return out;
+}
+const codeUnits = (command) => unitsOf(command).filter((u) => !DATA_CMDS.has(u.cmd));
 export function codePart(command) {
-  return command
-    .split(/\r?\n|;|&&|\|\||\|/)
-    .filter((seg) => {
-      const first = seg.trim().replace(/^(\w+=("[^"]*"|'[^']*'|\S*)\s+)+/, "").split(/\s+/)[0]?.replace(/^.*[\\/]/, "").toLowerCase();
-      return !DATA_CMDS.has(first);
-    })
-    .join("\n");
+  return codeUnits(command).map((u) => u.text).join("\n");
 }
 
 // The database hosts in the project's own settings that are NOT on this computer. The kit's automatic test runs (after an edit,
@@ -89,22 +116,35 @@ export function remoteDbHosts(root) {
 }
 
 export function assessDbCommand(fullCommand, root = null) {
-  const command = codePart(fullCommand);
+  const units = codeUnits(fullCommand);
+  const command = units.map((u) => u.text).join("\n");
   const services = root ? composeServices(root) : new Set();
   const remote = [];
   for (const m of command.matchAll(URL_RE)) for (const h of hostOf(m[2])) if (!isLocalHost(h, services)) remote.push(h);
   const client = CLIENT.test(command);
   const migrator = MIGRATOR.test(command);
-  if (client) {
-    for (const m of command.matchAll(/(?:^|\s)(?:-h|--host)(?:=|\s+)['"]?([^\s'"]+)/g)) if (!isLocalHost(m[1].toLowerCase(), services)) remote.push(m[1].toLowerCase());
-    for (const m of command.matchAll(/\b(?:PGHOST|MYSQL_HOST|REDIS_HOST|MONGO_HOST|DB_HOST)=['"]?([^\s'";]+)/g)) if (!isLocalHost(m[1].toLowerCase(), services)) remote.push(m[1].toLowerCase());
+  let urlSeen = false; // a connection string in an earlier command (export DATABASE_URL=...) is this command's target too
+  for (const u of units) {
+    const uClient = CLIENT.test(u.text);
+    const uMigrator = MIGRATOR.test(u.text);
+    const hasUrl = URL_ONE.test(u.text);
+    let explicit = hasUrl || urlSeen;
+    if (uClient) {
+      for (const m of u.text.matchAll(/(?:^|\s)(?:-h|--host)(?:=|\s+)['"]?([^\s'"]+)/g)) {
+        explicit = true;
+        if (!isLocalHost(m[1].toLowerCase(), services)) remote.push(m[1].toLowerCase());
+      }
+      for (const m of u.text.matchAll(/\b(?:PGHOST|MYSQL_HOST|REDIS_HOST|MONGO_HOST|DB_HOST)=['"]?([^\s'";]+)/g)) {
+        explicit = true;
+        if (!isLocalHost(m[1].toLowerCase(), services)) remote.push(m[1].toLowerCase());
+      }
+    }
+    // no explicit target on this command: the tool will use the project's settings
+    if ((uClient || uMigrator) && !explicit && root) {
+      for (const h of envHosts(root)) if (!isLocalHost(h, services)) remote.push(`${h} (from the project's .env)`);
+    }
+    if (hasUrl && !uClient && !uMigrator) urlSeen = true;
   }
-  if ((client || migrator) && !remote.length && root && !URL_RE.test(command)) {
-    URL_RE.lastIndex = 0;
-    // no explicit target: the tool will use the project's settings
-    for (const h of envHosts(root)) if (!isLocalHost(h, services)) remote.push(`${h} (from the project's .env)`);
-  }
-  URL_RE.lastIndex = 0;
   const platform = PLATFORM.test(command);
   const prod = (client || migrator) && PROD_MARKER.test(command);
   // SQL piped into a client (`echo "DROP TABLE x" | psql`) lives in the text-only part, so look at all of it then.

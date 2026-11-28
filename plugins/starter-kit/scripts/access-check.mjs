@@ -22,6 +22,15 @@ const USER_COLUMN = /\b(user_?id|owner_?id|tenant_?id|org(anization)?_?id|accoun
 const ANON = /anon(ymous)?\b|unauthenticated|signed[ -]?out|logged[ -]?out|not (signed|logged) in|no (session|token)|without (a )?(session|token|login)|\b401\b/i;
 const OTHER = /(other|another|second|different) user|\buser ?b\b|user_?b\b|someone else|not (their|your) own|\b403\b|forbidden/i;
 
+// A dangling symlink makes statSync throw: skip it instead of crashing the scan.
+function smallFile(p) {
+  try {
+    return statSync(p).size < 5_000_000;
+  } catch {
+    return false;
+  }
+}
+
 function walk(dir, keep, out = [], depth = 0) {
   if (depth > 6 || out.length > 5000) return out;
   let list = [];
@@ -33,7 +42,7 @@ function walk(dir, keep, out = [], depth = 0) {
   for (const d of list) {
     const p = join(dir, d.name);
     if (d.isDirectory()) !SKIP_DIR.test(d.name) && walk(p, keep, out, depth + 1);
-    else if (keep(p) && statSync(p).size < 5_000_000) out.push(p);
+    else if (keep(p) && smallFile(p)) out.push(p);
   }
   return out;
 }
@@ -54,13 +63,27 @@ export function run(root) {
   const sqlFiles = walk(root, (p) => p.endsWith(".sql") && SQL_DIR.test(rel(p))).sort((a, b) => rel(a).localeCompare(rel(b)));
   const sql = sqlFiles.map((f) => noComments(read(f))).join("\n");
   const tables = new Map(); // name -> { user: bool, where }
-  for (const m of sql.matchAll(/create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?([^\s(]+)\s*\(([\s\S]*?)\);/gi)) {
+  // The table's column list is the text up to the bracket that closes the opening one, whatever follows it (PARTITION BY, WITH (...)).
+  for (const m of sql.matchAll(/create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?([^\s(]+)\s*\(/gi)) {
     if (schemaOf(m[1]) !== "public") continue;
-    tables.set(bare(m[1]), { user: USER_COLUMN.test(m[2]) || /^(profiles|users|accounts)$/.test(bare(m[1])) });
+    let level = 1;
+    let end = m.index + m[0].length;
+    while (end < sql.length && level > 0) {
+      const c = sql[end++];
+      if (c === "(") level++;
+      else if (c === ")") level--;
+    }
+    const body = sql.slice(m.index + m[0].length, end - 1);
+    tables.set(bare(m[1]), { user: USER_COLUMN.test(body) || /^(profiles|users|accounts)$/.test(bare(m[1])) });
   }
   for (const m of sql.matchAll(/drop\s+table\s+(?:if\s+exists\s+)?([^\s;,]+)/gi)) tables.delete(bare(m[1]));
   if (supabase) {
-    const rls = new Set([...sql.matchAll(/alter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?([^\s]+)\s+enable\s+row\s+level\s+security/gi)].map((m) => bare(m[1])));
+    // ENABLE and DISABLE in the order the migrations run: the last one for a table wins.
+    const rls = new Set();
+    for (const m of sql.matchAll(/alter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?([^\s]+)\s+(enable|disable)\s+row\s+level\s+security/gi)) {
+      if (m[2].toLowerCase() === "enable") rls.add(bare(m[1]));
+      else rls.delete(bare(m[1]));
+    }
     for (const t of tables.keys())
       if (!rls.has(t)) blocking.push({ kind: "NO ROW-LEVEL SECURITY", text: `table "${t}" has no row-level security, so anyone with the app's public key can read and change every row. Add "alter table ${t} enable row level security;" and policies that let each user reach only their own rows, in a new migration.` });
   }
@@ -91,14 +114,15 @@ export function run(root) {
   }
 
   // Firebase rules files.
-  const rulesFiles = top.flatMap((d) => { try { return readdirSync(d).filter((f) => /^(firestore|storage)([.-][\w-]+)?\.rules$|^database\.rules\.json$/.test(f)).map((f) => join(d, f)); } catch { return []; } });
+  const rulesFiles = top.flatMap((d) => { try { return readdirSync(d).filter((f) => /^(firestore|storage)([.-][\w-]+)?\.rules$|^database\.rules\.json$/.test(f)).map((f) => join(d, f)).filter((p) => existsSync(p)); } catch { return []; } });
   for (const f of rulesFiles) {
     const text = noComments(read(f));
     let open = false;
     if (f.endsWith(".json")) {
       try {
-        const r = JSON.parse(text).rules ?? {};
-        open = [r[".read"], r[".write"]].some((v) => v === true || v === "true");
+        // Rules nest (rules.posts.$id.".read"): an open .read or .write at any depth is open to everyone below it.
+        const openAt = (node) => node && typeof node === "object" && Object.entries(node).some(([k, v]) => ((k === ".read" || k === ".write") && (v === true || v === "true")) || openAt(v));
+        open = openAt(JSON.parse(text).rules ?? {});
       } catch {
         /* not JSON: nothing to judge */
       }

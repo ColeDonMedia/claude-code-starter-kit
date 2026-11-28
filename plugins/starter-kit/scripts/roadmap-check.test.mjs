@@ -111,6 +111,23 @@ test("a test path cannot point outside the project", () => {
   }
 });
 
+test("a sibling folder that merely starts with the project's name is outside the project", () => {
+  const r = repo();
+  const sib = `${r.dir}-other`;
+  try {
+    mkdirSync(sib, { recursive: true });
+    writeFileSync(join(sib, "secret.test.js"), 'test("x", () => {});\n');
+    const name = r.dir.split(/[\\/]/).pop();
+    r.put("ROADMAP.md", `- [x] Sneaky (merged ${r.sha})\n  - [x] Thing → test: ../${name}-other/secret.test.js::x\n`);
+    assert.match(checkRoadmap(r.dir).problems.join("\n"), /does not exist/);
+    r.put("ROADMAP.md", `- [x] Fine (merged ${r.sha})\n  - [x] Thing → test: test/../test/auth.test.js::signs up a visitor\n`);
+    assert.deepEqual(checkRoadmap(r.dir).problems, [], "a path that stays inside is still fine");
+  } finally {
+    rmSync(sib, { recursive: true, force: true });
+    r.cleanup();
+  }
+});
+
 test("no ROADMAP.md means nothing to check; unticked items need no proof", () => {
   const r = repo();
   try {

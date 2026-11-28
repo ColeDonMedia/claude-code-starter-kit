@@ -66,6 +66,39 @@ test("dependencies: OSV answers become findings with severity and the fixed vers
   assert.equal(out[1].severity, "HIGH");
 });
 
+test("past the detail limit a flaw is reported as severity unknown, never invented as MEDIUM; a severity the batch gave is kept", async () => {
+  const pkgs = Array.from({ length: 70 }, (_, i) => ({ ecosystem: "npm", name: `p${i}`, version: "1.0.0" }));
+  const fake = async (u, opts) => {
+    if (u.endsWith("querybatch")) {
+      const qs = JSON.parse(opts.body).queries;
+      return { ok: true, json: async () => ({ results: qs.map((q) => ({ vulns: [q.package.name === "p65" ? { id: "GHSA-p65", database_specific: { severity: "CRITICAL" } } : { id: `GHSA-${q.package.name}` }] })) }) };
+    }
+    return { ok: true, json: async () => ({ id: decodeURIComponent(u.split("/").pop()), database_specific: { severity: "LOW" } }) };
+  };
+  const out = await checkDeps(pkgs, { fetchImpl: fake });
+  assert.equal(out.length, 70);
+  assert.equal(out.filter((f) => f.severity === "MEDIUM").length, 0, "no severity is made up");
+  const p65 = out.find((f) => f.message.startsWith("p65 "));
+  assert.equal(p65.severity, "HIGH", "a CRITICAL the batch response carried is kept");
+  const unknown = out.filter((f) => /severity unknown/.test(f.message));
+  assert.equal(unknown.length, 9, "10 beyond the 60 detail lookups, one of which the batch classified");
+  assert.ok(unknown.every((f) => f.severity === "UNKNOWN"));
+  const { render } = await import("./sec-builtin.mjs");
+  assert.match(render({ findings: unknown.slice(0, 1), notes: [] }), /^UNKNOWN dep-flaw/);
+});
+
+test("every request to OSV and to the local app carries a timeout", async () => {
+  const seen = [];
+  const fake = async (u, opts) => {
+    seen.push(opts?.signal instanceof AbortSignal);
+    if (String(u).endsWith("querybatch")) return { ok: true, json: async () => ({ results: [{ vulns: [{ id: "GHSA-1" }] }] }) };
+    return { ok: true, status: 200, headers: new Headers({ "content-type": "text/plain" }), text: async () => "", json: async () => ({ id: "GHSA-1" }) };
+  };
+  await checkDeps([{ ecosystem: "npm", name: "a", version: "1.0.0" }], { fetchImpl: fake });
+  await checkLive("http://127.0.0.1:1/", { fetchImpl: fake });
+  assert.ok(seen.length >= 3 && seen.every(Boolean), seen.join(","));
+});
+
 test("no internet is reported as not checked, never as a pass", async () => {
   const dir = mkdtempSync(join(tmpdir(), "secb-"));
   try {

@@ -7,50 +7,112 @@
 // Network trouble gives UNKNOWN, which never blocks.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { commandsIn, SHELLS } from "./shell-lib.mjs";
 
 const DAY = 86_400_000;
 
 // ---------- reading install commands ----------
 const FLAGS_WITH_VALUE = new Set(["-r", "--requirement", "-e", "--editable", "-c", "--constraint", "-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--registry", "--prefix", "-w", "--workspace", "--target", "-t", "--python", "--features", "-F", "--tag", "--save-prefix", "--cwd"]);
 
-function tokens(segment) {
-  return (segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((t) => t.replace(/^["']|["']$/g, ""));
+// Options that come BEFORE the subcommand and take a value (`npm --prefix foo install x`): skipped so the subcommand is found.
+const GLOBAL_VALUE_FLAGS = {
+  npm: ["--prefix", "--registry", "-C", "--workspace", "-w", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--tag", "--otp", "--before", "--include", "--omit"],
+  pnpm: ["--dir", "-C", "--filter", "-F", "--registry", "--config", "--loglevel", "--reporter", "--workspace-dir"],
+  yarn: ["--cwd", "--registry", "--use-yarnrc", "--cache-folder", "--modules-folder", "--mutex", "--network-timeout", "--link-folder", "--global-folder"],
+  bun: ["--cwd", "--registry", "--config", "-c", "--cache-dir", "--tag"],
+  pip: ["--index-url", "-i", "--extra-index-url", "--proxy", "--timeout", "--retries", "--cache-dir", "--log", "--cert", "--client-cert", "--python", "--exists-action", "--trusted-host", "--use-feature", "--keyring-provider", "--config-settings"],
+  uv: ["--directory", "--project", "--python", "-p", "--index-url", "-i", "--extra-index-url", "--index", "--default-index", "--config-file", "--cache-dir", "--color", "--find-links", "-f"],
+  poetry: ["-C", "--directory", "-P", "--project"],
+  cargo: ["-C", "--manifest-path", "-Z", "--config", "--color", "--target-dir"],
+};
+// Registry options: where the packages come from. Anything but the registry's own address is "custom".
+const REGISTRY_FLAGS = new Set(["--registry", "--index-url", "--extra-index-url", "--index", "--default-index", "--find-links"]);
+const OFFICIAL_HOST = /^https?:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org|files\.pythonhosted\.org|index\.crates\.io|crates\.io)(\/|$)/i;
+
+// The subcommand past the tool's global options: `npm --prefix foo install x` -> { sub: "install", rest: ["x"], flags }.
+function subcommand(bin, args) {
+  const values = new Set(GLOBAL_VALUE_FLAGS[bin] ?? []);
+  const before = [];
+  let i = 0;
+  while (i < args.length && (args[i].startsWith("-") || (bin === "cargo" && args[i].startsWith("+")))) {
+    const a = args[i];
+    before.push(a);
+    if (!a.includes("=") && values.has(a) && i + 1 < args.length) before.push(args[++i]);
+    i++;
+  }
+  return { sub: args[i], rest: args.slice(i + 1), before };
 }
 
-// Returns [{ eco, names: [..], nonRegistry: [..] }] for each install command found.
+// Every command in the line, with commands inside `bash -c "..."`, `eval`, `$(...)` and backticks (also inside double quotes).
+function commandsDeep(text, ps = false, depth = 0) {
+  if (depth > 4 || typeof text !== "string") return [];
+  const out = commandsIn(text, ps);
+  for (const m of text.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) out.push(...commandsDeep(m[1] ?? m[2], ps, depth + 1));
+  // commandsIn reads nested shells but not substitutions inside them: look in each nested shell's text too
+  for (const c of [...out]) {
+    if (SHELLS.has(c.cmd) || c.cmd === "eval") {
+      for (const a of c.args) if (/\$\(|`/.test(a)) out.push(...commandsDeep(a, ps, depth + 1));
+    }
+  }
+  return out;
+}
+
+// Returns [{ eco, names: [..], nonRegistry: [..], customRegistry: [..] }] for each install command found.
 export function parseInstalls(command) {
   const out = [];
-  for (const seg of command.split(/&&|\|\||;|\n|\|/)) {
-    const t = tokens(seg.trim());
-    if (!t.length) continue;
-    let i = 0;
-    while (i < t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i]) || ["sudo", "npx", "env", "time"].includes(t[i]))) i++;
-    const bin = basename(t[i] ?? "").toLowerCase().replace(/\.(exe|cmd)$/, "");
+  for (const { cmd, args } of commandsDeep(command)) {
+    let bin = cmd;
+    let a0 = args;
+    if (bin === "npx" && a0.length) {
+      bin = basename(a0[0]).toLowerCase().replace(/\.(exe|cmd)$/, "");
+      a0 = a0.slice(1);
+    }
     let eco = null;
-    let rest = t.slice(i + 1);
-    if (["npm", "pnpm", "yarn", "bun"].includes(bin) && ["install", "i", "add"].includes(rest[0])) {
+    let rest = [];
+    let before = [];
+    const sc = subcommand(bin === "python" || bin === "python3" || bin === "py" ? "pip" : bin, a0);
+    if (["npm", "pnpm", "yarn", "bun"].includes(bin) && ["install", "i", "add"].includes(sc.sub)) {
       eco = "npm";
-      rest = rest.slice(1);
-    } else if (["pip", "pip3"].includes(bin) && rest[0] === "install") {
+      ({ rest, before } = sc);
+    } else if (["pip", "pip3"].includes(bin) && sc.sub === "install") {
       eco = "pypi";
-      rest = rest.slice(1);
-    } else if (["python", "python3", "py"].includes(bin) && rest[0] === "-m" && rest[1] === "pip" && rest[2] === "install") {
+      ({ rest, before } = sc);
+    } else if (["python", "python3", "py"].includes(bin) && a0[0] === "-m" && a0[1] === "pip") {
+      const s2 = subcommand("pip", a0.slice(2));
+      if (s2.sub === "install") {
+        eco = "pypi";
+        ({ rest, before } = s2);
+      }
+    } else if (bin === "uv" && sc.sub === "add") {
       eco = "pypi";
-      rest = rest.slice(3);
-    } else if (bin === "uv" && ["add"].includes(rest[0])) {
+      ({ rest, before } = sc);
+    } else if (bin === "uv" && sc.sub === "pip") {
+      const s2 = subcommand("pip", sc.rest);
+      if (s2.sub === "install") {
+        eco = "pypi";
+        rest = s2.rest;
+        before = [...sc.before, ...s2.before];
+      }
+    } else if (["poetry", "pipenv"].includes(bin) && ["add", "install"].includes(sc.sub)) {
       eco = "pypi";
-      rest = rest.slice(1);
-    } else if (bin === "uv" && rest[0] === "pip" && rest[1] === "install") {
-      eco = "pypi";
-      rest = rest.slice(2);
-    } else if (["poetry", "pipenv"].includes(bin) && ["add", "install"].includes(rest[0])) {
-      eco = "pypi";
-      rest = rest.slice(1);
-    } else if (bin === "cargo" && rest[0] === "add") {
+      ({ rest, before } = sc);
+    } else if (bin === "cargo" && sc.sub === "add") {
       eco = "cargo";
-      rest = rest.slice(1);
+      ({ rest, before } = sc);
     }
     if (!eco) continue;
+    const customRegistry = [];
+    const all = [...before, ...rest];
+    for (let k = 0; k < all.length; k++) {
+      let flag = all[k];
+      let val;
+      const eq = flag.match(/^(--[a-z-]+)=(.*)$/);
+      if (eq) [, flag, val] = eq;
+      else if (REGISTRY_FLAGS.has(flag) || (eco === "pypi" && flag === "-i")) val = all[k + 1] ?? "";
+      else continue;
+      if (!(REGISTRY_FLAGS.has(flag) || (eco === "pypi" && flag === "-i"))) continue;
+      if (!OFFICIAL_HOST.test(val)) customRegistry.push(val || flag);
+    }
     const names = [];
     const nonRegistry = [];
     for (let k = 0; k < rest.length; k++) {
@@ -70,17 +132,28 @@ export function parseInstalls(command) {
       name = name.trim();
       if (name && /^[A-Za-z0-9@._\/-]+$/.test(name)) names.push(name);
     }
-    if (names.length || nonRegistry.length) out.push({ eco, names, nonRegistry });
+    if (names.length || nonRegistry.length || customRegistry.length) out.push({ eco, names, nonRegistry, customRegistry });
   }
-  return out;
+  const seen = new Set();
+  return out.filter((e) => {
+    const key = JSON.stringify(e);
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
 }
 
 // ---------- looking a package up ----------
 const timeout = () => AbortSignal.timeout(4000);
 
+// The registry can be replaced by a fixture file, for tests only: node's test runner sets NODE_TEST_CONTEXT in the processes it
+// starts, so a stray KIT_REGISTRY_FIXTURE in a real session cannot make every package look fine.
+export function fixturePath(env = process.env) {
+  return env.KIT_REGISTRY_FIXTURE && env.NODE_TEST_CONTEXT ? env.KIT_REGISTRY_FIXTURE : null;
+}
+
 export async function lookup(eco, name) {
-  if (process.env.KIT_REGISTRY_FIXTURE) {
-    const fx = JSON.parse(readFileSync(process.env.KIT_REGISTRY_FIXTURE, "utf8"));
+  const fixture = fixturePath();
+  if (fixture) {
+    const fx = JSON.parse(readFileSync(fixture, "utf8"));
     return fx[`${eco}:${name}`] ?? { exists: true, ageDays: 2000, weekly: 1_000_000 };
   }
   try {

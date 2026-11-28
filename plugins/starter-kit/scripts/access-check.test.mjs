@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,37 @@ test("Supabase: a table without row-level security blocks, even when enabled in 
     "tests/notes.test.ts": PROVEN,
   });
   assert.deepEqual(kinds(run(later)), []);
+});
+
+test("Supabase: a later migration that DISABLEs row-level security undoes the ENABLE (migration order wins)", () => {
+  const off = project({ "supabase/migrations/001.sql": SAFE, "supabase/migrations/002.sql": "ALTER TABLE public.notes DISABLE ROW LEVEL SECURITY;\n", "tests/notes.test.ts": PROVEN });
+  assert.deepEqual(kinds(run(off)), ["B:NO ROW-LEVEL SECURITY"]);
+  const again = project({ "supabase/migrations/001.sql": SAFE, "supabase/migrations/002.sql": "ALTER TABLE notes DISABLE ROW LEVEL SECURITY;\n", "supabase/migrations/003.sql": "alter table notes enable row level security;\n", "tests/notes.test.ts": PROVEN });
+  assert.deepEqual(kinds(run(again)), []);
+});
+
+test("Supabase: tables created with PARTITION BY, WITH (...) or INHERITS are still found", () => {
+  const body = "  id uuid primary key,\n  user_id uuid not null,\n  at timestamptz\n";
+  for (const tail of [") PARTITION BY RANGE (at);", ") WITH (fillfactor = 70);", ") USING heap;", ")\n  PARTITION BY HASH (id)\n  TABLESPACE fast;", ") PARTITION BY RANGE (at)"]) {
+    const r = run(project({ "supabase/migrations/001.sql": `create table public.events (\n${body}${tail}\n`, "tests/events.test.ts": 'test("events: anonymous refused; another user refused", () => {});\n' }));
+    assert.deepEqual(kinds(r), ["B:NO ROW-LEVEL SECURITY"], tail);
+  }
+});
+
+test("Firebase realtime database: nested open .read / .write blocks", () => {
+  assert.deepEqual(kinds(run(project({ "database.rules.json": '{ "rules": { "posts": { ".read": "true", ".write": "auth != null" } } }' }))), ["B:OPEN FIREBASE RULES"]);
+  assert.deepEqual(kinds(run(project({ "database.rules.json": '{ "rules": { "users": { "$uid": { ".write": true } } } }' }))), ["B:OPEN FIREBASE RULES"]);
+  assert.deepEqual(kinds(run(project({ "database.rules.json": '{ "rules": { "users": { "$uid": { ".read": "auth.uid == $uid", ".write": "auth.uid == $uid" } } } }' }))), []);
+});
+
+test("a dangling symlink does not crash the scan", (t) => {
+  const dir = project({ "supabase/migrations/001.sql": SAFE, "tests/notes.test.ts": PROVEN });
+  try {
+    symlinkSync(join(dir, "gone.sql"), join(dir, "supabase", "migrations", "002.sql"));
+  } catch {
+    return t.skip("this system does not allow creating symlinks");
+  }
+  assert.doesNotThrow(() => run(dir));
 });
 
 test("Supabase: open policies and policies built on editable user metadata", () => {

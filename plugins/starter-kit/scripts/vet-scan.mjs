@@ -51,19 +51,19 @@ const NETWORK = /fetch\(|axios|requests\.|urllib|http\.request|https\.request|XM
 function scanText(rel, text) {
   const ext = extname(rel).toLowerCase();
   const lines = text.split(/\r?\n/);
-  const codeLike = [".js", ".mjs", ".cjs", ".ts", ".py", ".sh", ".ps1", ".bat", ".cmd", ".rb", ".go", ".json", ".yml", ".yaml", ".md", ".txt", ""].includes(ext) || true;
-  for (let i = 0; i < lines.length && codeLike; i++) {
+  for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.length > 3000) add("MEDIUM", rel, i + 1, "very-long-line", "extremely long line (minified or hidden payload?)", line.slice(0, 80));
     for (const [sev, rule, re, msg] of LINE_RULES) if (re.test(line)) add(sev, rel, i + 1, rule, msg, line);
     if (/[A-Za-z0-9+/]{200,}={0,2}/.test(line) && !/^\s*(data:image|https?:)/.test(line)) add("MEDIUM", rel, i + 1, "base64-blob", "long base64-looking blob", line.slice(0, 80));
     if (/(?:[0-9a-fA-F]{2}){100,}/.test(line)) add("MEDIUM", rel, i + 1, "hex-blob", "long hex-looking blob", line.slice(0, 80));
   }
-  // hidden characters
-  const body = text.replace(/^﻿/, "");
-  if (/[‪-‮⁦-⁩]/.test(body)) add("HIGH", rel, 0, "hidden-bidi", "contains hidden text-direction characters (can disguise code or instructions)");
-  if (/[\u{e0000}-\u{e007f}]/u.test(body)) add("HIGH", rel, 0, "hidden-tag-chars", "contains invisible Unicode 'tag' characters (a known way to hide AI instructions)");
-  if (/[​-‏⁠-⁤]/.test(body)) add("MEDIUM", rel, 0, "zero-width", "contains zero-width characters");
+  // hidden characters (written as escapes so the source itself holds none)
+  const body = text.replace(/^\uFEFF/, "");
+  if (/[\u202A-\u202E\u2066-\u2069\u061C]/.test(body)) add("HIGH", rel, 0, "hidden-bidi", "contains hidden text-direction characters (can disguise code or instructions)");
+  if (/[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u.test(body)) add("HIGH", rel, 0, "hidden-tag-chars", "contains invisible Unicode 'tag' or variation-selector characters (a known way to hide AI instructions)");
+  // Not FE0E / FE0F (emoji presentation) and not a leading byte order mark; everything else that shows as nothing.
+  if (/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028\u2029\u2060-\u2064\u206A-\u206F\u3164\uFE00-\uFE0D\uFEFF\uFFA0\u{1D173}-\u{1D17A}]/u.test(body)) add("MEDIUM", rel, 0, "zero-width", "contains zero-width or invisible characters");
   // HTML comments carrying instructions (invisible when the markdown is rendered)
   if (ext === ".md") {
     for (const m of body.matchAll(/<!--([\s\S]*?)-->/g)) {

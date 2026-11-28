@@ -11,6 +11,8 @@ test("files that hold keys are recognised, on any slash style and in quotes", ()
     "/home/u/.aws/credentials", "/home/u/.claude/.credentials.json", "firebase-service-account.json", "serviceAccountKey.json",
     "/home/u/.config/gcloud/application_default_credentials.json", "/home/u/.azure/msal_token_cache.json",
     "/home/u/.kube/config", "/home/u/.docker/config.json", "/home/u/.config/gh/hosts.yml",
+    "~/.aws/sso/cache/token.json", "~/.config/gcloud/configurations/config_default", "/home/u/.kube/cache/discovery/a/b/servergroups.json",
+    ".envrc", "app/.envrc", "C:\\proj\\.envrc",
   ]) assert.equal(isSecretFile(p), true, p);
 });
 
@@ -18,5 +20,6 @@ test("examples, public halves and ordinary files pass", () => {
   for (const p of [
     ".env.example", ".env.sample", ".env.template", ".env.local.example", "id_rsa.pub", "/home/u/.ssh/known_hosts", "/home/u/.ssh/config",
     "src/env.ts", "README.md", "src/keys.ts", "docs/credentials.md", "environment.yml", "src/api/key-value.js", "", null,
+    ".envrc.example", "~/.aws/sso/cache/token.json.example", "/home/u/.ssh/keys/id_rsa.pub", "/home/u/.aws", "docs/aws/sso.md",
   ]) assert.equal(isSecretFile(p), false, String(p));
 });

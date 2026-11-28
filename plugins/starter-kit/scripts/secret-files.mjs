@@ -5,6 +5,7 @@
 // database and its backups; building an app never needs a key's value, so reading one is the owner's call.
 const NAMES = [
   String.raw`\.env(\.[\w.-]+)?`, // .env, .env.local, .env.production
+  String.raw`\.envrc`, // direnv: exports keys into the shell
   String.raw`[^/]+\.(pem|key|p12|pfx|keystore|jks|tfstate)(\.backup)?`, // private keys, certificate bundles, Terraform state
   String.raw`id_(rsa|dsa|ecdsa|ed25519)`, // SSH private keys (the .pub halves are public)
   String.raw`\.(netrc|npmrc|pypirc|git-credentials)`,
@@ -15,7 +16,7 @@ const NAMES = [
 ];
 const SECRET_NAME = new RegExp(`(^|/)(${NAMES.join("|")})$`, "i");
 // Whole folders whose files are credentials: cloud CLIs, Kubernetes, Docker logins, SSH, GitHub CLI.
-const SECRET_DIR = /(^|\/)(\.aws|\.azure|\.kube|\.config\/gcloud|\.config\/gh|\.docker|\.ssh)\/[^/]+$/i;
+const SECRET_DIR = /(^|\/)(\.aws|\.azure|\.kube|\.config\/gcloud|\.config\/gh|\.docker|\.ssh)\/.+$/i; // any depth: ~/.aws/sso/cache/token.json
 const EXAMPLE = /\.(example|sample|template|dist|defaults?)$|\.pub$|(^|\/)known_hosts$|(^|\/)\.ssh\/config$/i;
 
 export function isSecretFile(path) {

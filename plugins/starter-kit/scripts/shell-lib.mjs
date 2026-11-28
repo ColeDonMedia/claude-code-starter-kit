@@ -3,7 +3,7 @@
 // assignments and wrappers in front of a command (`FOO=1 git push`, `time git push`, `command git push`). Reads only; runs nothing.
 import { basename } from "node:path";
 
-export const WRAPPERS = new Set(["sudo", "doas", "env", "command", "nohup", "time", "nice", "exec", "builtin", "stdbuf"]);
+export const WRAPPERS = new Set(["sudo", "doas", "env", "command", "nohup", "time", "nice", "exec", "builtin", "stdbuf", "timeout", "setsid", "busybox", "ionice", "unbuffer"]);
 export const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
 // Shell grammar words that can sit in front of a command (`{ rm -rf /; }`, `if x; then rm -rf /; fi`).
 export const RESERVED = new Set(["{", "}", "!", "then", "do", "else", "elif", "if", "while", "until"]);
@@ -15,7 +15,37 @@ export const WRAPPER_VALUE_OPTS = {
   nice: ["-n"],
   exec: ["-a"],
   stdbuf: ["-i", "-o", "-e"],
+  timeout: ["-k", "--kill-after", "-s", "--signal"],
+  ionice: ["-c", "-n", "-p", "-P", "-u"],
 };
+// Wrappers that take plain words before the command: `timeout 60 git push` (the 60).
+const WRAPPER_POSITIONAL = { timeout: 1 };
+// A word that is the start of a Windows or variable-based path: its backslashes are separators, not escapes (`C:\Users`, `.\build`).
+const WIN_PATH_START = /^([a-zA-Z]:|\.{1,2}|~|%\w+%|\$env:\w+|\$\w+|\$\{\w+\})([\\/]|$)/;
+
+// The index of the `)` that closes the `(` at s[open] (s.length when it never closes).
+function matchParen(s, open) {
+  let depth = 0;
+  for (let j = open; j < s.length; j++) {
+    if (s[j] === "(") depth++;
+    else if (s[j] === ")" && --depth === 0) return j;
+  }
+  return s.length;
+}
+
+// The text a $'...' string stands for (C-style escapes).
+function decodeAnsiC(s) {
+  return s.replace(/\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|[\s\S])/g, (m, e) => {
+    const simple = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+    if (e in simple) return simple[e];
+    if (/^[xuU]/.test(e)) {
+      const cp = parseInt(e.slice(1), 16);
+      return cp <= 0x10ffff ? String.fromCodePoint(cp) : m; // a code point past Unicode is no character: keep the text as written
+    }
+    if (/^[0-7]/.test(e)) return String.fromCharCode(parseInt(e, 8));
+    return e.length === 2 && e[0] === "c" ? String.fromCharCode(e.charCodeAt(1) & 31) : e;
+  });
+}
 
 // Splits a command into segments of words. ps: read it the PowerShell way (backtick escapes, backslash is a plain character,
 // `{ }` holds script blocks). Each segment says whether it reads a pipe.
@@ -26,6 +56,7 @@ export function parse(cmd, ps = false) {
   let has = false;
   let quote = null;
   let pipeIn = false;
+  const subs = []; // commands inside "$(...)" and "`...`": a double-quoted string still runs them
   const endToken = () => {
     if (has) tokens.push(cur);
     cur = "";
@@ -40,6 +71,20 @@ export function parse(cmd, ps = false) {
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i];
     if (quote) {
+      if (quote === '"' && c === "$" && cmd[i + 1] === "(") {
+        const end = matchParen(cmd, i + 1);
+        subs.push(cmd.slice(i + 2, end));
+        cur += cmd.slice(i, end + 1);
+        i = Math.min(end, cmd.length - 1);
+        continue;
+      }
+      if (quote === '"' && !ps && c === "`" && cmd.indexOf("`", i + 1) > i) {
+        const end = cmd.indexOf("`", i + 1);
+        subs.push(cmd.slice(i + 1, end));
+        cur += cmd.slice(i, end + 1);
+        i = end;
+        continue;
+      }
       if (c === quote) quote = null;
       else if (ps && quote === '"' && c === "`" && i + 1 < cmd.length) cur += cmd[++i]; // PowerShell escapes with a backtick
       else if (!ps && quote === '"' && c === "\\" && (cmd[i + 1] === '"' || cmd[i + 1] === "\\")) {
@@ -60,10 +105,58 @@ export function parse(cmd, ps = false) {
       }
       continue;
     }
+    if (ps && c === "{" && cur.endsWith("$") && cmd.indexOf("}", i) > i) {
+      const end = cmd.indexOf("}", i); // ${HOME}, ${env:TEMP}: a variable name in braces, not a script block
+      cur += cmd.slice(i, end + 1);
+      i = end;
+      continue;
+    }
     if (ps && (c === "{" || c === "}")) {
       endSeg(false); // a script block: its contents are commands too
       continue;
     }
+    if (ps && c === "(" && cur === "" && tokens.length) {
+      // `Set-Content ('.claude\last-full-'+'scan') x`: a parenthesised group inside a command is one argument (and its contents
+      // are read as commands as well, as `$( )` is)
+      const end = matchParen(cmd, i);
+      const inner = cmd.slice(i + 1, end);
+      subs.push(inner);
+      let joined = inner;
+      for (let prev = ""; prev !== joined; ) {
+        prev = joined;
+        joined = joined.replace(/(["'])\s*\+\s*\1/g, ""); // 'a'+'b' is 'ab'
+      }
+      cur = parse(joined, true).flatMap((s) => s.tokens).join(" ");
+      has = true;
+      i = Math.min(end, cmd.length - 1);
+      continue;
+    }
+    if (!ps && c === "\\" && i + 1 < cmd.length) {
+      // Bash: a backslash makes the next character plain (`r\m` is rm, `\rm` skips an alias), and at the end of a line it joins the
+      // next line. A Windows path (`C:\Users`, `.\build`, `%USERPROFILE%\x`) keeps its backslashes: they are separators there.
+      const n = cmd[i + 1];
+      if (n === "\n" || (n === "\r" && cmd[i + 2] === "\n")) {
+        i += n === "\r" ? 2 : 1;
+        endToken();
+        continue;
+      }
+      if (!cur.includes("\\") && !WIN_PATH_START.test(cur)) {
+        cur += n;
+        has = true;
+        i++;
+        continue;
+      }
+    }
+    if (!ps && c === "$" && cmd[i + 1] === "'") {
+      // $'...': C-style escapes, so $'rm' and $'\x72m' are rm
+      let j = i + 2;
+      while (j < cmd.length && cmd[j] !== "'") j += cmd[j] === "\\" ? 2 : 1;
+      cur += decodeAnsiC(cmd.slice(i + 2, j));
+      has = true;
+      i = j;
+      continue;
+    }
+    if (!ps && c === "$" && cmd[i + 1] === '"') continue; // $"...": the same as "..."
     if (c === "'" || c === '"') {
       quote = c;
       has = true;
@@ -75,7 +168,14 @@ export function parse(cmd, ps = false) {
       endSeg(false);
       i++;
     } else if (c === "&" && (cmd[i + 1] === ">" || cmd[i - 1] === ">")) cur += c;
-    else if (c === ";" || c === "&" || c === "\n" || c === "(" || c === ")" || c === "`") endSeg(false);
+    else if (!ps && c === "`") {
+      // an unquoted backtick opens or closes a command substitution: the word it replaces is marked, so `rm -rf \`echo /\`` has a
+      // target that can't be read, instead of no target at all
+      endToken();
+      cur = "`";
+      has = true;
+      endSeg(false);
+    } else if (c === ";" || c === "&" || c === "\n" || c === "(" || c === ")" || c === "`") endSeg(false);
     else if (c === " " || c === "\t" || c === "\r") endToken();
     else {
       cur += c;
@@ -83,24 +183,83 @@ export function parse(cmd, ps = false) {
     }
   }
   endSeg(false);
+  for (const inner of subs) segs.push(...parse(inner, ps));
+  return expandVars(segs);
+}
+
+// `g=git; $g push` and `$g='git'; & $g push`: a variable set earlier on the same command line stands for its value later on.
+function expandVars(segs) {
+  const vars = new Map();
+  for (const s of segs) {
+    const t = s.tokens;
+    if (vars.size) s.tokens = t.map((w) => w.replace(/\$(?:\{(?:env:)?([A-Za-z_]\w*)\}|(?:env:)?([A-Za-z_]\w*))/g, (m, a, b) => vars.get((a ?? b).toLowerCase()) ?? m));
+    // `d=/`, `export D=/`, `$g='git'`, `$g = 'git'`; a value that is itself a command substitution is not known
+    const words = /^(export|declare|local|readonly|typeset|set)$/.test(t[0] ?? "") ? t.slice(1) : t;
+    const known = (v) => !/[`()]|\$$/.test(v);
+    const one = words.length >= 1 && words.every((w) => /^\$?(?:env:)?[A-Za-z_]\w*=/.test(w)) && (words.length === t.length ? t.length === 1 : true) ? words : [];
+    for (const w of one) {
+      const m = w.match(/^\$?(?:env:)?([A-Za-z_]\w*)=([\s\S]*)$/);
+      if (m && known(m[2])) vars.set(m[1].toLowerCase(), m[2]);
+    }
+    if (!one.length && t.length >= 3 && t[1] === "=" && /^\$(?:env:)?[A-Za-z_]\w*$/.test(t[0]) && known(t.slice(2).join(" "))) vars.set(t[0].replace(/^\$(env:)?/, "").toLowerCase(), t.slice(2).join(" "));
+  }
   return segs;
 }
 
+// The text of a shell's `-c`: `bash -c "rm -rf /"`, `bash -lc -- "..."`, `cmd /c ...`. null when it has none.
+export function shellScript(args) {
+  const k = args.findIndex((a) => /^(-c|-command|\/c|\/k)$/i.test(a) || /^-[a-z]*c$/.test(a));
+  if (k < 0) return null;
+  const rest = args.slice(k + 1);
+  while (rest[0] === "--") rest.shift();
+  return rest.length ? rest.join(" ") : null;
+}
+
 // The command a segment runs, past assignments, grammar words and wrappers: `FOO=1 sudo -u x git push` -> git, [push].
-export function commandWord(tokens) {
+export function commandWord(tokens, depth = 0) {
+  let toks = tokens;
   let i = 0;
-  while (i < tokens.length) {
-    const t = tokens[i];
+  outer: while (i < toks.length) {
+    const t = toks[i];
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t) || RESERVED.has(t)) i++;
     else if (WRAPPERS.has(t.toLowerCase())) {
       const wrapper = t.toLowerCase();
       i++;
-      while (i < tokens.length && tokens[i].startsWith("-")) i += (WRAPPER_VALUE_OPTS[wrapper] ?? []).includes(tokens[i]) ? 2 : 1;
+      while (i < toks.length && toks[i].startsWith("-")) {
+        const o = toks[i];
+        if (wrapper === "env" && (o === "-S" || o === "--split-string" || /^-S./.test(o) || o.startsWith("--split-string="))) {
+          // `env -S "rm -rf /"`: the string is split into the command and its arguments
+          const apart = o === "-S" || o === "--split-string";
+          const text = apart ? toks[i + 1] ?? "" : o.startsWith("--split-string=") ? o.slice(15) : o.slice(2);
+          toks = [...(depth < 3 ? (parse(text)[0]?.tokens ?? []) : []), ...toks.slice(i + (apart ? 2 : 1))];
+          i = 0;
+          continue outer;
+        }
+        i += (WRAPPER_VALUE_OPTS[wrapper] ?? []).includes(o) ? 2 : 1;
+      }
+      i += WRAPPER_POSITIONAL[wrapper] ?? 0;
     } else break;
   }
-  if (i >= tokens.length) return { cmd: "", args: [] };
-  const cmd = basename(tokens[i].replace(/\\/g, "/")).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
-  return { cmd, args: tokens.slice(i + 1) };
+  if (i >= toks.length) return { cmd: "", args: [] };
+  const cmd = basename(toks[i].replace(/\\/g, "/")).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
+  const args = toks.slice(i + 1);
+  if ((cmd === "start-process" || cmd === "saps") && depth < 3) {
+    // Start-Process git -ArgumentList 'push','--force': the program and its arguments are what runs
+    const opt = (a, full) => a.length >= 2 && full.startsWith(a.toLowerCase());
+    let file = null;
+    let list = null;
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k];
+      if (a.startsWith("-")) {
+        if (opt(a, "-filepath")) file = args[++k] ?? null;
+        else if (a.length >= 4 && "-argumentlist".startsWith(a.toLowerCase())) list = args[++k] ?? null;
+        else if (["-workingdirectory", "-windowstyle", "-verb", "-redirectstandardoutput", "-redirectstandarderror", "-redirectstandardinput", "-credential", "-environment"].some((f) => a.length >= 3 && f.startsWith(a.toLowerCase()))) k++;
+      } else if (file === null) file = a;
+      else if (list === null) list = a;
+    }
+    if (file) return commandWord([file, ...(list ? list.split(/[,\s]+/).filter(Boolean) : [])], depth + 1);
+  }
+  return { cmd, args };
 }
 
 // Every command in a command line, including those inside `bash -c "..."`, `powershell -Command ...`, `cmd /c`, `eval` and
@@ -117,8 +276,8 @@ export function commandsIn(text, ps = false, depth = 0) {
       const k = args.findIndex((a) => /^-(c|co|com|comm|comma|comman|command)$/i.test(a));
       if (k >= 0 && args[k + 1]) out.push(...commandsIn(args.slice(k + 1).join(" "), true, depth + 1));
     } else if (SHELLS.has(cmd)) {
-      const k = args.findIndex((a) => /^(-c|-command|\/c|\/k)$/i.test(a) || /^-[a-z]*c$/.test(a));
-      if (k >= 0 && args[k + 1]) out.push(...commandsIn(args.slice(k + 1).join(" "), false, depth + 1));
+      const script = shellScript(args);
+      if (script) out.push(...commandsIn(script, false, depth + 1));
     } else if (cmd === "eval" && args.length) out.push(...commandsIn(args.join(" "), ps, depth + 1));
     else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) out.push(...commandsIn(args.filter((a) => !/^-command$/i.test(a)).join(" "), true, depth + 1));
   }
@@ -127,10 +286,34 @@ export function commandsIn(text, ps = false, depth = 0) {
 
 // git's own options come before the subcommand: `git -C dir -c a=b --no-pager push` -> { sub: "push", rest: [...] }.
 const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
-export function gitSubcommand(args) {
+// `-c alias.p=push` defines an alias for this one command: `git -c alias.p=push p --force` is a push. `config` holds every
+// `-c key=value` given (keys lower-case), e.g. clean.requireforce.
+export function gitSubcommand(args, depth = 0) {
   let i = 0;
-  while (i < args.length && args[i].startsWith("-")) i += GIT_VALUE_OPTS.has(args[i]) ? 2 : 1;
-  return { sub: args[i] ?? "", rest: args.slice(i + 1) };
+  const config = {};
+  while (i < args.length && args[i].startsWith("-")) {
+    if (args[i] === "-c" && args[i + 1]) {
+      const m = args[i + 1].match(/^([^=]+)=?([\s\S]*)$/);
+      if (m) config[m[1].toLowerCase()] = m[2];
+    } else if (args[i].startsWith("--config-env=") || (args[i] === "--config-env" && args[i + 1])) {
+      const m = (args[i] === "--config-env" ? args[i + 1] : args[i].slice(13)).match(/^([^=]+)=/);
+      if (m) config[m[1].toLowerCase()] = "";
+    }
+    i += GIT_VALUE_OPTS.has(args[i]) ? 2 : 1;
+  }
+  let sub = args[i] ?? "";
+  let rest = args.slice(i + 1);
+  const alias = config[`alias.${sub.toLowerCase()}`];
+  if (alias !== undefined && depth < 3) {
+    // an alias that starts with `!` runs a shell command (`!git push`); otherwise it is git's own subcommand and options
+    const words = parse(alias.replace(/^!/, ""))[0]?.tokens ?? [];
+    const w = commandWord(words);
+    const inner = alias.startsWith("!") ? (w.cmd === "git" ? gitSubcommand(w.args, depth + 1) : { sub: `!${w.cmd}`, rest: w.args }) : gitSubcommand(words, depth + 1);
+    sub = inner.sub;
+    rest = [...inner.rest, ...rest];
+    Object.assign(config, inner.config);
+  }
+  return { sub, rest, config };
 }
 
 // Git Bash writes drive C: as /c/ and WSL as /mnt/c/; the same folder, in the spelling the rest of the kit understands (c:/...).

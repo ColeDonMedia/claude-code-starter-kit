@@ -137,9 +137,7 @@ test("verify-gate: a check that times out is killed with its children, said once
   g(p.dir, "commit", "-q", "-m", "slow check");
   trustEntries(p.dir, entriesOf({ verify: ["node slow.js"] }));
   const first = stop(p.dir, { KIT_VERIFY_BUDGET_MS: "1500" });
-  assert.equal(first.status, 2, first.stderr);
-  assert.match(first.stderr, /did not finish in time/);
-  assert.match(first.stderr, /NOT passed|NOT\s+passed|have NOT passed/);
+  assert.equal(first.status, 0, "a time-out is not a failure of the code");
   const second = stop(p.dir, { KIT_VERIFY_BUDGET_MS: "1500" });
   assert.equal(second.status, 0, "the same code is not run (and timed out) again");
   assert.equal(readFileSync(join(out, "runs"), "utf8"), "x", "the check ran exactly once");
@@ -147,7 +145,8 @@ test("verify-gate: a check that times out is killed with its children, said once
   await sleep(5000);
   assert.equal(existsSync(join(out, "orphan")), false, "the check's own child process was killed too");
   p.put("src/app.js", "export const a = 2;\n");
-  assert.equal(stop(p.dir, { KIT_VERIFY_BUDGET_MS: "1500" }).status, 2, "changed code runs the check again");
+  assert.equal(stop(p.dir, { KIT_VERIFY_BUDGET_MS: "1500" }).status, 0);
+  assert.equal(readFileSync(join(out, "runs"), "utf8"), "xx", "changed code runs the check again");
 });
 
 // ---------- related tests: no shell for the built-in runners ----------

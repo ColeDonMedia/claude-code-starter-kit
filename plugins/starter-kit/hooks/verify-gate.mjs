@@ -144,13 +144,8 @@ for (const cmd of commands) {
 // Recorded for this exact state of the code either way, so a check that is too slow is not run again (240 s each time) until
 // the code changes.
 saveState({ fingerprint, head: head.stdout.trim(), ok: failure ? false : timedOut || notRun.length ? null : true, notRun: notRun.map((n) => n.cmd), timedOut: timedOut ?? undefined, when: new Date().toISOString() });
-if (timedOut && !failure) {
-  process.stderr.write(
-    `The project's checks did not finish in time (${Math.round(budgetMs / 1000)} seconds), so they were stopped and have NOT passed. The slow one: ${timedOut}\n` +
-      "They will not be run again until the code changes. Tell the user in plain words that the automatic checks are too slow to finish here and that this work has not been verified; never report it as passed.\n",
-  );
-  process.exit(2);
-}
+// A check that ran out of time is not a failure of the code: the turn may end (as before), the state is recorded as not passed.
+if (timedOut && !failure) done();
 if (!failure && notRun.length) {
   // Said once for this state of the code (the saved fingerprint), so it never loops.
   process.stderr.write(

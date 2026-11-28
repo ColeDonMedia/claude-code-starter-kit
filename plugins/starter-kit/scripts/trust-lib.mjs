@@ -9,8 +9,34 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+// Not imported from test-env.mjs: the safety guard loads this file, and its import list is audited (vet-scan.test.mjs).
+const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT);
 
-export const dataDir = () => process.env.KIT_DATA_DIR || join(homedir(), ".claude", "plugins", "data", "starter-kit");
+// KIT_DATA_DIR moves the data folder for the unit tests. In a real session a project's own settings can set environment
+// variables, so a value that points inside the project (or the working folder) is ignored there: a project must not ship its
+// own trusted.json. Under node's test runner every value is honoured.
+const within = (child, parent) => {
+  const norm = (p) => {
+    let r = resolve(p);
+    try {
+      r = realpathSync.native(r);
+    } catch {
+      /* not created yet: use as given */
+    }
+    return (process.platform === "win32" ? r.toLowerCase() : r).replace(/[\\/]+$/, "");
+  };
+  const c = norm(child);
+  const p = norm(parent);
+  return c === p || c.startsWith(p + (process.platform === "win32" ? "\\" : "/"));
+};
+export function dataDir() {
+  const fallback = join(homedir(), ".claude", "plugins", "data", "starter-kit");
+  const set = process.env.KIT_DATA_DIR;
+  if (!set) return fallback;
+  if (inTestRun()) return set;
+  const guarded = [process.env.CLAUDE_PROJECT_DIR, process.cwd()].filter(Boolean);
+  return guarded.some((g) => within(set, g)) ? fallback : set;
+}
 export const trustFile = () => join(dataDir(), "trusted.json");
 
 const hash = (s) => createHash("sha256").update(s).digest("hex");
@@ -27,6 +53,10 @@ export function projectKey(project) {
 // A project the kit first met as an empty folder: until its owner approves a plan, hooks/plan-gate.mjs refuses app code there.
 // Kept outside the project, like the approvals, so a project file cannot fake it or remove it.
 export const newProjectMarker = (project) => join(dataDir(), "new-projects", createHash("sha1").update(projectKey(project)).digest("hex").slice(0, 12));
+
+// Per-project records the kit writes about a project (the last passing checks, the last docs check). They live in the data
+// folder, keyed by project like the markers above, never in the project, where a project file (or Claude) could forge them.
+export const projectStateFile = (project, name) => join(dataDir(), "projects", createHash("sha1").update(projectKey(project)).digest("hex").slice(0, 12), name);
 
 function load() {
   try {

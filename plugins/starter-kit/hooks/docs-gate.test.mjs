@@ -21,7 +21,12 @@ function project({ managed = true } = {}) {
   commit("setup");
   return { dir, put, g, commit, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
-const stop = (p, payload = {}) => spawnSync("node", [GATE], { input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: p.dir } });
+// The hook keeps its "already said" record in the kit's data folder: give the tests their own.
+const DATA = realpathSync(mkdtempSync(join(tmpdir(), "docs-data-")));
+process.env.KIT_DATA_DIR = DATA;
+test.after(() => rmSync(DATA, { recursive: true, force: true }));
+const { projectStateFile } = await import("../scripts/trust-lib.mjs");
+const stop = (p, payload = {}) => spawnSync("node", [GATE], { input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: p.dir, KIT_DATA_DIR: DATA } });
 
 test("no code yet: nothing to document", () => {
   const p = project();
@@ -130,12 +135,12 @@ test("never blocks twice in one turn, and respects the switches", async () => {
     const data = realpathSync(mkdtempSync(join(tmpdir(), "docs-trust-")));
     const run = () => spawnSync("node", [GATE], { input: "{}", encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: p.dir, KIT_DATA_DIR: data } });
     p.put(".claude/kit.json", JSON.stringify({ docsGate: false }));
-    rmSync(join(p.dir, ".claude", "last-docs-check"), { force: true });
-    assert.equal(run().status, 2, "an unapproved switch is ignored");
-    rmSync(join(p.dir, ".claude", "last-docs-check"), { force: true });
     const prev = process.env.KIT_DATA_DIR;
     process.env.KIT_DATA_DIR = data;
     const { trustEntries, entriesOf } = await import("../scripts/trust-lib.mjs");
+    rmSync(projectStateFile(p.dir, "last-docs-check"), { force: true });
+    assert.equal(run().status, 2, "an unapproved switch is ignored");
+    rmSync(projectStateFile(p.dir, "last-docs-check"), { force: true });
     trustEntries(p.dir, entriesOf({ docsGate: false }));
     if (prev === undefined) delete process.env.KIT_DATA_DIR;
     else process.env.KIT_DATA_DIR = prev;

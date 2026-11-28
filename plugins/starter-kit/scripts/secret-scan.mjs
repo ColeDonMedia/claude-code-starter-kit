@@ -8,12 +8,15 @@
 // Exit 0 = clean, 1 = findings, 2 = usage error.
 //
 // Private terms (your name, email, personal paths, client names) are read from, in order:
-//   $KIT_PRIVATE_TERMS (a file path), then ~/.claude/plugins/data/starter-kit/private-terms.txt
+//   $KIT_PRIVATE_TERMS (a file path; honoured only under node's test runner), then~/.claude/plugins/data/starter-kit/private-terms.txt
 // One term per line; lines starting with # are ignored. That file is never committed anywhere.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+// No import of ./test-env.mjs: install-git-hooks.mjs copies this one file into projects, so it must stand alone.
+// KIT_PRIVATE_TERMS is a test-only switch (node's test runner sets NODE_TEST_CONTEXT); in a real commit it does nothing.
+const testEnv = (name) => (process.env.NODE_TEST_CONTEXT ? process.env[name] : undefined);
 
 // ---------- rules ----------
 // [id, severity, regex, description]. Values are matched case-sensitively unless noted.
@@ -99,7 +102,8 @@ export const FILE_OK = /\.env\.(example|sample|template|dist|defaults?)$/i;
 
 // ---------- private terms ----------
 export function loadPrivateTerms() {
-  const candidates = [process.env.KIT_PRIVATE_TERMS, join(homedir(), ".claude", "plugins", "data", "starter-kit", "private-terms.txt")].filter(Boolean);
+  // KIT_PRIVATE_TERMS is a test hook: outside node's test runner a project's own settings could point it at an empty file.
+  const candidates = [testEnv("KIT_PRIVATE_TERMS"), join(homedir(), ".claude", "plugins", "data", "starter-kit", "private-terms.txt")].filter(Boolean);
   for (const f of candidates) {
     if (existsSync(f)) {
       return readFileSync(f, "utf8")

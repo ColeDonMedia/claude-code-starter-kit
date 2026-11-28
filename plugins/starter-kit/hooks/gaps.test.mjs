@@ -17,7 +17,7 @@ const GATE = join(HERE, "gate.mjs");
 const SHIP_MARK = join(HERE, "..", "scripts", "ship-mark.mjs");
 const DATA = realpathSync(mkdtempSync(join(tmpdir(), "gaps-data-")));
 process.env.KIT_DATA_DIR = DATA;
-const { trustEntries, entriesOf, newProjectMarker } = await import("../scripts/trust-lib.mjs");
+const { trustEntries, entriesOf, newProjectMarker, projectStateFile } =await import("../scripts/trust-lib.mjs");
 const temps = [DATA];
 test.after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -162,14 +162,14 @@ test("a project file alone cannot switch off the stop-time checks; once the owne
     const p = stopProject({ verify: FAILING, ...sw });
     trustEntries(p.dir, entriesOf({ verify: FAILING })); // the checks are approved, the switch is not
     assert.equal(hook("verify-gate.mjs", p.dir, {}).decision, "block", JSON.stringify(sw));
-    rmSync(join(p.dir, ".claude", "last-verified"), { force: true });
+    rmSync(projectStateFile(p.dir, "last-verified"), { force: true });
     trustEntries(p.dir, entriesOf({ verify: FAILING, ...sw }));
     assert.equal(hook("verify-gate.mjs", p.dir, {}).decision, "allow", `${JSON.stringify(sw)} approved`);
   }
   const d = stopProject({ docsGate: false });
   g(d.dir, "commit", "-q", "-am", "code");
   assert.equal(hook("docs-gate.mjs", d.dir, {}).decision, "block", "docsGate unapproved");
-  rmSync(join(d.dir, ".claude", "last-docs-check"), { force: true });
+  rmSync(projectStateFile(d.dir, "last-docs-check"), { force: true });
   trustEntries(d.dir, entriesOf({ docsGate: false }));
   assert.equal(hook("docs-gate.mjs", d.dir, {}).decision, "allow", "docsGate approved");
 });
@@ -199,7 +199,7 @@ test("an approved check that could not run is said once and never recorded as pa
   const first = hook("verify-gate.mjs", p.dir, {});
   assert.equal(first.decision, "block");
   assert.match(first.out, /could not run/i);
-  assert.notEqual(JSON.parse(readFileSync(join(p.dir, ".claude", "last-verified"), "utf8")).ok, true);
+  assert.notEqual(JSON.parse(readFileSync(projectStateFile(p.dir, "last-verified"), "utf8")).ok, true);
   assert.equal(hook("verify-gate.mjs", p.dir, {}).decision, "allow", "said once per state of the code");
 });
 

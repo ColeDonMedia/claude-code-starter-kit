@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hookPath } from "../scripts/test-via-gate.mjs";
-import { trustEntries, entriesOf } from "../scripts/trust-lib.mjs";
+import { trustEntries, entriesOf, projectStateFile } from "../scripts/trust-lib.mjs";
 
 const GATE = hookPath(dirname(fileURLToPath(import.meta.url)), "verify-gate.mjs");
 const PASS = 'node -e "process.exit(0)"';
@@ -81,7 +81,8 @@ test("passing checks let the turn end and record the state", () => {
   try {
     const r = stop(p);
     assert.equal(r.status, 0);
-    assert.equal(JSON.parse(readFileSync(join(p.dir, ".claude", "last-verified"), "utf8")).ok, true);
+    assert.equal(JSON.parse(readFileSync(projectStateFile(p.dir, "last-verified"), "utf8")).ok, true);
+    assert.equal(existsSync(join(p.dir, ".claude", "last-verified")), false, "nothing is written inside the project");
   } finally {
     p.cleanup();
   }

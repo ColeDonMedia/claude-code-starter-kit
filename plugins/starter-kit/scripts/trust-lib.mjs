@@ -9,7 +9,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { inTestRun } from "./test-env.mjs";
+// Not imported from test-env.mjs: the safety guard loads this file, and its import list is audited (vet-scan.test.mjs).
+const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT);
 
 // KIT_DATA_DIR moves the data folder for the unit tests. In a real session a project's own settings can set environment
 // variables, so a value that points inside the project (or the working folder) is ignored there: a project must not ship its

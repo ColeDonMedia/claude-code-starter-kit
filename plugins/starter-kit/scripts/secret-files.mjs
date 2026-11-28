@@ -11,6 +11,7 @@ const NAMES = [
   String.raw`\.(netrc|npmrc|pypirc|git-credentials)`,
   String.raw`\.?credentials(\.json|\.db)?`, // .aws/credentials, Claude Code's and gcloud's own token files
   String.raw`[^/]*service[-_]?account[^/]*\.json`, // Google and Firebase service-account keys
+  String.raw`secrets?\.(json|ya?ml|toml)`, // secrets.json, secret.yaml
   String.raw`application_default_credentials\.json`,
   String.raw`(access_tokens|accessTokens|msal_token_cache)\.(json|bin)`, // Azure CLI
 ];
@@ -20,7 +21,7 @@ const SECRET_DIR = /(^|\/)(\.aws|\.azure|\.kube|\.config\/gcloud|\.config\/gh|\.
 const EXAMPLE = /\.(example|sample|template|dist|defaults?)$|\.pub$|(^|\/)known_hosts$|(^|\/)\.ssh\/config$/i;
 
 export function isSecretFile(path) {
-  const p = String(path ?? "").trim().replace(/^["']|["']$/g, "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const p = String(path ?? "").trim().replace(/^["']|["']$/g, "").replace(/\\/g, "/").replace(/\/+$/, "").replace(/[. ]+$/, ""); // Windows ignores trailing dots and spaces: `.env.` is `.env`
   if (!p || EXAMPLE.test(p)) return false;
   return SECRET_NAME.test(p) || SECRET_DIR.test(p);
 }

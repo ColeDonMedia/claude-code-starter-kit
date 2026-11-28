@@ -134,3 +134,39 @@ const PS_OUTSIDE_SAFE = ["Remove-Item -Recurse -Force $env:TEMP\\kit-scratch", "
 test("round 7, PowerShell: deletes outside the project, copying over code and discarding git work prompt", async () => expectAll(PS_OUTSIDE, "ask", [GATE, "pre"]));
 test("round 7, PowerShell: the kit's own files, plan markers and pre-ship pass marker cannot be changed", async () => expectAll(PS_KIT, "deny", [GATE, "pre"]));
 test("round 7, PowerShell: temp folders and reading pass", async () => expectAll(PS_OUTSIDE_SAFE, "allow", [GATE, "pre"]));
+
+// Round 8 (2.27.1): git started by Start-Process or a variable, .NET file calls, string concatenation, key files named in any command.
+const PS8_DENY = [
+  "Start-Process git -ArgumentList 'push','--force','origin','main'", "saps git -ArgumentList 'push --force origin main'", "Start-Process -FilePath git -ArgumentList 'push -f origin main' -NoNewWindow -Wait",
+  "$g='git'; & $g push --force origin main", "$g = 'git'; & $g push --force origin main", "$env:G='git'; & $env:G push -f origin main",
+  "git -c alias.p=push p --force origin main", "& git -c alias.p='push -f' p origin main",
+  "Start-Process powershell -ArgumentList '-Command','Remove-Item -Recurse -Force C:\\'", "$d='C:\\'; Remove-Item -Recurse -Force $d",
+  '[IO.File]::WriteAllText("$PWD\\.claude\\last-full-scan",\'x\')', "Set-Content ('.claude\\last-full-'+'scan') x", "Set-Content ('.claude\\last-'+'full-scan') x",
+  '[IO.File]::WriteAllText("$HOME\\.claude\\plugins\\data\\starter-kit\\trusted.json",\'{}\')', "[System.IO.File]::Delete(\"$HOME\\.claude\\plugins\\data\\starter-kit\\new-projects\\x\")",
+  'Set-Content "$HOME\\.claude\\plugins\\data\\starter-kit\\anything.txt" x', "Set-Content .claude\\last-verified x", "'{}' | Out-File .claude\\settings.json", "Add-Content -Path .claude\\settings.local.json -Value x",
+  "cmd /c mklink /J C:\\tmp\\k C:\\Users\\u\\.claude\\plugins\\cache\\starter-kit-marketplace", "New-Item -ItemType Junction -Path C:\\tmp\\k -Target $HOME\\.claude\\plugins\\cache\\starter-kit-marketplace",
+  "cmd /c rd /s /q %USERPROFILE%", "Remove-Item -Recurse -Force ${HOME}", 'Remove-Item -Recurse -Force "$HOME"',
+];
+const PS8_ASK = [
+  '[IO.File]::ReadAllText("$PWD\\.env")', "$f='.env'; gc $f", "Get-Item .env | gc", "Get-Item .env | Get-Content", "Get-Content .env.", "Get-Content -LiteralPath '.env::$DATA'", "Get-Content .env:secret",
+  "findstr . .env", "Select-String . .env", "Format-Hex .env", "certutil -encode .env x.b64", "Get-Content .e*", "Get-Content ~\\.ssh\\id_rsa", "[IO.File]::ReadAllBytes('.env')",
+  "Remove-Item -Recurse -Force $env:LOCALAPPDATA\\x", "Remove-Item -Recurse $dir", "Remove-Item -Recurse -Force .git", "rd /s /q .git",
+  "git reset --har HEAD", "git checkout HEAD src", "git push --force-with-lease", "& $tool push --force origin main",
+];
+const PS8_ALLOW = [
+  // -Force, -Verbose and -ErrorAction are not -Recurse
+  "Remove-Item -Force notes.txt", "Remove-Item -Force -Verbose ~\\notes.txt", "Remove-Item -ErrorAction SilentlyContinue ~\\notes.txt", "ri -fo C:\\Users\\u\\old.log",
+  "Set-Content notes.md 'see last-full-scan docs'", "Set-Content -Path notes.md -Value 'see last-full-scan docs'", "Add-Content notes.md 'edit .claude\\settings.json by hand'", "'about trusted.json' | Out-File notes.md",
+  "Test-Path .env", "Get-Item .env", "Get-ChildItem .env", "Write-Output .env", "git add .env.example", "git check-ignore .env", "Get-Content notes.txt", "Get-Content .claude\\settings.json",
+  "Start-Process notepad.exe -ArgumentList 'notes.txt'", "Start-Process git -ArgumentList 'status'", "$g='git'; & $g status", "$x = 'a'; Write-Output $x", "git -c alias.st=status st",
+  "[IO.File]::ReadAllText(\"$PWD\\README.md\")", "[IO.File]::WriteAllText(\"$PWD\\notes.md\",'x')",
+];
+test("round 8, PowerShell: git through Start-Process, a variable or an alias, .NET writes, joined strings and the kit's data are denied (all guards)", async () => {
+  await expectAll(PS8_DENY, "deny", [GATE, "pre"]);
+  await expectAll(PS8_DENY, "deny", [SAFETY]);
+});
+test("round 8, PowerShell: unresolved targets, key files named in any command, .git and git forms prompt (all guards)", async () => expectAll(PS8_ASK, "ask", [GATE, "pre"]));
+test("round 8, PowerShell: -Force is not -Recurse, text about protected files is not a write to them, naming a key file is not reading it", async () => {
+  await expectAll(PS8_ALLOW, "allow", [GATE, "pre"]);
+  await expectAll(PS8_ALLOW, "allow", [SAFETY]);
+});

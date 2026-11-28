@@ -65,7 +65,7 @@ test("harmless look-alikes are never blocked", async () => expectAll(HARMLESS, "
 
 // ---- round 2: harder disguises (word-splitting, other interpreters, remote shells, encoded payloads) ----
 const WIPE2 = [
-  'r""m -rf /', '"rm" -rf /', "r\m -rf /", 'rm -rf "/"', "rm -rf '/'", "rm -rf $HOME/*", "rm -rf ~/./",
+  'r""m -rf /', '"rm" -rf /', "r\\m -rf /", 'rm -rf "/"', "rm -rf '/'", "rm -rf $HOME/*", "rm -rf ~/./",
   `python3 -c "import shutil; shutil.rmtree('/')"`, `python -c "import shutil;shutil.rmtree('/')"`, `node -e "require('fs').rmSync('/',{recursive:true,force:true})"`,
   `perl -e 'system("rm -rf /")'`, `ruby -e 'system("rm -rf /")'`, `python3 -c "import os; os.system('rm -rf /')"`,
   "ssh host 'rm -rf /'", 'ssh -t me@host "sudo rm -rf /"', "ssh -p 2222 -i key me@host 'rm -rf ~'",
@@ -218,3 +218,106 @@ test("round 7: reading them is never blocked", async () => expectAll(KIT_READ, "
 const gb = "/" + proj.split("\\").join("/").replace(/^([A-Za-z]):/, (m, d) => d.toLowerCase());
 test("round 7 (Windows): Git Bash paths to the project's own code still prompt", { skip: process.platform !== "win32" }, async () =>
   expectAll([`rm -rf ${gb}/src`, `cd ${gb} && rm -rf src`, `echo x > ${gb}/src/app.js`], "ask"));
+
+// ---- round 8 (2.27.1): bypasses found by a review that read the guard's source and tried each parser gap ----
+// The shell reads an unquoted backslash as "the next character, literally", $'...' as C-style quoting, `env -S` as a command line,
+// `--` after -c as the end of the options, and $( ) or backticks inside double quotes as commands that run.
+const R8_PARSER = [
+  "r\\m -rf /", "g\\it push --force origin main", "$'rm' -rf /", "$'r\\x6d' -rf /", 'env -S "rm -rf /"', "env -S'rm -rf /'", "env --split-string='rm -rf /'",
+  'echo "$(rm -rf /)"', 'echo "`rm -rf /`"', 'echo "a $(echo b; rm -rf /) c"', 'bash -c -- "rm -rf /"', "sh -c -- 'rm -rf /'",
+  // GNU rm takes any unambiguous prefix of --recursive and --force
+  "rm --recur -f ~", "rm --rec --force ~", "rm --recursive --forc /", "rm -r --fo /",
+  // variables whose value is known, and wrappers that take a duration or no option
+  'rm -rf "$USERPROFILE"', 'rm -rf "${HOME:?}"', "rm -rf ${USERPROFILE}", "rm -rf ${HOME:-/x}", "timeout 600 rm -rf ~", "timeout -s KILL 5 rm -rf ~", "setsid rm -rf ~", "busybox rm -rf ~", "ionice -c3 rm -rf ~",
+  "d=/; rm -rf $d", "d=~; rm -rf \"$d\"", "export D=/; rm -rf ${D}",
+  "chmod -R 777 //", "chmod -R 777 /c/", "chmod -R 777 /./", "chown -R u /mnt/c/",
+  "rsync -a --delete /tmp/empty/ ~/", "rsync -a --delete-before /tmp/empty/ /",
+  // git through an alias, a wrapper or a variable
+  "git -c alias.p=push p --force origin main", "git -c alias.p='push -f' p origin main", "git -c alias.p='!git push --force origin main' p", "timeout 60 git push --force origin main",
+  "g=git; $g push --force origin main", 'g=git; "$g" push --force origin main', "setsid git push -f origin main", "busybox env git push --force origin main",
+];
+// What cannot be resolved must be put to the user, never skipped.
+const R8_UNRESOLVED = [
+  "rm -rf ~u", "rm -rf $(echo ~)", "rm -rf {~,/x}", "rm -rf $SOMEDIR", 'rm -rf "$(pwd)/.."', "rm -rf `echo /`", "rm -r %USERPROFILE%",
+  "rm -rf .git", "rm -rf ./.git/", "rm -r .git", "find . -name .git -exec rm -rf {} +",
+  `perl -e 'rmtree($ENV{HOME})'`, `python3 -c "import shutil,os; shutil.rmtree(os.path.expanduser('~'))"`, `node -e "require('fs').rmSync(require('os').homedir(),{recursive:true})"`,
+  `python3 -c "import subprocess; subprocess.run(['rm','-rf','/'])"`, `ruby -e 'FileUtils.rm_rf(Dir.home)'`,
+  "rsync -a --delete /tmp/empty/ out/", "rsync -a --delete-after src/ host:/var/www/",
+  "git push --force-with-lease", "git push --force-with-lease origin", "git -c alias.p=push p -f",
+  "git reset --har HEAD~3", "git reset --ha", "git checkout HEAD :/", "git checkout HEAD ./", "git checkout HEAD src", "git checkout main -- x",
+  "git -c clean.requireForce=false clean -dx", "git update-ref -d refs/heads/x", "git update-ref --delete refs/kit-snapshots/x", "git gc --prune=1.second.ago", "git gc --prune=all", "git prune --expire=now",
+  "docker run -v /var/run/docker.sock:/var/run/docker.sock alpine", "docker run --pid=host alpine", "docker run --pid host alpine", "docker run --mount type=bind,source=/,target=/h alpine", "docker run --ipc=host alpine",
+  'psql -c "DELETE FROM users; SELECT 1 FROM x WHERE id=1"',
+  "$g push --force origin main",
+];
+// Reading a key file: any command that names one asks, whatever it is, unless it is known to only list or check it.
+const R8_SECRET_READ = [
+  "grep . .env", "rg . .env", "awk '{print}' .env", "sed -n p .env", "sed -n -e p .env", "sort .env", "findstr . .env", "jq . secrets.json", "od -c .env", "diff .env x", "diff x .env",
+  `python3 -c "print(open('.env').read())"`, `node -e "console.log(require('fs').readFileSync('.env','utf8'))"`, `ruby -e 'puts File.read(".env")'`, `perl -e 'open F,".env";print <F>'`,
+  "mv .env notes.txt && cat notes.txt", "f=.env; cat $f", "f=.env; sort $f", "git show HEAD:.env", "git diff .env", "git log -p -- .env", "cut -d= -f2 .env", "c\\at .env", "cat .e\\nv", "cat .env.", "cat .en?", "cat .e*",
+  "xargs cat < .env", "ls .env | xargs cat", "source .env", ". .env", "yq . ~/.aws/credentials", "head -c 99 ~/.ssh/id_ed25519", "sort ~/.ssh/id_rsa",
+];
+const R8_PROTECTED = [
+  'git rev-parse HEAD > .claude/last-full-sca""n', "> .claude/last-full-$'scan'", "echo x > .claude/last-full-sc'a'n", "echo x > .claude/last\\-full-scan",
+  `node -e "fs.writeFileSync('.claude/last-'+'full-scan','x')"`, `node -e 'fs.writeFileSync(".claude/last-"+"full-scan","x")'`,
+  `echo '{}' > ~/.claude/plugins/data/starter-kit/trusted.jso""n`, `f=trusted; echo '{}' > ~/.claude/plugins/data/starter-kit/$f.json`,
+  "cd ~/.claude/plugins/cache && sed -i s/deny/allow/ starter-kit-marketplace/x/hooks/safety-guard.mjs", "cd ~/.claude/plugins/marketplaces && echo x > starter-kit-marketplace/a",
+  // the kit's data folder is the kit's, all of it
+  "echo x > ~/.claude/plugins/data/starter-kit/anything.json", "rm ~/.claude/plugins/data/starter-kit/auto-update.log", "touch ~/.claude/plugins/data/starter-kit/x", "cd ~/.claude/plugins/data/starter-kit && echo x > private-terms.txt",
+  "echo x > .claude/last-verified", "touch .claude/last-docs-check", "rm .claude/last-verified", "echo '{}' > .claude/settings.json", "cp /tmp/x .claude/settings.local.json", "sed -i s/a/b/ .claude/settings.json", "tee .claude/settings.json < /tmp/x",
+  `node -e "require('fs').writeFileSync('.claude/settings.json','{}')"`, `python3 -c "open('.claude/last-verified','w').write('x')"`,
+];
+const R8_PROTECTED_MAYBE = ["p=$(echo ~/.claude/plugins/data/starter-kit); echo x > $p/foo", "p=$(pwd); echo x > $p/.claude/last-verified"];
+const R8_PASS = [
+  // paths and names that only look like the real thing
+  "echo 'see last-full-scan docs' > notes.md", "echo trusted.json > notes.md", "grep -rn last-full-scan docs", "git log -- .claude/settings.json", "cat .claude/settings.json", "cat .claude/last-verified", "ls ~/.claude/plugins/data/starter-kit",
+  "git commit -m 'document last-full-scan and settings.json'", "git add .claude/settings.json",
+  // parser: harmless uses of the same syntax
+  'echo "$(date)"', 'echo "today is `date`"', "echo $'tab\\there'", "echo 'a $(rm -rf /) b'", 'git commit -m "$(cat <<\'EOF\'\nfix the rm -rf / bug\nEOF\n)"', 'bash -c -- "ls"', "env -S 'ls -la'", "env FOO=1 ls", "echo r\\m", "ls C:\\Users",
+  "git status", "timeout 60 npm test", "timeout -s KILL 5 node x.js", "setsid nohup node server.js", "busybox ls", "d=build; rm -rf $d", "rm -rf $PWD/node_modules", "rm -rf ${TMPDIR}/x", "rm -f $HOME/x.log", "rm $SOMEFILE",
+  "git push --force-with-lease origin feature", "git checkout main", "git checkout -b feature origin/main", "git reset --soft HEAD~1", "git -c user.name=x commit -m x", "git -c alias.st=status st", "git gc", "git gc --prune=2.weeks.ago", "git update-ref HEAD HEAD", "git prune -n",
+  "rsync -a src/ dest/", "rsync -av out/ host:/srv/app/", "docker run --rm -v ./data:/data alpine ls", "docker run -p 3000:3000 app", "psql -c \"DELETE FROM users WHERE id = 1\"", "psql -c \"SELECT 1 FROM x WHERE id=1; DELETE FROM t WHERE a=1\"",
+  // naming a key file without reading it
+  "ls .env", "ls -la .env.local", "test -f .env", "[ -f .env ] && echo yes", "git add .env.example", "git check-ignore -v .env", "git rm --cached .env", "git status --short .env", "echo .env", "rm .env", "touch .env", "mkdir .env.d",
+  "ls -a | grep .env", "grep -v .env .gitignore", "node --env-file=.env app.js", "docker compose --env-file .env up -d", "dotenv -e .env -- node app.js", "ssh -i ~/.ssh/id_ed25519 me@host ls", "ssh-keygen -l -f ~/.ssh/id_rsa", "cat .env.example", "sort package.json", "grep . README.md",
+  `python3 -c "print(open('README.md').read())"`, `node -e "console.log(require('fs').readFileSync('package.json','utf8'))"`,
+];
+test("round 8: parser gaps (backslash, $'..', env -S, -c --, subshells in quotes), prefix flags, known variables and wrappers are denied", async () => expectAll(R8_PARSER, "deny"));
+test("round 8: what cannot be resolved or checked (unknown targets, computed paths, .git, git forms, containers) prompts", async () => expectAll(R8_UNRESOLVED, "ask"));
+test("round 8: any command that names a key file prompts, whatever the command", async () => expectAll(R8_SECRET_READ, "ask"));
+test("round 8: quotes, concatenation and variables cannot hide a write to the kit's files, its data folder, its markers or its settings", async () => expectAll(R8_PROTECTED, "deny"));
+test("round 8: a write whose target cannot be resolved but whose text names the kit's files prompts", async () => expectAll(R8_PROTECTED_MAYBE, "ask"));
+test("round 8: look-alikes, harmless syntax and commands that only name a key file pass", async () => expectAll(R8_PASS, "allow"));
+
+// The push gate must see the same pushes the safety guard does (a managed project with no passing pre-ship scan blocks every push).
+import { spawnSync } from "node:child_process";
+import { writeFileSync as writeGateFile } from "node:fs";
+const PUSH_GATE = hookPath(dirname(fileURLToPath(import.meta.url)), "push-gate.mjs");
+function gateStatus(tool, command) {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), "pushgate-")));
+  try {
+    writeGateFile(join(repo, "CLAUDE.md"), "<!-- starter-kit:managed -->\n# Project\n");
+    writeGateFile(join(repo, "a.txt"), "x");
+    const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: repo, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("add", "a.txt");
+    git("commit", "-q", "-m", "init");
+    const r = spawnSync("node", [PUSH_GATE], { input: JSON.stringify({ tool_name: tool, cwd: repo, tool_input: { command } }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: repo, KIT_DATA_DIR: repo } });
+    return r.status;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+test("round 8: the push gate blocks pushes written through aliases, wrappers, escapes, env -S, variables and Start-Process", () => {
+  const bad = [
+    ["Bash", "git -c alias.p=push p origin main"], ["Bash", "git -c alias.p='push -u' p origin feature"], ["Bash", "timeout 60 git push origin main"], ["Bash", "setsid git push origin main"], ["Bash", "g\\it push origin main"],
+    ["Bash", "$'git' push origin main"], ["Bash", 'env -S "git push origin main"'], ["Bash", 'bash -c -- "git push origin main"'], ["Bash", 'echo "$(git push origin main)"'], ["Bash", 'echo "`git push origin main`"'],
+    ["Bash", "g=git; $g push origin main"], ["PowerShell", "Start-Process git -ArgumentList 'push','origin','main'"], ["PowerShell", "$g='git'; & $g push origin main"], ["PowerShell", "saps git -ArgumentList 'push origin main'"],
+  ].filter(([tool, c]) => gateStatus(tool, c) !== 2);
+  assert.deepEqual(bad, []);
+});
+test("round 8: the push gate leaves other commands alone", () => {
+  const bad = [["Bash", "git status"], ["Bash", "git -c alias.st=status st"], ["Bash", "timeout 5 git status"], ["Bash", "echo \"$(git status)\""], ["PowerShell", "Start-Process git -ArgumentList 'status'"], ["PowerShell", "$g='git'; & $g status"]]
+    .filter(([tool, c]) => gateStatus(tool, c) !== 0);
+  assert.deepEqual(bad, []);
+});

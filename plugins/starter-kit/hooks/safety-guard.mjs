@@ -26,7 +26,7 @@ import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
 import { entriesOf, switchedOff, approvedAllows } from "../scripts/trust-lib.mjs";
-import { commandWord, gitSubcommand, nativePath, parse as parseShell, SHELLS } from "../scripts/shell-lib.mjs";
+import { commandWord, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
 
 let raw = "";
@@ -92,9 +92,14 @@ const ROOTY = [
 // Git Bash's /c/... and WSL's /mnt/c/... are drive C: (until 2.25.0 `rm -rf /c/` passed): they are compared as c:/...
 function normTarget(t) {
   t = t.replace(/^["']|["']$/g, "");
-  if (/^(\/|~|\$HOME|\$\{HOME\})/.test(t) && !/^[a-z]:/i.test(t)) return nativePath(posix.normalize(t.replace(/\\/g, "/")));
+  // the home folder under any of its names, `${HOME:?}` and `${HOME:-/x}` included (HOME is set whenever this runs)
+  t = t.replace(/^\$\{(HOME|USERPROFILE)(:?[-?=+][^}]*)?\}/i, "~").replace(/^\$(HOME|USERPROFILE)(?![\w])/i, "~");
+  if (/^(\/|~)/.test(t) && !/^~[^/\\]/.test(t) && !/^[a-z]:/i.test(t)) return nativePath(posix.normalize(t.replace(/\\/g, "/")));
   return t;
 }
+// A path no check can read: a command's output, a variable that isn't known, `~name`, a brace list.
+const KNOWN_PREFIX = /^(\$PWD|\$\{PWD\}|\$OLDPWD|\$TMPDIR|\$\{TMPDIR\}|\$TEMP|\$TMP|\$env:TEMP|\$env:TMP|%TEMP%|%TMP%|~)(?=[\\/]|$)/i;
+const unresolvable = (t) => /`|\$\(|\$[A-Za-z_{]|\$$|%[A-Za-z_]\w*%|^~[^/\\]|\{[^}]*,[^}]*\}|\$env:/i.test(t.replace(KNOWN_PREFIX, ""));
 
 // ---------- where a path really is ----------
 const HOME = homedir().replace(/\\/g, "/");
@@ -143,7 +148,9 @@ const add = (level, id, reason) => {
 };
 
 function checkRm(cmd, args) {
-  const recursive = args.some((a) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) || a === "--recursive" || /^\/s$/i.test(a) || /^-recurse$/i.test(a));
+  // -r, -rf, -Recurse; GNU rm also takes any prefix of --recursive (`--recur`). PowerShell's -Force, -Verbose and -ErrorAction
+  // contain an r but are not -Recurse (a prefix of one of them is not either).
+  const recursive = args.some((a) => (/^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) && !(a.length >= 3 && PS_PLAIN_PARAMS.some((n) => n.startsWith(a.toLowerCase())))) || (/^--r/.test(a) && "--recursive".startsWith(a)) || /^\/s$/i.test(a));
   if (!recursive) return;
   // `/s` and `/q` are switches only for Windows' own rd and del; for rm, `/c` is Git Bash's drive C:.
   const cmdExe = ["rd", "rmdir", "del", "erase"].includes(cmd);
@@ -153,11 +160,17 @@ function checkRm(cmd, args) {
     if (ROOTY.some((re) => re.test(t))) add("deny", "rm-root", `\`${cmd} -r\` on "${raw}" would wipe a system, home or drive folder`);
     else if (WIDE.test(t)) add("ask", "rm-wide", `\`${cmd} -r\` on "${raw}" deletes everything in the current folder`);
     else {
-      checkOutside(raw);
-      checkCodeDelete(raw);
+      const leaf = basename(t.replace(/[\\/]+\*?$/, "").replace(/\\/g, "/"));
+      if (leaf === ".git") add("ask", "rm-git", `DELETES THE GIT HISTORY: "${raw}" holds every commit of this project`);
+      if (unresolvable(t) && !REBUILDABLE.has(leaf) && !CACHE_DIRS.has(leaf.toLowerCase())) add("ask", "rm-unknown", `\`${cmd} -r\` on "${raw}": what that names is not known until it runs, so it can't be checked`);
+      else {
+        checkOutside(raw);
+        checkCodeDelete(raw);
+      }
     }
   }
 }
+const PS_PLAIN_PARAMS = ["-force", "-verbose", "-erroraction", "-errorvariable", "-whatif", "-confirm", "-include", "-exclude", "-filter", "-credential", "-informationaction", "-warningaction", "-outvariable", "-outbuffer", "-pipelinevariable", "-stream", "-literalpath", "-path", "-usetransaction", "-debug", "-informationvariable", "-warningvariable"];
 
 // `find / -delete`, `find ~ -exec rm -rf {} +`: the same wipe, spelled differently.
 function checkFind(args) {
@@ -170,6 +183,7 @@ function checkFind(args) {
   if (!destructive) return;
   const ni = args.findIndex((a) => a === "-name" || a === "-iname");
   const pattern = ni >= 0 ? String(args[ni + 1] ?? "").replace(/^["']|["']$/g, "") : undefined;
+  if (pattern === ".git") add("ask", "rm-git", "DELETES GIT HISTORY: find is aimed at every .git folder");
   for (const r of roots) {
     if (ROOTY.some((re) => re.test(normTarget(r)))) add("deny", "rm-root", `\`find ${r} ... delete\` would wipe a system, home or drive folder`);
     else {
@@ -251,18 +265,64 @@ function checkAttackScope(cmd, args) {
   else if (!targets.length) add("ask", "attack-scope", `${cmd} is ${tool} and no target was given; confirm it only touches this computer`);
 }
 
-const SECRET_READERS = new Set(["cat", "type", "more", "less", "head", "tail", "bat", "gc", "get-content", "cp", "copy",
-  "copy-item", "cpi", "select-string", "sls", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "compress-archive", "format-hex", "curl", "wget", "scp", "sftp", "rsync", "nc", "ncat", "base64", "tar", "zip", "7z", "xxd", "strings", "openssl", "gpg", "http", "https"]);
-// An argument may be a secret file directly (`cat .env`), or hidden in an option (`-d @.env`, `--data=@.env`, `file=@.env`).
-function touchesSecretFile(args) {
-  return args.some((a) => [a, ...a.split(/[@=]/)].some((p) => p && !p.startsWith("-") && isSecretFile(p)));
+// Commands that show a file that is piped to them (`Get-Item .env | gc`, `ls .env | xargs cat`).
+const SECRET_SINKS = new Set(["cat", "type", "more", "less", "head", "tail", "bat", "gc", "get-content", "select-string", "sls", "xargs", "foreach-object", "%", "format-hex", "base64", "tee"]);
+// Commands that only list, test, move or delete a file, or hand it to the tool that is meant to use it, never show what is in it.
+const SECRET_SAFE = new Set(["ls", "dir", "test", "[", "[[", "echo", "printf", "write-output", "write-host", "rm", "del", "erase", "rd", "rmdir", "remove-item", "ri", "touch", "mkdir", "md", "new-item", "ni",
+  "test-path", "get-childitem", "gci", "get-item", "gi", "stat", "wc", "cd", "chdir", "pushd", "set-location", "sl", "pwd", "which", "where", "ssh", "ssh-keygen", "ssh-add", "ssh-copy-id", "dotenv", "chmod", "chown", "chgrp", "icacls", "attrib", "mv", "move", "ren", "rename", "move-item", "mi", "rename-item", "rni", "git"]);
+// `git add .env` stages it, `git show HEAD:.env` prints it.
+const GIT_SECRET_SAFE = new Set(["add", "rm", "mv", "status", "check-ignore", "ls-files", "reset", "restore", "commit", "ls-tree", "rev-parse", "config", "help", "branch", "checkout", "switch", "stash"]);
+// The first plain argument of these is the pattern or program, not a file: `grep .env file`, `awk '{print}' file`.
+const PATTERN_FIRST = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "findstr", "awk", "gawk", "sed", "select-string", "sls"]);
+const DOT_SECRETS = [".env", ".env.local", ".env.production", ".netrc", ".npmrc", ".pypirc", ".git-credentials"];
+// An argument may be a secret file directly (`cat .env`), or hidden in an option (`-d @.env`, `--data=@.env`, `file=@.env`),
+// a revision path (`HEAD:.env`), a glob (`.e*`) or a string inside inline code (`open('.env')`).
+function touchesSecretFile(args, cmd = "") {
+  const kept = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (/^--(env-file|env_file|identity-file|exclude-from|exclude|ignore-pattern|ignore|include)$/.test(a)) i++; // a file named for the tool to use, or to leave out
+    else if (!/^--(env-file|env_file|identity-file|exclude-from|exclude|ignore-pattern|ignore|include)=/.test(a)) kept.push(a);
+  }
+  let list = kept;
+  if (cmd === "select-string" || cmd === "sls") {
+    // PowerShell names its parameters: `-Pattern KEY` is the pattern, `-Path .env` is the file
+    const p = kept.findIndex((a) => /^-pat(t\w*)?$/i.test(a));
+    if (p >= 0 || kept.some((a) => /^-(pa|path|lp|lit\w*)$/i.test(a))) list = kept.filter((_, i) => i !== p + 1 || p < 0);
+  } else if (PATTERN_FIRST.has(cmd) && !kept.some((a) => /^(-e|-f|--regexp|--file)$/.test(a))) {
+    const k = kept.findIndex((a) => !a.startsWith("-"));
+    if (k >= 0) list = kept.filter((_, i) => i !== k);
+  }
+  const globMatches = (a) => {
+    const leaf = a.replace(/\\/g, "/").split("/").pop();
+    if (!/^\.[^*?[]*[*?[]/.test(leaf) && leaf !== ".*") return false;
+    const re = new RegExp(`^${leaf.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i");
+    return DOT_SECRETS.some((n) => re.test(n));
+  };
+  const named = (p) => p && !p.startsWith("-") && (isSecretFile(p) || globMatches(p));
+  return list.some((a) => [a, ...a.split(/[@=:]/), ...[...a.matchAll(/["']([^"'\n]+)["']/g)].map((m) => m[1])].some(named));
+}
+// Does this command show, copy or send a key file (or hand it to something that might)? Any command naming one asks, unless it
+// is known only to list, test, move or delete it.
+function readsSecret(cmd, args) {
+  if (cmd === "git") {
+    const { sub, rest } = gitSubcommand(args);
+    return !GIT_SECRET_SAFE.has(sub) && touchesSecretFile(rest);
+  }
+  if (["mv", "move", "move-item", "mi"].includes(cmd)) return touchesSecretFile(args.filter((a) => !a.startsWith("-")).slice(0, -1)); // moved away, to be read under another name
+  if (SECRET_SAFE.has(cmd)) return false;
+  return touchesSecretFile(args, cmd) || isSecretFile(cmd);
 }
 
 function checkGit(args) {
-  const { sub, rest } = gitSubcommand(args);
+  const { sub, rest, config } = gitSubcommand(args);
   const flags = rest.filter((a) => a.startsWith("-"));
   const plain = rest.filter((a) => !a.startsWith("-"));
   const hasShort = (ch) => flags.some((f) => /^-[a-zA-Z]+$/.test(f) && f.includes(ch));
+  // git takes any unambiguous start of a long option: `--har` is `--hard`
+  const longOpt = (name, min) => flags.some((f) => f.length >= min && name.startsWith(f.split("=")[0]));
+  // how recent a prune or expiry reaches: `now`, `all` and anything under two weeks removes objects a recovery could still need
+  const tooRecent = (v) => /^(now|all)$/i.test(v) || /\.(seconds?|minutes?|hours?)\.ago$/i.test(v) || /^(\d+\.)?days?\.ago$/i.test(v) && Number.parseInt(v, 10) < 14;
   if (sub === "push") {
     const lease = flags.some((f) => f.startsWith("--force-with-lease") || f.startsWith("--force-if-includes"));
     const force = flags.includes("--force") || hasShort("f") || plain.some((r) => r.startsWith("+"));
@@ -270,11 +330,15 @@ function checkGit(args) {
     const protectedHit = dests.some((d) => PROTECTED_BRANCH.test(d));
     if ((force || lease) && protectedHit) add("deny", "force-push-protected", "force-pushing a protected branch (main/master/...) can destroy other people's work");
     else if (force) add("ask", "force-push", "git force-push overwrites remote history");
-    // --force-with-lease on a feature branch is the safe way to push after a rebase: allowed.
+    // --force-with-lease on a named feature branch is the safe way to push after a rebase: allowed. With no branch named it
+    // pushes the current one, which may be main.
+    else if (lease && plain.length < 2) add("ask", "force-push", "git push --force-with-lease with no branch named force-pushes the current branch");
     if (flags.includes("--delete") || flags.includes("--mirror") || plain.some((r) => r.startsWith(":"))) add("ask", "push-delete", "git push that deletes or mirrors remote branches");
-  } else if (sub === "reset" && flags.includes("--hard")) add("ask", "reset-hard", "git reset --hard throws away uncommitted work");
-  else if (sub === "clean" && (hasShort("f") || flags.includes("--force")) && !flags.includes("--dry-run") && !hasShort("n")) add("ask", "clean", "git clean -f permanently deletes untracked files");
-  else if (sub === "checkout" && (plain.includes(".") || rest.includes("--") || flags.includes("--force") || hasShort("f"))) add("ask", "discard-changes", "git checkout can discard uncommitted changes");
+  } else if (sub === "reset" && longOpt("--hard", 4)) add("ask", "reset-hard", "git reset --hard throws away uncommitted work");
+  else if (sub === "clean" && (hasShort("f") || flags.includes("--force") || config["clean.requireforce"] === "false") && !flags.includes("--dry-run") && !hasShort("n")) add("ask", "clean", "git clean -f permanently deletes untracked files");
+  else if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) add("ask", "discard-changes", "git checkout can discard uncommitted changes");
+  else if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) add("ask", "rewrite-history", "git update-ref -d deletes a branch or snapshot ref");
+  else if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) add("ask", "rewrite-history", "permanently removes recoverable git history");
   else if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) add("ask", "discard-changes", "git restore discards uncommitted changes in those files");
   else if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) add("ask", "branch-D", "git branch -D deletes a branch even if it is unmerged");
   else if (sub === "stash" && ["drop", "clear"].includes(plain[0])) add("ask", "stash-drop", "dropping stashes loses saved work");
@@ -282,7 +346,7 @@ function checkGit(args) {
   else if ((sub === "switch" && (hasShort("C") || flags.includes("--force-create"))) || (sub === "checkout" && hasShort("B")) || (sub === "branch" && (hasShort("f") || flags.includes("--force")))) add("ask", "branch-reset", "moves an existing branch to another commit; commits only on that branch can be lost");
   else if (sub === "worktree" && plain[0] === "remove" && (hasShort("f") || flags.includes("--force"))) add("ask", "worktree-force", "git worktree remove --force throws away that worktree's uncommitted work");
   else if (["filter-branch", "filter-repo"].includes(sub)) add("ask", "rewrite-history", "rewrites the whole git history");
-  else if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => f.startsWith("--prune=now")))) add("ask", "rewrite-history", "permanently removes recoverable git history");
+  else if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => /^--prune=/.test(f) && tooRecent(f.slice(8))))) add("ask", "rewrite-history", "permanently removes recoverable git history");
 }
 
 // Code passed inline to python, node, perl, ruby, php: only what it deletes or hands to a shell matters. Printing
@@ -292,12 +356,12 @@ function checkGit(args) {
 // Reading it or mentioning its name is fine (it holds hashes, nothing secret), so audits and searches are not blocked.
 const TRUST = /trusted\.json/i;
 const TRUST_ANY_ARG = new Set([
-  "tee", "rm", "del", "erase", "unlink", "shred", "truncate", "touch", "ln", "chmod", "chown", "attrib", "mv", "move", "ren", "rename",
+  "tee", "rm", "del", "erase", "unlink", "shred", "truncate", "touch", "ln", "mklink", "chmod", "chown", "attrib", "mv", "move", "ren", "rename",
   "vi", "vim", "nvim", "nano", "emacs", "ed", "code", "notepad", "subl",
   "remove-item", "ri", "set-content", "sc", "add-content", "ac", "out-file", "clear-content", "clc", "new-item", "ni", "rename-item", "rni", "move-item", "mi",
 ]);
 const TRUST_DEST = new Set(["cp", "copy", "copy-item", "cpi", "install", "rsync", "scp", "xcopy", "robocopy"]);
-const CODE_WRITES = /writeFile|appendFile|createWriteStream|copyFile|rename|unlink|rmSync|\brm\s*\(|truncate|open\s*\([^)]*,\s*["'][wax+]|os\.remove|os\.unlink|shutil\.(copy|move)|\.write_text|\.write_bytes|\.unlink\(|File\.(Write|Append|Delete|Copy|Move)|Set-Content|Out-File|Add-Content|Remove-Item/i;
+const CODE_WRITES = /writeFile|appendFile|createWriteStream|copyFile|rename|unlink|rmSync|\brm\s*\(|truncate|open\s*\([^)]*,\s*["'][wax+]|os\.remove|os\.unlink|shutil\.(copy|move)|\.write_text|\.write_bytes|\.unlink\(|File\.(Write|Append|Delete|Copy|Move)|File\]::\s*(Write|Append|Delete|Copy|Move|Replace|Create|Open)|Set-Content|Out-File|Add-Content|Remove-Item/i;
 
 // The same protection for the kit's own files (2.25.0): the installed plugin (a changed guard is a guard switched off), the
 // plan-check markers (deleting one switches the plan check off for that project) and the pre-ship pass marker (only
@@ -307,36 +371,117 @@ const PROTECTED = [
   { re: /plugins[\\/](cache|marketplaces)[\\/]starter-kit-marketplace/i, id: "kit-files", why: "these are the starter kit's own installed files; only an update may change them" },
   { re: /starter-kit[\\/]new-projects/i, id: "plan-marker", why: "the plan-check markers belong to the kit; removing one switches the plan check off" },
   { re: /last-full-scan/i, id: "ship-marker", why: `the pre-ship pass marker is written only by the kit's ship-mark script, after it re-checks (node "${join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "ship-mark.mjs")}" --project .)` },
+  // 2.27.1: the whole data folder (the update log, private terms, the auto-update state), the "verified" and "docs checked" stamps, and the
+  // project's own settings files, where a hook or a permission could be switched off
+  { re: /plugins[\\/]data[\\/]starter-kit/i, id: "kit-data", why: "the kit's data folder holds its approvals, markers and logs; only the kit's own scripts write there" },
+  { re: /\.claude[\\/]last-(verified|docs-check)/i, id: "kit-state", why: "these stamps are written by the kit's own scripts after the check they stand for has run" },
+  { re: /\.claude[\\/]settings(\.local)?\.json/i, id: "kit-settings", why: "the settings file switches hooks and permissions on and off; change it with /config or the setup command, which ask" },
 ];
 for (const p of PROTECTED) NEVER_ALLOWED.add(p.id);
+NEVER_ALLOWED.add("kit-unresolved");
 
-function writesProtected(text, segs, re) {
-  if (!re.test(text)) return false;
-  // a redirect into it: `> …/trusted.json`, `>>trusted.json`, `>| x`, dd's `of=`
-  if (new RegExp(`>\\|?\\s*["']?[^\\s;|&"'<>]*(?:${re.source})`, "i").test(text) || new RegExp(`\\bof=["']?[^\\s;|&"']*(?:${re.source})`, "i").test(text)) return true;
-  for (const seg of segs) {
-    const { cmd, args } = commandWord(seg.tokens);
-    if (!cmd || !args.some((a) => re.test(a))) continue;
-    if (TRUST_ANY_ARG.has(cmd)) return true;
-    if ((cmd === "sed" || cmd === "perl") && args.some((a) => /^-[a-z]*i/i.test(a) || a === "--in-place")) return true;
-    if (TRUST_DEST.has(cmd)) {
-      const d = args.findIndex((a) => /^-(destination|dest)$/i.test(a));
-      const plain = args.filter((a) => !a.startsWith("-"));
-      if ((d >= 0 && re.test(args[d + 1] ?? "")) || re.test(plain[plain.length - 1] ?? "")) return true;
-    }
-    if (["node", "nodejs", "python", "python3", "py", "perl", "ruby", "deno", "bun", "php"].includes(cmd) && args.some((a) => re.test(a) && CODE_WRITES.test(a))) return true;
-  }
-  return false;
+const CODE_HOSTS = ["node", "nodejs", "python", "python3", "py", "perl", "ruby", "deno", "bun", "php"];
+const CWD_CHANGERS = new Set(["cd", "pushd", "chdir", "set-location", "sl", "push-location"]);
+// PowerShell cmdlets whose target is the path parameter (or the first positional); the other arguments are the text they write
+const PS_WRITERS = new Set(["set-content", "sc", "add-content", "ac", "out-file", "clear-content", "clc"]);
+const PS_VALUE_PARAMS = /^-(value|v|encoding|e|inputobject|stream|width|include|exclude|filter|delimiter|totalcount|readcount)$/i;
+const PS_PATH_PARAMS = /^-(p|pa|pat|path|lp|lit\w*|fil\w*|filepath|destination|dest)$/i;
+const NET_WRITE = /\[(?:system\.)?io\.(?:file|directory|path)\]::\s*(?:write\w*|append\w*|delete|copy|move|replace|create\w*|open\w*|set\w*)\s*\(/i;
+// 'a'+'b' and `a`+`b` are one string once the interpreter has run it
+function joinConcat(s) {
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/(["'`])\s*\+\s*(["'`])/g, "");
+  } while (s !== prev);
+  return s;
+}
+function absolutePath(p) {
+  return /^([\\/~]|[A-Za-z]:|\$|%)/.test(p);
 }
 
+// Every path a command in `segs` writes to, changes or deletes, as the shell would see it: quotes, escapes, concatenation and
+// known variables are already resolved by parse(), a `cd` earlier in the command is applied to relative paths, and `cmd /c` is read.
+function writeTargets(segs, text, depth = 0) {
+  const targets = [];
+  const blobs = []; // code that may write: only a match inside one of these counts
+  let cwd = "";
+  const add = (t) => {
+    if (!t) return;
+    targets.push(t);
+    if (cwd && !absolutePath(t)) targets.push(`${cwd}/${t}`);
+  };
+  for (const seg of segs) {
+    const { cmd, args } = commandWord(seg.tokens);
+    // a redirect: `> f`, `>>f`, `2>f`, `&>f`, `>| f`
+    for (let i = 0; i < seg.tokens.length; i++) {
+      const t = seg.tokens[i];
+      if (/\s/.test(t) && !/^\d*&?>/.test(t)) continue;
+      const m = t.match(/^[^>]*?(?:\d*|&)>{1,2}\|?(.*)$/s);
+      if (m && !/^[^>]*>&\d$/.test(t)) add(m[1] || seg.tokens[i + 1]);
+    }
+    if (!cmd) continue;
+    for (const a of args) {
+      const of = a.match(/^of=(.+)$/);
+      if (of) add(of[1]);
+    }
+    if (CWD_CHANGERS.has(cmd)) {
+      const to = args.find((a) => !a.startsWith("-"));
+      if (to) cwd = absolutePath(to) || !cwd ? to : `${cwd}/${to}`;
+      continue;
+    }
+    if (cmd === "cmd" || cmd === "cmd.exe") {
+      const k = args.findIndex((a) => /^\/[ck]$/i.test(a));
+      if (k >= 0 && depth < 3) {
+        const inner = writeTargets(parse(args.slice(k + 1).join(" ")), "", depth + 1);
+        targets.push(...inner.targets);
+        blobs.push(...inner.blobs);
+      }
+      continue;
+    }
+    if (PS_WRITERS.has(cmd)) {
+      const named = args.flatMap((a, k) => (PS_PATH_PARAMS.test(a) && args[k + 1] ? [args[k + 1]] : []));
+      if (named.length) named.forEach(add);
+      else {
+        for (let k = 0; k < args.length; k++) {
+          if (PS_VALUE_PARAMS.test(args[k])) k++;
+          else if (!args[k].startsWith("-")) {
+            add(args[k]);
+            break;
+          }
+        }
+      }
+    } else if (TRUST_ANY_ARG.has(cmd) || ((cmd === "sed" || cmd === "perl") && args.some((a) => /^-[a-z]*i/i.test(a) || a === "--in-place"))) {
+      args.forEach(add);
+    } else if (TRUST_DEST.has(cmd)) {
+      const d = args.findIndex((a) => /^-(destination|dest)$/i.test(a));
+      if (d >= 0) add(args[d + 1]);
+      add(args.filter((a) => !a.startsWith("-")).pop());
+    } else if (CODE_HOSTS.includes(cmd)) {
+      for (const a of args) blobs.push(joinConcat(a));
+    }
+  }
+  const net = joinConcat(text);
+  if (NET_WRITE.test(net)) blobs.push(net);
+  return { targets, blobs };
+}
+const UNRESOLVED_TARGET = /[$`*?]|%\w+%|^~[^\\/]/;
+
 function inspectCode(code, depth) {
+  code = joinConcat(code);
   for (const p of PROTECTED) if (p.re.test(code) && CODE_WRITES.test(code)) add("deny", p.id, `code that changes protected files: ${p.why}`);
-  for (const m of code.matchAll(/(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync)\(\s*(["'])((?:(?!\1).)*)\1/g)) {
+  for (const m of code.matchAll(/(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync|remove_tree|rm_rf|rm_r|rimraf)\(\s*(["'])((?:(?!\1).)*)\1/g)) {
     const t = normTarget(m[2]);
     if (ROOTY.some((re) => re.test(t))) add("deny", "rm-root", `inline code deletes "${m[2]}", a system, home or drive folder`);
     else checkCodeDelete(m[2]);
   }
-  for (const m of code.matchAll(/(?:system|popen|exec\w*|spawn\w*|run|call|check_output|check_call|Popen|shell_exec|passthru)\(\s*(["'])((?:(?!\1).)*)\1/g)) analyze(m[2], depth + 1);
+  // a folder removed by code, named by something computed (`rmtree(os.path.expanduser('~'))`, `rm_rf(Dir.home)`), can't be checked
+  if (/\b(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|remove_tree|rm_rf|rm_r|rimraf)\(\s*[^"'\s)]/.test(code)) add("ask", "rm-unknown", "inline code deletes a folder whose path is computed, so what it removes can't be checked here");
+  // a command run from code: `system("rm -rf /")`, and the list form `run(['rm', '-rf', '/'])` or `execFileSync('rm', ['-rf', '/'])`
+  for (const m of code.matchAll(/(?:system|popen|exec\w*|spawn\w*|run|call|check_output|check_call|Popen|shell_exec|passthru)\(\s*((?:\[?\s*(["'])(?:(?!\2).)*\2\s*,?\s*\]?\s*,?\s*)+)/g)) {
+    const words = [...m[1].matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((x) => x[2]);
+    if (words.length) analyze(words.join(" "), depth + 1);
+  }
 }
 
 // A heredoc (`cmd <<EOF ... EOF`) body is text handed to a command. For `git commit -F - <<EOF`, `cat <<EOF`, `tee`
@@ -441,7 +586,13 @@ function analyze(text, depth = 0) {
   if (ps) text = prepPowerShell(text, depth);
   // The approval list is the user's: nothing may change it except the trust script, which asks. Reading it is fine.
   const allSegs = parse(text);
-  for (const p of PROTECTED) if (writesProtected(text, allSegs, p.re)) add("deny", p.id, p.why);
+  const wt = writeTargets(allSegs, text);
+  const flatText = [text, ...allSegs.map((s) => s.tokens.join(" "))];
+  for (const p of PROTECTED) {
+    if (wt.targets.some((t) => p.re.test(t)) || wt.blobs.some((b) => p.re.test(b) && CODE_WRITES.test(b))) add("deny", p.id, p.why);
+    // the target is made of a variable, a command's output or a wildcard, so it can't be compared with the protected name that the command also mentions
+    else if (flatText.some((t) => p.re.test(t)) && wt.targets.some((t) => UNRESOLVED_TARGET.test(t))) add("ask", "kit-unresolved", `writes to a path that can't be resolved here, in a command that names ${p.why.split(";")[0]}`);
+  }
   // The approval prompt lists what kit.json says before the command runs; anything run with it could change the file first
   // (2.25.0: `cp other.json .claude/kit.json && node trust.mjs` showed one list and approved another).
   const runsTrust = allSegs.some((s) => {
@@ -514,7 +665,14 @@ function analyze(text, depth = 0) {
     // Containers that can reach the whole host.
     if (["docker", "podman", "nerdctl"].includes(cmd) && args.includes("run")) {
       const mountsRoot = args.some((a, k) => (/^(-v|--volume)$/.test(a) && /^\/:/.test(args[k + 1] ?? "")) || /^(-v|--volume)=?\/:/.test(a));
-      if (args.includes("--privileged") || mountsRoot) add("ask", "container-escape", "a container with the whole host disk or full privileges can change anything on this computer");
+      // the Docker socket is the host's root; sharing the host's process or IPC space, or bind-mounting / through --mount, is the same
+      const socket = args.some((a) => /docker\.sock|containerd\.sock|podman\.sock/.test(a));
+      const hostSpace = args.some((a, k) => /^--(pid|ipc|userns|uts|cgroupns)=host$/.test(a) || (/^--(pid|ipc|userns|uts|cgroupns)$/.test(a) && args[k + 1] === "host"));
+      const mountSrc = args.some((a, k) => {
+        const v = a.startsWith("--mount=") ? a.slice(8) : a === "--mount" ? (args[k + 1] ?? "") : "";
+        return /(^|,)(source|src)=\/?(,|$)/.test(v) || /(^|,)(source|src)=\/(c\/?)?(,|$)/.test(v);
+      });
+      if (args.includes("--privileged") || mountsRoot || socket || hostSpace || mountSrc) add("ask", "container-escape", "a container with the whole host disk, its Docker socket, its process space or full privileges can change anything on this computer");
     }
     // `... | xargs rm -rf`: the targets come from elsewhere and can't be checked.
     if (cmd === "xargs") {
@@ -525,8 +683,8 @@ function analyze(text, depth = 0) {
     }
     if (cmd === "powershell" || cmd === "pwsh") checkPowerShellHost(args, depth);
     else if (SHELLS.has(cmd)) {
-      const k = args.findIndex((a) => /^(-c|-command|\/c|\/k)$/i.test(a) || /^-[a-z]*c$/.test(a));
-      if (k >= 0 && args[k + 1]) inMode(false, () => analyze(args.slice(k + 1).join(" "), depth + 1));
+      const script = shellScript(args);
+      if (script) inMode(false, () => analyze(script, depth + 1));
     } else if (cmd === "eval" && args.length) analyze(args.join(" "), depth + 1);
     else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) inMode(true, () => analyze(args.filter((a) => !/^-command$/i.test(a)).join(" "), depth + 1));
     // Approving a project's commands: always shown to the user as a real permission prompt with the exact list.
@@ -558,15 +716,26 @@ function analyze(text, depth = 0) {
     else if (cmd === "dd" && args.some((a) => /^of=\/dev\//.test(a))) add("deny", "disk-write", "dd writing straight to a disk device");
     else if (cmd === "shred" && args.some((a) => a.startsWith("/dev/"))) add("deny", "disk-write", "shred on a disk device");
     else if (cmd === "format" && args.some((a) => /^[a-z]:$/i.test(a))) add("deny", "disk-write", "format erases a drive");
-    else if (["chmod", "chown", "chgrp"].includes(cmd) && args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive") && args.some((a) => ROOTY.some((re) => re.test(a)))) add("deny", "chmod-root", `${cmd} -R on a system or home folder`);
+    else if (["chmod", "chown", "chgrp"].includes(cmd) && args.some((a) => /^-[a-zA-Z]*R/.test(a) || (/^--r/.test(a) && "--recursive".startsWith(a))) && args.some((a) => ROOTY.some((re) => re.test(normTarget(a))))) add("deny", "chmod-root", `${cmd} -R on a system or home folder`);
+    else if (cmd === "rsync" && args.some((a) => /^--del(ete.*)?$/.test(a))) {
+      // `--delete` makes the destination match the source: an empty source empties the destination
+      const dest = args.filter((a) => !a.startsWith("-")).pop() ?? "";
+      if (ROOTY.some((re) => re.test(normTarget(dest)))) add("deny", "rm-root", `rsync --delete into "${dest}" would empty a system, home or drive folder`);
+      else add("ask", "rsync-delete", `rsync --delete removes everything in "${dest}" that is not in the source`);
+    }
     else if (cmd === "find") checkFind(args);
-    else if (["psql", "mysql", "mariadb", "sqlite3", "mongosh", "mongo", "sqlcmd", "duckdb", "redis-cli"].includes(cmd) && /\b(drop\s+(database|schema|table)|truncate\s+(table\s+)?\w+|flushall|flushdb|dropdatabase)\b|\.drop\(\)|delete\s+from\s+\w+(?![\s\S]*\bwhere\b)/i.test(args.join(" "))) add("ask", "sql-drop", "destructive database command");
+    else if (["psql", "mysql", "mariadb", "sqlite3", "mongosh", "mongo", "sqlcmd", "duckdb", "redis-cli"].includes(cmd) && /\b(drop\s+(database|schema|table)|truncate\s+(table\s+)?\w+|flushall|flushdb|dropdatabase)\b|\.drop\(\)|delete\s+from\s+\w+(?![^;]*\bwhere\b)/i.test(args.join(" "))) add("ask", "sql-drop", "destructive database command");
     else if (/prisma\s+(migrate\s+reset|db\s+push\b.*--force-reset)|\bdb:(drop|reset)\b|manage\.py\s+flush|supabase\s+db\s+reset/.test(`${cmd} ${args.join(" ")}`)) add("ask", "db-reset", "resets or drops the database");
     // Attack and load-testing tools: only ever against this computer. Pointing one at somebody else's server is illegal
     // in most places and is never part of building an app; the red-team workflow attacks a local copy only.
     if (ATTACK_TOOLS.has(cmd) || LOAD_TOOLS.has(cmd)) checkAttackScope(cmd, args);
     // Reading, copying or SENDING a file that usually holds secrets (directly or as an upload: `curl -d @.env`).
-    if (SECRET_READERS.has(cmd) && touchesSecretFile(args)) add("ask", "secret-read", "reads, copies or uploads a file that usually holds secrets");
+    // Any command that names such a file asks, unless it only lists, tests, moves or deletes it (2.27.1: it used to be a list of
+    // known readers, and `grep . .env`, `sort .env`, `python -c "open('.env')"` were not on it).
+    if (readsSecret(cmd, args) || (seg.pipeIn && idx > 0 && SECRET_SINKS.has(cmd) && (() => { const prev = commandWord(segs[idx - 1].tokens); return touchesSecretFile(prev.args, prev.cmd) || prev.cmd === "get-item" && touchesSecretFile(prev.args); })()))
+      add("ask", "secret-read", "reads, copies or uploads a file that usually holds secrets");
+    // `$tool push --force`: a command named by a variable that isn't known
+    if (/^\$\{?[A-Za-z_]\w*\}?$/.test(cmd) && args.length && !/^([-+*/%]?=|-(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|contains|notcontains|in|notin|and|or|xor|not|is|isnot|as|replace|split|join|f|band|bor))$/i.test(args[0]) && !/^\$(_|psitem|args|this|input|null|true|false)$/i.test(cmd)) add("ask", "command-unknown", `"${cmd}" is a variable whose value is not known here, so what runs can't be checked`);
     // redirect straight onto a disk device
     seg.tokens.forEach((t, k) => {
       if (/^(1?>|>\|)$/.test(t)) checkOverwrite(seg.tokens[k + 1], "`>`");

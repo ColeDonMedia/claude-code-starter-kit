@@ -57,7 +57,8 @@ test("the README lists every command and every agent, so nothing is undocumented
 // and that walkthrough names every workflow, so a new command can't go unexplained.
 test("the README walks through every step, the full walkthrough covers every workflow, and every docs page links back", () => {
   const readme = read("README.md");
-  assert.ok(readme.includes("## Every step, from idea to launch"), "the README has no step-by-step section");
+  // The section's heading is an image (docs/assets/header-every-step.png) with an anchor, so links to it keep working.
+  assert.ok(readme.includes('<a id="every-step-from-idea-to-launch"></a>') && readme.includes("docs/assets/header-every-step.png"), "the README has no step-by-step section");
   assert.ok(readme.includes("docs/every-step.md"), "the README does not link the full walkthrough");
   const walk = read("docs/every-step.md");
   for (const f of readdirSync(join(PLUGIN, "commands"))) {

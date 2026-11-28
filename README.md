@@ -39,9 +39,8 @@
   listed to fix before launch.
 - **Remembers where it left off.** Say "continue" to resume from the last verified step.
 
-## Install
-
-Once per computer:
+<a id="install"></a>
+<p align="center"><img src="docs/assets/header-install.png" alt="Install, once per computer. Restart Claude Code; the kit then updates itself daily, only to versions that passed their tests."></p>
 
 ```
 claude plugin marketplace add ColeDonMedia/claude-code-starter-kit@stable
@@ -59,9 +58,8 @@ Restart Claude Code. The kit then updates itself daily, only to versions that pa
 - Update by hand: `claude plugin marketplace update starter-kit-marketplace`.
 </details>
 
-## How you use it
-
-Open a project folder in Claude Code and talk normally.
+<a id="how-you-use-it"></a>
+<p align="center"><img src="docs/assets/header-how-you-use-it.png" alt="How you use it: just talk normally. Open a project folder in Claude Code and talk normally."></p>
 
 | You say | What happens |
 |---|---|
@@ -76,11 +74,12 @@ Open a project folder in Claude Code and talk normally.
 See [a whole example build](docs/example.md), with the files it adds, usage and switching it off. More in
 [How it works](docs/how-it-works.md).
 
-## Every step, from idea to launch
+<a id="every-step-from-idea-to-launch"></a>
+<p align="center"><img src="docs/assets/header-every-step.png" alt="Every step, from idea to launch. Each stage runs automatically; you're only asked when your answer changes the result."></p>
 
 <p align="center"><img src="docs/assets/from-idea-to-launch.png" alt="Starter Kit from idea to launch: setup, plan, look, build each feature with up to five reviewers, proof, you try it, 17 checks behind a push gate, launch; guards on every action" width="720"></p>
 
-This is the whole path a new app takes. Each stage runs by itself; you're only asked where your answer changes the result.
+This is the whole path a new app takes.
 [Every step in full detail](docs/every-step.md) covers what you see, what Claude does, which files change and what can stop it.
 
 **1. Every session starts with a briefing.** Before you type, a short note tells Claude which workflow fits which request, that
@@ -162,7 +161,8 @@ speed work that's measured before and after.
 unchecked pushes, code before a plan, and roadmap ticks without proof. When Claude finishes a turn with changed code, the project's own
 checks run, and the turn can't end while one fails.
 
-## Stack recipes
+<a id="stack-recipes"></a>
+<p align="center"><img src="docs/assets/header-stack-recipes.png" alt="Stack recipes focus on what changed: updates for tools and setups that differ from what Opus would expect. They handle upstream changes (renames, version upgrades), avoid known pitfalls (such as lint failures) and give ready-to-run examples that work out of the box."></p>
 
 Opus already knows HTML, CSS, JavaScript, SQL and the big frameworks well, so loading their general docs into every session would cost
 tokens and add little. What a model gets wrong is **what changed since it was trained**. When the recipes were built, three of the
@@ -180,10 +180,10 @@ Every recipe is set up from scratch and must pass its own tests, type checks, li
 changes; each recipe records the date it last passed.
 Deploying to a host is set up at launch and is not part of that test.
 
-## What it will cost to run
+<a id="what-it-will-cost-to-run"></a>
+<p align="center"><img src="docs/assets/header-cost.png" alt="What it will cost to run. Before anything is built, the plan tells you what the app will cost: to start, to run at the size you expect, and at every size after that. No price is from memory and no total is worked out by the model. It gives the minimum to begin, the recommended setup and why, what to invest, the cost at each size, when to upgrade, break-even, and limits, risks and the date prices were checked."></p>
 
-Before anything is built, the plan tells you what the app will cost: to start, to run at the size you expect, and at every size after
-that. A model's memory of prices is months old and often wrong, so **no price in this check comes from memory and no total is worked out
+A model's memory of prices is months old and often wrong, so **no price in this check comes from memory and no total is worked out
 by the model.**
 
 **How the prices are found**
@@ -230,10 +230,10 @@ It is an estimate from today's public prices, never a quote, and the plan says s
 anything older than 30 days is re-checked, and a spending alert is set on every paid service. The monthly check-up compares the real
 bill with the estimate, updates usage from real numbers, and tells you how close the next upgrade point is.
 
-## How it saves tokens without cutting corners
+<a id="how-it-saves-tokens-without-cutting-corners"></a>
+<p align="center"><img src="docs/assets/header-tokens.png" alt="How it saves tokens without cutting corners. Most of the saving comes from not redoing work, while keeping all checks. Plan once and catch issues early; read less, with a smaller, focused context; and use the right model for the job: Haiku to find, Sonnet for small work, Opus for large or risky work."></p>
 
-Getting it right once costs less than fixing it again and again, so most of the saving comes from **not redoing work**. The checks
-themselves are never skipped to save tokens.
+Getting it right once costs less than fixing it again and again. The checks themselves are never skipped to save tokens.
 
 **It doesn't redo work:**
 - **One approved plan first.** Questions, research, gap and threat checks happen once, before any code, and every criterion becomes
@@ -267,7 +267,8 @@ ones, your try-out at every milestone, and all seventeen pre-ship checks. Every 
 **What isn't proven yet:** the savings from 2.18 onward haven't been measured in a live build. The last live trial (on 2.17.2) spent
 84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet.
 
-## Which model and thinking level to use
+<a id="which-model-and-thinking-level-to-use"></a>
+<p align="center"><img src="docs/assets/header-models.png" alt="Which model and thinking level to use. The kit picks the model for each agent by job size and risk; you choose only the model and effort for your own conversation. Everyday use: Opus 5.5, medium (the default). Bigger plans or hard decisions: Opus 5.5, high. Smaller plan or tight limit: Sonnet 5.5, medium (cheaper). Hardest planning, occasionally: Fable 5.2, high (most capable and expensive). Ultracode, a Claude Code setting: leave it off for normal building, since the kit already runs its own parallel agents; use it only for one-off, very wide tasks such as mapping a huge codebase or a large migration."></p>
 
 The kit picks the model for every agent it starts (builder, reviewers, testers) by itself, by the size and risk of the job. What you
 choose is only the model and **effort** (thinking level, `/effort`) of your own conversation with Claude, where planning and the
@@ -300,7 +301,8 @@ Sources: [Introducing dynamic workflows in Claude Code](https://claude.com/blog/
 [Workflows](https://code.claude.com/docs/en/workflows) and [Model configuration](https://code.claude.com/docs/en/model-config) in
 the Claude Code docs.
 
-## What's inside
+<a id="whats-inside"></a>
+<p align="center"><img src="docs/assets/header-whats-inside.png" alt="What's inside: 21 workflows and 11 agents, each with a tested, strict scope. Plan: setup, research, design. Build: test-first features and fixes. Check: quality, security and speed. Ship and run: launch, scan and maintain. 11 specialized agents: Haiku finds and researches, Sonnet builds and checks, Opus handles complex work and security."></p>
 
 Every workflow and agent opens with the same strict **Scope**: its job, when it starts, what it may do, what it must not do, when
 it's done, and what it hands back. A test makes sure none is missing or vague, so no stage can drift into another's work.
@@ -351,7 +353,8 @@ Claude starts these itself; you can also type them.
 
 How models are picked: [which model does what](docs/how-it-works.md#which-model-does-what).
 
-## Protection built in
+<a id="protection-built-in"></a>
+<p align="center"><img src="docs/assets/header-protection.png" alt="Protection built in: 9 built-in safeguards. Risky actions are blocked or need approval; if a guard fails, the command stops; your project cannot switch protection off without your permission. Safe commands: blocks destructive actions and saves snapshots. Secrets and data: protects private files, keys and remote databases. Trusted packages: rejects invented packages and scans for malware and flaws. Safe releases: checks the review model and blocks unverified deployments."></p>
 
 | Guard | Stops |
 |---|---|
@@ -365,8 +368,7 @@ How models are picked: [which model does what](docs/how-it-works.md#which-model-
 | File and web guards | Claude reading your key files, or keys leaving in a web address; warns about injected orders in pages |
 | Built-in scanners | Known flaws and malware in dependencies, unsafe workflows, Dockerfiles and Compose files, missing headers |
 
-The guards prove they are running, a crashed guard refuses the command, and a project can't switch them off without your approval.
-Details: [Safety and security](docs/safety.md).
+The guards prove they are running at the start of each session. Details: [Safety and security](docs/safety.md).
 
 ## What still needs you
 

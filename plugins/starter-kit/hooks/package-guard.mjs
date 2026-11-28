@@ -36,12 +36,16 @@ if (switchedOff(root, cfg, "auto", "packageGuard")) process.exit(0);
 const installs = parseInstalls(command);
 if (!installs.length) process.exit(0);
 
+const MAX_LOOKUPS = 8;
 const deny = [];
 const ask = [];
 const jobs = [];
 for (const inst of installs) {
   for (const src of inst.nonRegistry) ask.push(`${src} is not from the public registry (a URL, git repository or local file can contain anything)`);
-  for (const name of [...new Set(inst.names)].slice(0, 8)) jobs.push(lookup(inst.eco, name).then((info) => ({ inst, name, a: assess(info) })));
+  for (const reg of inst.customRegistry ?? []) ask.push(`this install uses a custom package registry (${reg}), which can serve anything under a real package's name`);
+  const unique = [...new Set(inst.names)];
+  if (unique.length > MAX_LOOKUPS) ask.push(`${unique.length} packages in one command, and only the first ${MAX_LOOKUPS} were looked up`);
+  for (const name of unique.slice(0, MAX_LOOKUPS)) jobs.push(lookup(inst.eco, name).then((info) => ({ inst, name, a: assess(info) })));
 }
 for (const { inst, name, a } of await Promise.all(jobs)) {
   if (a.verdict === "MISSING") deny.push(`${inst.eco} package "${name}" does not exist`);

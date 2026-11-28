@@ -106,7 +106,7 @@ export function parseInstalls(command) {
     for (let k = 0; k < all.length; k++) {
       let flag = all[k];
       let val;
-      const eq = /^(--[a-z-]+)=(.*)$/.exec(flag);
+      const eq = flag.match(/^(--[a-z-]+)=(.*)$/);
       if (eq) [, flag, val] = eq;
       else if (REGISTRY_FLAGS.has(flag) || (eco === "pypi" && flag === "-i")) val = all[k + 1] ?? "";
       else continue;

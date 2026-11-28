@@ -7,7 +7,8 @@ Start with `docs/development/HANDOFF.md` (what is true now) and `docs/developmen
 This repository is public. Anything committed here is visible to everyone, forever (git history keeps it).
 Never add: names, emails, usernames, company or client names, file paths from a personal computer,
 API keys, tokens, passwords, `.env` contents, project-specific code or business details, or anything
-copied from a private project. Keep every file generic. Before each commit, run
+copied from a private project. Keep every file generic. One exception the owner approved (2026-11-28): the README's contact
+banner (`docs/assets/header-contact.png` and its mailto link) shows the maintainer's business email on purpose; leave it. Before each commit, run
 `git diff --cached` and read it for anything personal. If something private is committed by mistake,
 tell the user right away — deleting it in a later commit does not remove it from history.
 

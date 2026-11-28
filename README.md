@@ -395,9 +395,13 @@ The guards prove they are running at the start of each session. Details: [Safety
 [Databases](docs/databases.md), [Big codebases](docs/big-codebases.md), [Launch, operations and legal](docs/launch-and-operations.md),
 [Add-ons and vetting](docs/add-ons.md), [Settings](docs/settings.md), [Changelog](CHANGELOG.md).
 
+<a id="show-us"></a>
+<p align="center"><a href="mailto:cole@coledonmedia.com"><img src="docs/assets/header-contact.png" alt="Build something with the Claude Code Starter Kit? Send it to me at cole@coledonmedia.com. I'd love to see what you're building and showcase it on the GitHub repo!"></a></p>
+
 ## Contributing
 
-> **Public repository:** no names, emails, client details, personal file paths, keys, tokens or private code.
+> **Public repository:** no names, emails, client details, personal file paths, keys, tokens or private code (the contact banner
+> above is the maintainer's own, by choice).
 
 Run the tests before every change:
 

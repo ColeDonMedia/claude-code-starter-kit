@@ -137,7 +137,12 @@ export function dumpPlans(command) {
   for (const m of String(command).matchAll(/\b(postgres(?:ql)?|mysql):\/\/([^\s"'@/]*@)?([^\s"':/]+|\[[^\]]+\])(?::(\d+))?\/([\w.-]+)/gi)) {
     if (!LOCAL.test(m[3])) continue;
     const url = m[0];
-    if (/^postgres/i.test(m[1])) plans.push({ tool: "pg_dump", args: ["--no-owner", url], name: dbSlug(m[5]) });
+    if (/^postgres/i.test(m[1])) {
+      // same for pg_dump: the password moves to PGPASSWORD and the URL on the command line carries none
+      const [, pass] = (m[2] ?? "").replace(/@$/, "").split(":");
+      const bare = pass === undefined ? url : url.replace(m[2], `${m[2].split(":")[0]}@`);
+      plans.push({ tool: "pg_dump", args: ["--no-owner", bare], env: pass !== undefined ? { PGPASSWORD: safeDecode(pass) } : {}, name: dbSlug(m[5]) });
+    }
     else {
       const [user, pass] = (m[2] ?? "").replace(/@$/, "").split(":");
       // the password goes in the environment (MYSQL_PWD), not on the command line where any process list shows it

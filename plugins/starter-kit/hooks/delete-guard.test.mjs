@@ -260,6 +260,10 @@ test("dump safety: a database name cannot leave the backup folder, a MySQL passw
   const url = dumpPlans("mysql://root:pw%21@localhost/shop")[0];
   assert.ok(!url.args.some((a) => /^-p/.test(a)));
   assert.equal(url.env.MYSQL_PWD, "pw!");
+  const pg = dumpPlans("psql postgres://app:pg%21pw@localhost:5432/shop -c 'DROP TABLE x'")[0];
+  assert.ok(!pg.args.some((a) => /pg%21pw|pg!pw/.test(a)), "the pg_dump password must not be on the command line either");
+  assert.equal(pg.env.PGPASSWORD, "pg!pw");
+  assert.ok(pg.args.includes("postgres://app@localhost:5432/shop"), pg.args.join(" "));
   const { dir } = makeRepo();
   try {
     let seen;

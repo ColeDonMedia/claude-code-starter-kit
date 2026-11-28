@@ -10,6 +10,7 @@
 // cookies or credentials, 15 seconds and 3 MB per page. Pages are DATA: nothing in them is followed.
 // Run: node cite-check.mjs --file <report.md>   (exit 1 when any quote is NOT FOUND, or the report has no citations)
 import { readFileSync } from "node:fs";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +26,9 @@ export function extractCitations(text) {
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", hellip: "...", rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"', copy: "(c)", reg: "(r)", trade: "(tm)" };
+
+// A numeric entity that is not a real character (past U+10FFFF, or a lone surrogate) stays as written instead of throwing.
+const codePoint = (n, original) => (n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : original);
 
 // Evens out what differs between a quote and a page without changing what it says: case, spacing, curly quotes, dashes.
 export function normalize(s) {
@@ -46,8 +50,8 @@ export function pageText(html) {
       .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1\s*>/gi, " ")
       .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr|td|th|section|article)>/gi, " ")
       .replace(/<[^>]+>/g, "")
-      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+      .replace(/&#x([0-9a-f]{1,8});/gi, (m, h) => codePoint(parseInt(h, 16), m))
+      .replace(/&#(\d{1,9});/g, (m, d) => codePoint(Number(d), m))
       .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m),
   );
 }
@@ -95,26 +99,74 @@ export function safeUrl(url) {
   return true;
 }
 
-async function fetchPage(url, fetcher) {
-  if (!safeUrl(url)) return { error: "not a public web page" };
+// True for an address that is not on the public internet: loopback, private, link-local, CGNAT, unspecified, ULA, and IPv4 inside IPv6.
+export function isPrivateAddress(addr) {
+  let a = String(addr).toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const mapped = /^(?:0{0,4}:){2,5}(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/.exec(a) || /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) a = mapped[1];
+  const hex = /^(?:0{0,4}:){2,5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a);
+  if (hex) {
+    const n = (parseInt(hex[1], 16) << 16) | parseInt(hex[2], 16);
+    a = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+  }
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a);
+  if (v4) {
+    const [x, y] = [Number(v4[1]), Number(v4[2])];
+    return x === 0 || x === 10 || x === 127 || x >= 224 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || (x === 192 && y === 0 && Number(v4[3]) === 0) || (x === 198 && (y === 18 || y === 19));
+  }
+  if (a.includes(":")) return a === "::" || a === "::1" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || /^ff/.test(a) || /^::ffff:/.test(a);
+  return false;
+}
+
+// Every address the name resolves to must be public (a public name can point at a private address).
+async function publicHost(url, lookup) {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  let found;
   try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 15_000);
-    const r = await fetcher(url, { method: "GET", redirect: "follow", signal: ctl.signal, credentials: "omit", headers: { "user-agent": "starter-kit-cite-check", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" } });
-    clearTimeout(timer);
-    if (!r.ok) return { error: `the page answered ${r.status}` };
-    if (r.url && r.url !== url && !safeUrl(r.url)) return { error: "it redirected to a non-public address" };
-    const body = await r.text();
-    return { text: pageText(body.slice(0, 3_000_000)) };
+    found = await lookup(host, { all: true });
+  } catch (e) {
+    return `its name could not be resolved (${e?.code ?? e?.message ?? e})`;
+  }
+  const list = Array.isArray(found) ? found : [found];
+  if (!list.length) return "its name did not resolve";
+  return list.some((x) => isPrivateAddress(x?.address ?? x)) ? "its name resolves to a non-public address" : null;
+}
+
+const MAX_HOPS = 5;
+
+async function fetchPage(url, fetcher, lookup) {
+  try {
+    // Redirects are followed by hand so every hop is checked before it is requested.
+    for (let hop = 0; hop <= MAX_HOPS; hop++) {
+      if (!safeUrl(url)) return { error: hop ? "it redirected to a non-public address" : "not a public web page" };
+      const bad = await publicHost(url, lookup);
+      if (bad) return { error: hop ? `it redirected to a non-public address (${bad})` : bad };
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15_000);
+      let r;
+      try {
+        r = await fetcher(url, { method: "GET", redirect: "manual", signal: ctl.signal, credentials: "omit", headers: { "user-agent": "starter-kit-cite-check", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" } });
+        if (r.status >= 300 && r.status < 400 && r.headers?.get?.("location")) {
+          url = new URL(r.headers.get("location"), url).href;
+          continue;
+        }
+        if (!r.ok) return { error: `the page answered ${r.status}` };
+        const body = await r.text();
+        return { text: pageText(body.slice(0, 3_000_000)) };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { error: `too many redirects (more than ${MAX_HOPS})` };
   } catch (e) {
     return { error: e?.name === "AbortError" ? "timed out" : `could not be fetched (${e?.message ?? e})` };
   }
 }
 
 // Fetches each page once and checks every quote cited from it.
-export async function checkCitations(citations, { fetcher = fetch } = {}) {
+export async function checkCitations(citations, { fetcher = fetch, lookup = (h, o) => dnsLookup(h, o) } = {}) {
   const pages = new Map();
-  for (const url of new Set(citations.map((c) => c.url))) pages.set(url, await fetchPage(url, fetcher));
+  for (const url of new Set(citations.map((c) => c.url))) pages.set(url, await fetchPage(url, fetcher, lookup));
   return citations.map((c) => {
     const p = pages.get(c.url);
     return p.error ? { ...c, verdict: "UNREACHABLE", why: p.error } : { ...c, verdict: verdictFor(p.text, c.quote) };

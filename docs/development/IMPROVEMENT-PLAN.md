@@ -28,6 +28,8 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 4 | 2.27.1 | **Done** (2026-11-28, the owner said "Fix all"): two audits of 2.27.0 that ran the real hooks; every bypass a failing test first (see CHANGELOG). Not closable in code: G-1 (branch rules, the owner's GitHub settings). Open: protected paths built in code (`path.join`) are not read by the shell guard. Unit-tested on Windows; macOS and Linux on GitHub. |
 | Owner request | 2.29.0 | **Done** (2026-11-28, the owner asked for "super polished" front ends): design craft. `rules/craft.md` (sourced rules apart from the kit's choices), the design sections in the builder's context pack, a dark theme and craft tokens from `style-library.mjs --css`, `craft-check.mjs` (Later only). Unit-tested; not yet tried on a real app (T-1). Next: a screenshot rubric once a trial gives screens to measure. |
 | Owner request | 2.28.0 | **Done** (2026-11-28, the owner said "Do all"): icon sets and motion. `icon-sets.mjs`, `icon-check.mjs` (UI reviewer and pre-ship scan), an Icons section in DESIGN.md, four checklist items. Unit-tested; not yet tried on a real app (T-1). |
+| Audit 5 | 2.29.1 | **Open** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 are real (N-1 and N-2 are safety holes that are live); N-7 is not. Waits for D15. See "Open items added 2026-11-29". |
+| Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
 
@@ -683,6 +685,161 @@ in 2.27.0. Most prevalence figures in it come from companies that sell a fix, an
   (keep only "size the ceremony to the task"). Too weakly evidenced to build: load-testing tools, a third-party security scanner,
   heavier specs, a duplication gate.
 
+## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
+
+An outside audit of 2.29.0 arrived with a pitch for two more design releases. Every finding below was re-run against the real
+hooks and scripts on 2026-11-29 (command text handed to the hooks; nothing was executed). Verdicts are Claude's.
+
+### Audit 5 findings — release 2.29.1 (fixes only; every one a failing test first)
+
+- **N-1. High, real (a 2.27.1 regression). The plan gate does not see shell tools when the hooks run merged.** `gate.mjs`'s
+  pre-tool list runs `plan-gate` for file edits only; the guard alone refuses the same command. Fix: add it to the shell list.
+  The test must go through `gate.mjs pre` with no test switch set, for Bash and PowerShell.
+- **N-2. High, real (2.27.1's fix was not enough). Test-only switches can be reached from a project's own settings.** The check
+  for "is this a test run" trusts one environment value that a project file can set, and the settings-file guard only asks (not
+  refuses) for it and for an escaped spelling of the hooks off-switch. The data-folder override has the same weakness. Fix: an
+  installed copy never honours a test switch, decided by where the script file sits on disk (under the plugin cache or
+  marketplace folders), not by another environment value as the audit proposed; the settings guard parses the JSON before
+  matching and refuses the test value and the forced-subagent-model value in `env`.
+- **N-3. Real (a 2.29.0 bug). `craft-check.mjs` skips a whole file that uses one colour token**, so 23 hard-coded colours next to
+  one `var(--color-text)` count as 0. Fix: skip only files that define tokens, or strip the definition lines.
+- **N-4. Real, and wider than reported. Hover and pressed accent colours are never contrast-checked.** Text on the accent falls
+  under 4.5:1 in light hover 27, light pressed 69, dark hover 20 and dark pressed 23 of 194 palettes (worst 3.07). The audit blamed
+  the colour maths; the cause is the missing check. Also real: `match()` returns one palette for all three options, the preview
+  loads one font weight and shows light only, and dark-theme shadows are too faint to see. Fix: every state passes the same
+  contrast gate as the base colour (step the mix until it does), three options with three palettes, shadows that read on dark.
+- **N-5. Half real. Backtick spellings in PowerShell pass the database guard and the package guard** (and so the whole gate).
+  `-EncodedCommand` is overstated: through the gate the safety guard already asks for every encoded command. Fix: both guards
+  read PowerShell commands through `shell-lib.mjs`'s PowerShell mode; decode an encoded command once there.
+- **N-6. Real. `icon-check.mjs` accepts a credit that no user can see** (only in the README, only in a code comment, or only in
+  a hidden folder) and reads only the top `package.json`, so `apps/web/package.json` finds no icon set. Fix: count a credit only
+  in files that ship to users; read every workspace's `package.json`.
+- **N-7. Not real, or not run.** "Agents have no turn limit" is false (conductor 200, builder 150). "Fixtures are scanned" and
+  "Tailwind `text-xs` on inputs is missed" match the code by reading but were not run; write a failing test before believing either.
+- **Found while checking:** `templates/ui-checkpoint.js` takes no dark screenshot and proves no font loaded, so 2.29.0's "look at
+  it light and dark" depends on the reviewer making its own. Goes into DP-1.
+
+### The design pitch — what to build, and in which order
+
+The pitch scores the kit 4/10 today and 9.5/10 after its two releases. Those numbers are invented: nothing since 2.18 has been
+measured on a real build. So: 2.29.1 first, then T-1, then the items below, one release each, measured against T-1's screens.
+
+**Release A, "measured design" (after T-1):**
+- **DP-1. Browser checks in `ui-checkpoint.js`**, all provable by script: the named fonts really loaded, no faux bold or italic,
+  line length in the 45-75 character range, heading order, a light and a dark capture of every screen, near-miss alignment (edges
+  1-3 px apart), spacing values off the scale.
+- **DP-2. Preview v2.** Three options that truly differ (palette, type, density), each shown as a small real screen of the
+  owner's app (not swatches), with a light/dark switch and every font weight the tokens use.
+- **DP-3. State colours.** Success, warning, danger and info, each with hover and pressed, each contrast-checked like N-4. WCAG 2.2
+  stays the gate; OKLCH may shape the steps but decides nothing. About 25 colour tokens, not the pitch's 12-step scales (100+
+  tokens against a colour brief of about 1,100 characters).
+- **DP-4. Type scales by product kind** (dense tool, reading page, marketing page) and `text-wrap: balance` on headings,
+  `pretty` on body text.
+
+**Release B (after A is measured):**
+- **DP-5. Reference DNA.** The owner names a site they like; a script reads its public page and keeps numbers only (type ratio,
+  spacing rhythm, radius, density, contrast). Never the page's text, colours, fonts or images; proportions are not ownable, the
+  rest may be. Reuses `cite-check`'s public-address guard, fails soft, and says plainly it measured the public page, not the
+  signed-in product.
+- **DP-6. Finish.** An adaptive favicon and a share image from the tokens; a wordmark in the heading font marked "placeholder"
+  (no generated logos or empty-state art: icon, one sentence, one action instead); tables that become cards on a phone; a voice
+  table in DESIGN.md; undo instead of "are you sure?" where the plan step chose soft delete.
+- **DP-7. A stronger UI review only where it pays** (design-system setup and the milestone sweep), on Opus. A cost decision: D17.
+
+**Challenged, with the reason (not built unless a trial shows the need):** fixed layout recipes (7/5 splits, bento grids, a
+240 px rail: a new template look; keep principles plus the measured checks); a font-feature class (the features differ per font);
+straight-quote checks in source (check rendered text only); metric-matched fallback fonts (needs a metrics table, so a
+dependency; use the framework's font tool and measure layout shift); two new rule sheets (fold into `craft.md` and
+`screens.md`); accent-share and white-space thresholds (made-up numbers; Later lines at most); a colour-blind chart palette
+(only when the app has charts). Still standing from 2.29.0: no APCA (its licence is not open), no Fontshare (terms unclear), no
+scored screenshot rubric before a trial, `craft-check` stays Later-only.
+
+### Control levels — one plugin, a dial for how often the owner is asked (owner request, 2026-11-29)
+
+The owner asked for two kinds of user: people who "don't want to babysit", and people who want "more granular control"
+(programmers). **Decision (Claude's, see D16): same plugin, one new dial.** Reasons: the guards are the product and must be
+identical for both; two plugins with hooks on the same events would both run; and the kit already has most of the switches.
+
+What exists today (read 2026-11-29): 24 keys in `.claude/kit.json` (12 are off-switches that need approval on this computer),
+`rigor` (`prototype`, `product`, `critical`: how careful the reviews are), a per-computer model ceiling, and about 30 places
+where the flow stops for the owner. `docs/settings.md` lists the keys but not `snapshots`, `extensions`,
+`autoCompactWindow`, the model ceiling or `KIT_VERIFY_BUDGET_MS`. There is no notion of a level, and each stop is written
+into its own command file.
+
+- **CL-1. `control`: `hands-off`, `guided` (default, today's flow), `hands-on`.** A second dial next to `rigor`: `rigor` is how
+  careful, `control` is how often the owner is asked. One script (`control.mjs`, like `model-route.mjs` for models) is the only
+  place that answers "does the flow stop here?"; command and procedure files ask it instead of hard-coding the stop. It prints
+  the level, each stop, and where the value came from.
+- **CL-2. Where the level lives.** A per-computer default in the kit's data folder (like the model ceiling), and a per-project
+  value in `kit.json`. A project file may make the flow stricter freely; making it looser than this computer's default needs the
+  same approval as an off-switch. Not the plugin's `userConfig` option: it reaches hooks as an environment value, and N-2 shows
+  why a level must not be loosened that way.
+- **CL-3. `hands-off` removes these stops, and only these.** Design direction: the kit takes the best match and shows it at the
+  first milestone (tokens make a change cheap). Review rounds 3-5: follow `worth-it.mjs`'s recommendation and record it as a
+  decision. Round 6, a dropped criterion, and "going in circles": park the item (branch kept) and go on with the next item that
+  does not depend on it. Every parked item and open question waits in one list, shown at the milestone. This is Phase OC's goal
+  with a name; OC-1, OC-4 and OC-12 carry the work. Needs R-7 first (a budget and a stop rule): hands-off spends more before a
+  person looks.
+- **CL-4. `hands-on` adds stops and choices.** Before a build: the brief and cut list, then wait. Before a merge: the diff
+  summary and every reviewer's verdict, then wait (or a pull request, TM-1). Per-agent models in `kit.json`, never below the
+  floors in `model-route.mjs`. Which optional reviewers run (the security review on risky work stays). Technical reports instead
+  of plain-language ones.
+- **CL-5. Never changed by any level:** every guard; approval on this computer for anything a project file asks for; the one plan
+  approval; milestone acceptance in the owner's words; the go-ahead for push, deploy and launch; anything touching live data,
+  real money, keys or legal text.
+- **CL-6. First step, small:** complete `docs/settings.md` (the five missing entries, and a table of every stop with what can
+  skip it), and a `--controls` listing in the doctor. Programmers get most of "granular" from knowing the switches exist.
+- **Test:** `control.mjs` returns the stop list per level; a project value looser than the computer's is ignored until
+  approved; a docs test checks no command file stops for a listed reason without asking `control.mjs`; OC-12 counts the stops
+  in a trial at each level.
+
+### Teams and agencies — same plugin, a team mode (owner request, 2026-11-29)
+
+The owner asked whether agencies (several programmers, each running Claude Code on one repository) need a separate plugin.
+**Decision (Claude's, see D18): no. Team mode in this plugin.** The parts that fail for a team are inside the core flow (where
+features merge, which record files are rewritten, where approvals live), so an add-on could not fix them, and a fork would mean
+two copies of 23 hook scripts. Claude Code does support one plugin depending on another (docs read by a helper on 2026-11-29; re-read
+before building), so a thin add-on stays possible later for extras only an agency needs.
+
+What a team hits today (from the code; no second clone was run):
+1. **Features merge into the local main branch.** No fetch or pull anywhere in the procedures, the base is the local tip, the
+   records commit goes straight onto main, and no pull request is ever opened. Two people diverge at once.
+2. **Record files written as one.** `HANDOFF.md` is rewritten whole by six commands, and the docs gate stops a session when its
+   "Covers-through" is older than the newest code commit from anyone, so pulling a teammate's work blocks you until you rewrite
+   it. `DECISIONS.md` ids come from the local file (two people take the same id). `ROADMAP.md` ticks, `PROJECT.md`, `CHANGELOG.md`
+   and the generated maps all conflict.
+3. **Approvals are per computer, keyed by the folder's path.** That is the kit's first rule and stays. But a teammate who clones
+   gets no summary: checks ask one by one, and the plan gate is off (its marker is written only for an empty folder).
+4. **No people.** One "owner" approves everything; plan approval stores a time, acceptance is a line of text anyone can write, and
+   decisions have no author.
+5. **The ship check is per clone and local.** Each computer re-runs the full scan after every pull; a `git push` typed in a
+   plain terminal is never checked; the result of the project's GitHub checks is never read.
+6. **Kit versions drift.** Each computer updates on its own, and different versions regenerate `.claude/rules/` differently.
+
+- **TM-1. Pull-request flow.** With `"team": true`: fetch first and branch from the remote's default branch; finish by pushing
+  the feature branch and opening a pull request (each with the person's yes, behind the same push gate); never merge into main
+  locally; the record updates travel in the same branch. This is also `hands-on`'s merge stop (CL-4).
+- **TM-2. Records that do not collide.** One file per decision (id from the date and a short hash); handoff notes per person or
+  per branch, and the docs gate looks only at your own commits; roadmap items carry "claimed by" so two people do not build one
+  item; changelog entries as fragments joined at release; maps regenerated by script, never merged by hand.
+- **TM-3. Joining.** On a clone that has the kit's marker but no approvals here, show everything the repository asks for (check
+  commands, switches, rules) once, and approve or refuse in one step. Setup offers (with a yes) to add the marketplace and the
+  plugin to the project's shared settings; the docs say that enables it but each teammate still runs the install command.
+- **TM-4. Who.** Plan approval, acceptance and decisions record the git user name. `kit.json` may list who can accept a
+  milestone. Say plainly that this is a record, not a lock: real enforcement is branch rules and required reviews on GitHub.
+- **TM-5. GitHub's checks as the ship gate of record.** The project's checks workflow runs every provable check (OC-5, G-4);
+  the local scan covers only the branch's own changes; `ship-mark` reads the checks' result for the pushed commit.
+- **TM-6. One kit version per project.** `kit.json` names a minimum version; the session note warns when this computer's kit is
+  older. It never blocks.
+- **Agency extras, docs only for now:** company-wide rules belong in Claude Code's managed settings (allowed marketplaces,
+  forced plugins), which the kit cannot and should not set; client names stay in each computer's private-terms file.
+- **Order and honesty:** nobody has tried the kit in a team. First a `docs/teams.md` page saying what works today and what does
+  not (S, no code). Then TM-1 to TM-3 as one release, tried by two clones of one repository before it is called done; TM-4 to
+  TM-6 after that. All of it after CL-1, because TM-1 uses the same stop.
+
+**Order of work from 2026-11-29:** 2.29.1 (N-1 to N-6) → T-1 → design release A (DP-1 to DP-4) → CL-6 and `docs/teams.md`
+(docs only) → control levels with Phase OC (CL-1 to CL-5) → team mode (TM-1 to TM-3, then TM-4 to TM-6) → design release B.
+
 ## Owner decisions (ask once, with the recommendation)
 
 | | Question in plain words | Recommendation |
@@ -701,6 +858,11 @@ in 2.27.0. Most prevalence figures in it come from companies that sell a fix, an
 | D12 | Should the kit ever pick the most expensive model (Fable, about four times Sonnet) by itself? | **Decided by Claude, at the owner's request (2026-11-27):** no. The kit never picks Fable by itself (about four times Sonnet's cost, no evidence it is needed); the owner may always choose it for a session. |
 | D13 | When a project is set up, may the kit set that project's chats to tidy themselves (compact) at 300,000 tokens? Big-context models otherwise wait until about 967,000, and every message before that re-sends everything. | Yes. It is one line in the project's own settings file, inside the yes/no setup already asks. |
 | D14 | Part B of Phase S changes how every feature is built (each one in its own fresh context), and nothing since 2.12.1 has run in a live session. Run one trial build after part A first, or build part B now? | Trial first: a problem in the new flow could then not be confused with an older one. If you want it now, it ships with the old flow intact as an automatic fallback and a switch (`"freshContext": false`). |
+| D15 | Audit 5 found six real faults in 2.29.0 (two are safety holes on every computer). Fix all six as 2.29.1 now, or only the safety ones? | Fix all six now; each is small and has a failing test first. |
+| D16 | Two kinds of user: hands-off, and programmers who want to decide more. One plugin with a `control` dial (`hands-off`, `guided`, `hands-on`), or two plugins? | **Claude's choice, not yet the owner's:** one plugin, one dial, default `guided`. The guards are the same at every level. |
+| D17 | May the UI review run on the stronger model (Opus, about twice Sonnet's usage) at design-system setup and at each milestone sweep only? | Yes for those two moments; everyday UI reviews stay on Sonnet. Revisit with the trial's numbers. |
+| D18 | Agencies with several programmers on one repository: a separate plugin, or a team mode in this one? | **Claude's choice, not yet the owner's:** team mode in this plugin (`"team": true`). Write `docs/teams.md` now; build TM-1 to TM-3 after the control dial; call it done only after two clones have tried it. |
+| D19 | At `hands-off`, may the kit choose the design direction itself and show it at the first milestone, instead of asking you to pick from three? | Yes at `hands-off` only; `guided` keeps the choice. |
 
 ## Definition of done for the whole plan
 

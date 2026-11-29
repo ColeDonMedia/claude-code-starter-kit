@@ -43,10 +43,10 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. 2.27.1, 2.28.0 and 2.29.0 are live (1e9e723 passed all six setups on 2026-11-29); nothing is waiting to be pushed.
-1. T-1: start trial 3's next session on this version; compare review rounds and Opus share with milestone 1. Note the CUT LIST, the
-   RED COMMIT, the WEIGHT lines, and any false BLOCKING line from the new checks; run the doctor on that project.
-2. Check the first weekly `recipes` run. 3. Confirm `...@stable` installs and follows stable. 4. V9/V10 from the docs.
+0. Audit 5 (plan, 2026-11-29 section; also a control dial and team mode, planned only): N-1 to N-6 are real and unfixed, N-1 and
+   N-2 are live safety holes. Fix as 2.29.1 on the owner's yes (D15).
+1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
+   COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. First weekly `recipes` run. 3. `...@stable` follows. 4. V9/V10.
 ## Rules that must not regress
 - Nothing from a project's own files may run or take effect without the user's approval on this computer (see `CLAUDE.md`).
 - Every guard covers every shell tool (Bash, PowerShell, Monitor, run_in_terminal) and reads commands with `shell-lib.mjs`.

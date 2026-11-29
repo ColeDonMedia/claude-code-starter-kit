@@ -141,11 +141,16 @@ export function run(project, { base } = {}) {
   const blocking = [];
   const checks = [];
   const weight = { files: 0, added: 0, removed: 0, testLines: 0, codeLines: 0, newFiles: 0, newDependencies: 0 };
+  // A moved file is the old file under a new name (audit 6): new name -> the name it had at the base commit.
+  const movedFrom = new Map();
+  const moved = (git(project, "diff", "-M", "--name-status", "--diff-filter=R", "-z", base, "--").stdout ?? "").split("\0");
+  for (let i = 0; i + 2 < moved.length; i += 3) movedFrom.set(moved[i + 2], moved[i + 1]);
   for (const [file, set] of added) {
     const abs = join(project, file);
     if (!existsSync(abs) || !statSync(abs).isFile()) continue;
     weight.files++;
-    const isNew = git(project, "cat-file", "-e", `${base}:${file}`).status !== 0;
+    const was = movedFrom.get(file) ?? file;
+    const isNew = git(project, "cat-file", "-e", `${base}:${was}`).status !== 0;
     if (isNew) weight.newFiles++;
     if (basename(file) === "package.json" && !SKIP.test(file)) {
       const d = newDependencies(project, base, file);
@@ -170,7 +175,9 @@ export function run(project, { base } = {}) {
         checks.push({ kind: "NOT REFERENCED", text: `${file} is new, and no other file imports or names it. Wire it in, or delete it.` });
     } else if (!isNew && !isTestFile(file) && family !== "other" && all.length > 400) {
       // A file also grows into a monster one feature at a time: judge only what this change did to it.
-      const before = (git(project, "show", `${base}:${file}`).stdout ?? "").split("\n").length;
+      const old = git(project, "show", `${base}:${was}`);
+      if (old.status !== 0) continue; // the old text can't be read, so its growth can't be measured: say nothing rather than guess
+      const before = (old.stdout ?? "").split("\n").length;
       const grew = all.length - before;
       if (before <= 400 || grew >= 50)
         checks.push({ kind: "LONG FILE", text: `${file} is now ${all.length} lines long (+${grew} in this change). One file, one job: put the new part in its own file, or say why it belongs here.` });

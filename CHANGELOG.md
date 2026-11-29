@@ -4,6 +4,35 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.6] — 2026-11-29
+Fixes from an outside audit of 2.29.4 (audit 6). All five findings were re-run against the real hooks and seen failing before
+any fix; each fix began as a failing test.
+- **CHANGED DEFAULT: code is shared between your projects only when you say so.** 2.29.4 showed every indexed project's code to
+  every other one unless a project said `"client": true`. Now a project's code is offered elsewhere only when its
+  `.claude/kit.json` says `"shareCode": true` AND you approved that on this computer (`node scripts/trust.mjs --project .`).
+  `"client": true` still always wins. A builder's worktree is never offered and counts as its own project (it used to match
+  itself and could show a client project's code). Other projects are asked only when this one has no exact match. A match
+  names the project, never its folder on each line, and says not to write that project's name into code or commits.
+- **The secret scan and the pre-ship gate follow the command to where it runs.** Both read git in the session's project root
+  only, so a commit or push made inside a builder's worktree, after `cd <folder> &&`, or with `git -C <folder>` was judged
+  against the wrong folder: a key staged in a worktree was not seen, and an unscanned worktree commit could be pushed. Now every
+  folder the command names is checked. Also fixed, beyond the audit: a branch named on the push line (`git push origin feat`
+  while another branch is checked out) is the one checked, and `git add .` now sees a key inside a brand-new folder.
+- **The project root** is compared by its real name on disk (a Windows short name or a junction no longer walks past the home
+  folder), and a project path given in Git Bash spelling (`/c/Users/...`) is read.
+- **The craft check no longer flags the kit's own colours.** About a quarter of the kit's 194 palettes tripped "tokens that are nearly the
+  same colour" in a file the kit wrote. It now knows the kit's role names (0 of 194; a project's own extra names are still
+  checked). It also skips `fixtures` folders, counts a size written in both CSS and Tailwind once, and sees a small Tailwind
+  text size (`text-sm`, `text-xs`) on an input.
+- **The lean check** treats a moved file as the old file: no "new 450-line file" for a rename, growth measured from the old name.
+- **The settings guard** judges an edit by the file it leaves: an off-switch put together from text already there, or switched
+  on by changing one word, is refused, not only asked about.
+- Advice not taken: a worktree given as the session's project is not mapped to its main checkout (its own records and git agree
+  there; mapping would record a scan for another checkout). The palette file still writes colour values, not aliases (apps
+  read them).
+- Not covered: `--git-dir`, `--work-tree` and `GIT_DIR=`; `cd` to a computed folder; `git push --tags` with tags on commits
+  that are not checked out; a second remote. Nothing here has run in a real build.
+
 ## [2.29.5] — 2026-11-29
 The builder's instructions were full: 1,897 words against a limit of 1,900, shortened three times in two releases to fit (owner:
 "Figure out a solution to this"). No rule was removed and no rule was added. Each change began as a failing test.

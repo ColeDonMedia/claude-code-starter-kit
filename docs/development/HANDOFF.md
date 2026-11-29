@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.5 (2026-11-29)
+## State at version 2.29.6 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -13,26 +13,26 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.29.5: builder instructions 1,897 to 1,732 words (limit 1,750); `builder-check.mjs` is its one pre-report command; BUILDER
-  RULE in `CLAUDE.md` says where a new builder rule goes. 2.29.4: milestone design pass (accept 3c); `--find` shows other
-  projects. 2.29.3: long-file, token and font-size checks, house rules. All unit-tested only; unknown until T-1.
+- 2.29.6 (audit 6 of 2.29.4, plan section of that name): secret scan and pre-ship gate follow a command into worktrees, `cd`
+  and `git -C`; code sharing between projects is opt-in (`shareCode` + approval; REVERSES 2.29.4, owner not yet asked); craft
+  check knows the kit's palettes. 2.29.5: builder instructions 1,732 words (limit 1,750), `builder-check.mjs`, BUILDER RULE. 2.29.4: milestone design pass. 2.29.3: long-file, token and font-size checks, house rules. Unit-tested only; unknown until T-1.
 - 2.29.2 (a trial project's log; owner: "Fix all and push"): S-1 the kit no longer trusts a project path that isn't there
   (`project-root.mjs`, all 20 hooks); S-2 doctor ignores its canary; S-3 stall counts per item. Seen failing first; Windows only.
 - 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
   `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
 - 2.29.1 audit 5 (N-1 to N-6); 2.27.1 audit fixes; 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.17.0 conductor.
 ## Not verified (be honest about this)
+- 2.29.6: not gated: `--git-dir`, `--work-tree`, `GIT_DIR=`, `cd $var`, `push --tags`, a second remote. No live worktree run.
 - 2.29.2: why Claude Code kept the old path (not traced). Nothing under the old path moves (log, approvals, check records):
   an affected project re-asks and re-checks once. The trial needs a new chat. The home folder ends the upward search.
 - 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
   project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
-- 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned.
-- 2.28.0: licenses were read on 2026-11-28 (some from Iconify's listing, marked per row); the credit search is a text match.
+- 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned. 2.28.0: licenses were read on 2026-11-28 (some from Iconify's listing, marked per row); the credit search is a text match.
 - 2.27.1: not caught: a protected path built in code, or PowerShell `"a"+'b'`; the settings.json ask in every client; the plan
   gate's prompt in a live `/starter-kit:spec`; some tests never seen failing on the old code (most of `state-and-timeouts`).
 - 2.27.0: false alarms; `Read(./**/.env)` and Grep/Glob deny rules ("best effort"); try a canary `.env` in a trial (G-6).
 - 2.26.0: leaner or cheaper builds; rule sheets opened. 2.18 on: untried live (M-14, S-12, T-1); macOS/Linux on GitHub only.
-- Monitor and `mcp__*__run_in_terminal` reaching a regex matcher is from the docs, not seen live. V9 and V10 are unchecked.
+  Monitor and `mcp__*__run_in_terminal` reaching a regex matcher is from the docs, not seen live. V9 and V10 are unchecked.
 - Pattern-based screens, not proof: the shell reader, code index, API and migration checks, the bundle, access and test checks,
   quiet-lib's lists, fetch guard, code and injection warnings, cards' trigger words, dup-check's CHECK lines, riskOf.
 

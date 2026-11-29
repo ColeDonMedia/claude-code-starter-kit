@@ -33,6 +33,7 @@ then stop and report. Do not start the next phase in the same release.
 | Gap check | 2.29.3 | **Done** (2026-11-29, the owner said "Do all and push"): the kit against common complaints about AI-built apps. G3-1 to G3-4 built (advice only), each a failing test first; G3-5 and G3-6 planned. See "Gap check 2026-11-29". |
 | Owner request | 2.29.4 | **Done** (2026-11-29, the owner said "Yes build and push"): G3-5 as a milestone design pass (a step, not a gate) and G3-6 as other-project matches in `code-index --find`. The blocking gate and a shared library stay unbuilt. |
 | Owner request | 2.29.5 | **Done** (2026-11-29, the owner said "Figure out a solution to this"): the builder's instructions were full. Moment-of-use rules moved into script output and the security sheet, `builder-check.mjs` is the one pre-report command, the limit dropped from 1,900 to 1,750 words, and `CLAUDE.md` has a BUILDER RULE for where new builder rules go. No rule removed. Open: T-1 should note which builder rules were skipped, so the file is cut by evidence. |
+| Audit 6 | 2.29.6 | **Done** (2026-11-29): an outside audit of 2.29.4, all five findings re-run and fixed, each a failing test first. The secret scan and pre-ship gate follow the command into worktrees, `cd` and `git -C`; sharing code between projects is now opt-in with approval (this reverses 2.29.4's default); the craft check stops flagging the kit's own palettes. See "Audit 6 of 2.29.4". |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -724,6 +725,42 @@ conventions that are never written down). Most were covered already; the gaps, w
   library (where it lives, who approves an entry, keeping copies in step). Open: a client project's own kit.json is a file in
   that project; if a client repo should never be read at all, that needs a per-computer list instead.
 - Not measured: whether the new checks are noisy on a real app (T-1).
+
+## Audit 6 of 2.29.4 — release 2.29.6
+
+An outside audit of 2.29.4 arrived on 2026-11-29. All five findings reproduced on `1735c00` and were fixed, each a failing
+test first. Verdicts and decisions are Claude's; the owner has not yet reviewed them.
+- **[Done] F1. The secret scan and the pre-ship gate read git in the project root only**, so a builder's worktree, `cd <folder>
+  &&` and `git -C <folder>` were judged against the wrong folder. "Introduced in 2.29.2" is only partly right. Decisions:
+  `projectRoot()` stays for settings, approvals and records; git and relative paths use every folder the command names (`cd`
+  targets, `-C`, the session folder; a missing one is dropped; over-checking is the safe side). The secret guard's off switch
+  comes from the session's project only. What must equal the scan record: the checked-out commit for a push that names nothing,
+  a pull request, a deploy, or a name that cannot be read; each named branch or commit; under `--all`, `--mirror` or
+  `--branches` each local branch a remote lacks; a named tag unless a remote has its commit. The gate's settings: same
+  repository, or a folder inside the project, uses the session's project; another repository outside uses its own set-up (not
+  set up with the kit means not gated). Two more gaps fixed: the branch named on the push line; a key in a brand-new folder
+  under `git add .`.
+- **[Done] F2. Other projects' code was shared by default.** Now opt-in: `"shareCode": true` plus the owner's approval (entry
+  `share:code`); `"client": true` always wins; worktrees are never offered and count as their project; the index folder
+  variable is test-only. This reverses 2.29.4's default, which the owner chose; the reason is that this is a public plugin, the
+  `"client"` flag was documented nowhere a user reads, and a project file alone must not switch something on.
+- **[Done] F3. The craft check flagged about a quarter of the kit's 194 palettes.** The check learned the kit's 14 role names; a test keeps
+  the two lists in step. Not taken: `var()` aliases in the palette file (tests and apps read its hex values). A project's own
+  role names (`--bg`, `--surface`, `--card`) can still be flagged at three pairs.
+- **[Done] F4. Project root.** Paths compared by real name; `CLAUDE_PROJECT_DIR` read in Git Bash spelling. Not taken: mapping
+  a worktree given as `CLAUDE_PROJECT_DIR` to its main checkout (pinned by a test; fails safe as it is). `vet-scan.test.mjs`'s
+  pinned import of `project-root.mjs` gained `realpathSync` on purpose (name resolution only; still no file reads).
+- **[Done] F5.** Craft check: fixture folders, one size counted once, Tailwind small inputs (native tags and plain classes
+  only). Lean check: a rename is the old file. Settings guard: an edit is judged by the file it leaves (counted against the
+  file before, so a switch the owner wrote does not refuse every edit).
+- Not covered: `--git-dir`, `--work-tree`, `GIT_DIR=`; `cd` to a variable; a second remote; `git push --tags` with tags on
+  commits not checked out; a gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md; a plain `mv`
+  that is not yet staged still reads as a new file.
+- **Open, found in passing: hover and pressed accents that barely differ.** Within 3 per channel: accent and hover in 3
+  palettes, accent and pressed in 2, hover and pressed in 9 (likely near-black accents). Not fixed.
+- Decisions from 2.29.3 to 2.29.5 recorded here for the first time: one pre-report command (`builder-check.mjs`); scripts
+  state their own rules at the moment of use; the access check lives in the security sheet; no "always read" sheet; the
+  builder's limit is 1,750 words with a swap rule and 7 named scripts; G3-5 is a milestone step, not a gate.
 
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
 

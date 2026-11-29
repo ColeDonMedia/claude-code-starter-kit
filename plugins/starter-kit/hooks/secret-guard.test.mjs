@@ -43,9 +43,10 @@ function repo() {
   return { dir, put, g, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-function guard(command, dir, env = {}) {
+// `extra` adds fields of the hook's input: `cwd` (the folder the command runs in) and `tool_name`.
+function guard(command, dir, env = {}, extra = {}) {
   const r = spawnSync("node", [GUARD], {
-    input: JSON.stringify({ tool_input: { command } }),
+    input: JSON.stringify({ tool_input: { command }, ...extra }),
     encoding: "utf8",
     env: { ...process.env, CLAUDE_PROJECT_DIR: dir, KIT_PRIVATE_TERMS: "", ...env },
   });
@@ -249,6 +250,101 @@ test("a private term in the commit is blocked when the list is set", () => {
     const d = guard('git commit -m "notes"', r.dir, { KIT_PRIVATE_TERMS: list });
     assert.equal(d.decision, "deny");
     assert.ok(!d.reason.includes("Jane Example"), "the private term itself must not be echoed");
+  } finally {
+    r.cleanup();
+  }
+});
+
+// ---------- audit 6, F1: the guard looks where the command really runs ----------
+// Until 2.29.6 every git call and every file name was read in the project root. A builder works in its own worktree
+// (.claude/worktrees/<name>), which has its own staged changes and commits, so nothing it committed or pushed was scanned;
+// `git -C <folder>`, `cd <folder> && git ...` and a command run from a subfolder were read in the wrong place too.
+const worktree = (r, name) => {
+  const wt = join(r.dir, ".claude", "worktrees", name);
+  r.g("worktree", "add", "-q", "-b", name, wt);
+  return wt;
+};
+
+test("a commit in a builder's worktree is scanned in the worktree, not in the main folder", () => {
+  const r = repo();
+  try {
+    const wt = worktree(r, "feat-1");
+    writeFileSync(join(wt, "leak.js"), `const k = "${FAKE.anthropic}";\n`);
+    r.g("-C", wt, "add", "leak.js");
+    const d = guard('git commit -m "add billing"', r.dir, {}, { cwd: wt });
+    assert.equal(d.decision, "deny");
+    assert.match(d.reason, /leak\.js:1/);
+    assert.equal(guard('git commit -m "x"', r.dir, {}, { cwd: r.dir }).decision, "allow", "the main folder has nothing staged");
+    r.g("-C", wt, "reset", "-q");
+    r.put("main-leak.js", `const k = "${FAKE.anthropic}";\n`);
+    r.g("add", "main-leak.js");
+    assert.equal(guard('git commit -m "x"', r.dir, {}, { cwd: wt }).decision, "allow", "a commit in the worktree does not take what the main folder staged");
+    assert.equal(guard('git commit -m "x"', r.dir, {}, { cwd: r.dir }).decision, "deny");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("git -C <folder> and cd <folder> are followed: the scan runs in the folder the command names", () => {
+  const r = repo();
+  try {
+    const wt = worktree(r, "feat-2");
+    writeFileSync(join(wt, "leak.js"), `const k = "${FAKE.anthropic}";\n`);
+    r.g("-C", wt, "add", "leak.js");
+    const main = { cwd: r.dir };
+    const fwd = wt.replace(/\\/g, "/");
+    for (const c of [
+      `git -C "${fwd}" commit -m x`,
+      "git -C .claude/worktrees/feat-2 commit -m x",
+      "git -C .claude -C worktrees/feat-2 commit -m x",
+      "cd .claude/worktrees/feat-2 && git commit -m x",
+      `cd "${fwd}"; git commit -m x`,
+      "(cd .claude/worktrees/feat-2 && git commit -m x)",
+      "bash -c 'cd .claude/worktrees/feat-2 && git commit -m x'",
+      "pushd .claude/worktrees/feat-2 && git commit -m x && popd",
+      "cd .claude && git -C worktrees/feat-2 commit -m x",
+    ])
+      assert.equal(guard(c, r.dir, {}, main).decision, "deny", c);
+    for (const c of [`Set-Location '${wt}'; git commit -m x`, `Push-Location -Path "${wt}"; git commit -m x; Pop-Location`, `git -C "${wt}" commit -m x`])
+      assert.equal(guard(c, r.dir, {}, { cwd: r.dir, tool_name: "PowerShell" }).decision, "deny", c);
+    assert.equal(guard("cd no-such-folder && git commit -m x", r.dir, {}, main).decision, "allow", "a folder that is not there: the session's own folder is scanned");
+    assert.equal(guard("git -C .claude/worktrees/feat-2 status", r.dir, {}, main).decision, "allow", "nothing is sent");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a push or pull request from a builder's worktree scans the worktree's own commits; so does a branch named on the push line", () => {
+  const r = repo();
+  try {
+    const wt = worktree(r, "feat-3");
+    writeFileSync(join(wt, "keys.js"), `const k = "${FAKE.github}";\n`);
+    r.g("-C", wt, "add", "keys.js");
+    r.g("-C", wt, "commit", "-q", "-m", "add key");
+    assert.equal(guard("git push -u origin feat-3", r.dir, {}, { cwd: wt }).decision, "deny");
+    assert.equal(guard("gh pr create --fill", r.dir, {}, { cwd: wt }).decision, "deny");
+    assert.equal(guard(`git -C "${wt.replace(/\\/g, "/")}" push`, r.dir, {}, { cwd: r.dir }).decision, "deny");
+    // From the main folder, whose own commits are clean: what leaves is the branch that is named.
+    for (const c of ["git push origin feat-3", "git push -u origin +feat-3:main", "git push origin main feat-3", "git push --all origin"])
+      assert.equal(guard(c, r.dir, {}, { cwd: r.dir }).decision, "deny", c);
+    for (const c of ["git push origin main", "git push", "git push origin HEAD:main", "git push origin :feat-3"])
+      assert.equal(guard(c, r.dir, {}, { cwd: r.dir }).decision, "allow", c);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("file names are read from the folder the command runs in, and a broad add lists the files inside a new folder", () => {
+  const r = repo();
+  try {
+    r.put("apps/web/keys.js", `export const k = "${FAKE.anthropic}";\n`);
+    const sub = { cwd: join(r.dir, "apps", "web") };
+    assert.equal(guard("git add keys.js", r.dir, {}, sub).decision, "deny");
+    assert.equal(guard("gh gist create keys.js", r.dir, {}, sub).decision, "deny");
+    assert.equal(guard("git add .", r.dir, {}, sub).decision, "deny");
+    assert.equal(guard("cd apps/web && git add keys.js", r.dir, {}, { cwd: r.dir }).decision, "deny");
+    assert.equal(guard("git add .", r.dir, {}, { cwd: r.dir }).decision, "deny", "from the top, the key is inside a folder git lists as one line");
+    assert.equal(guard("git add README.md", r.dir, {}, sub).decision, "allow", "no such file in this folder, and nothing else is named");
   } finally {
     r.cleanup();
   }

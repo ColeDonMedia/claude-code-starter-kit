@@ -74,6 +74,31 @@ test("file guard: an Edit or MultiEdit that adds an off-switch to settings is re
   assert.equal(run("Edit", { old_string: "[]", new_string: '["Bash(git status:*)"]' }), "ask");
 });
 
+// audit 6 (F5): the edit is judged by the file it leaves, so a key put together from what is already there is still refused.
+test("file guard: an off-switch stitched together from the file's own text is refused", () => {
+  const proj = realpathSync(mkdtempSync(join(tmpdir(), "fg-stitch-")));
+  mkdirSync(join(proj, ".claude"), { recursive: true });
+  const file = join(proj, ".claude", "settings.json");
+  const run = (before, tool_name, tool_input) => {
+    writeFileSync(file, before);
+    return JSON.parse(spawnSync(process.execPath, [FILE], { input: JSON.stringify({ cwd: proj, tool_name, tool_input: { file_path: file, ...tool_input } }), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: proj } }).stdout).hookSpecificOutput.permissionDecision;
+  };
+  try {
+    assert.equal(run('{"x_Hooks": true, "permissions": {}}', "Edit", { old_string: "x_", new_string: "disableAll" }), "deny", "half a key added to the other half");
+    assert.equal(run('{"permissions": {}}', "MultiEdit", { edits: [{ old_string: '"permissions"', new_string: '"disableAll": true, "permissions"' }, { old_string: 'All"', new_string: 'AllHooks"' }] }), "deny", "two edits that each add half");
+    assert.equal(run('{"env": {"MY_GATE_ONLY": "x"}}', "Edit", { old_string: "MY", new_string: "KIT" }), "deny", "a test variable completed in place");
+    assert.equal(run('{"env": {"a_GATE_ONLY": "x", "b_GATE_ONLY": "y"}}', "Edit", { old_string: "a_", new_string: "KIT_", replace_all: true }), "deny");
+    assert.equal(run('{"enabledPlugins": {"starter-kit@starter-kit-marketplace": true}}', "Edit", { old_string: "true", new_string: "false" }), "deny", "the kit switched off by changing one word");
+    assert.equal(run('{"disableAllHooks": false, "permissions": {}}', "Edit", { old_string: "false", new_string: "true" }), "deny", "hooks switched off by changing one word");
+    // a switch the owner already wrote is theirs: an ordinary change beside it still only asks
+    assert.equal(run('{"disableAllHooks": false, "permissions": {"allow": []}}', "Edit", { old_string: "[]", new_string: '["Bash(git status:*)"]' }), "ask");
+    assert.equal(run('{"disableAllHooks": true, "permissions": {"allow": []}}', "Edit", { old_string: "[]", new_string: '["Bash(git status:*)"]' }), "ask");
+    assert.equal(run('{"disableAllHooks": true}', "Edit", { old_string: "true", new_string: "false" }), "ask", "switching the hooks back on is not an off-switch");
+  } finally {
+    rmSync(proj, { recursive: true, force: true });
+  }
+});
+
 test("file guard: the settings message says the owner edits them", () => {
   const r = spawnSync(process.execPath, [FILE], { input: JSON.stringify({ cwd: PROJ, tool_name: "Edit", tool_input: { file_path: join(PROJ, ".claude", "settings.json") } }), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ } });
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /owner|user/i);

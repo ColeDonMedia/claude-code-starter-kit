@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_IDS, checkCraft } from "./craft-check.mjs";
+import { loadLibrary, tokensCss } from "./style-library.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "craft-check.mjs");
 const temps = [];
@@ -178,6 +179,29 @@ test("11: three or more colour tokens with different names and the same (or near
   assert.ok(!has(later({ "src/app.css": APP, "src/colors.css": themed }), /same colou?r/i), "the same name redefined for a dark theme is fine");
 });
 
+// 2.29.6 (audit 6, F3): the kit's own token file names roles (--color-accent, --color-focus, --color-on-accent), and two roles
+// often share a colour on purpose (the focus ring is the accent). The check called that sprawl in 46 of the 194 palettes, so a
+// new project was told its colour tokens had sprawled before anyone had written a line.
+test("11: the kit's own token file is never called sprawl, in any of its palettes; names a project adds on top still are", () => {
+  const lib = loadLibrary();
+  assert.ok(lib.palettes.length > 150, "the whole palette list");
+  const dir = project({ "src/tokens.css": "" });
+  const flagged = [];
+  lib.palettes.forEach((palette, i) => {
+    writeFileSync(join(dir, "src", "tokens.css"), tokensCss({ style: lib.styles[0], palette, fonts: lib.fonts[0] }));
+    const r = checkCraft(dir);
+    if (has(r.later, /same colou?r|colou?r tokens/i)) flagged.push(i);
+    else assert.equal(r.counts["token-sprawl"], 0, `palette ${i}`);
+  });
+  assert.deepEqual(flagged, [], `${flagged.length} of ${lib.palettes.length} palettes`);
+  const css = tokensCss({ style: lib.styles[0], palette: lib.palettes[0], fonts: lib.fonts[0] });
+  const accent = /--color-accent: (#[0-9a-f]{6})/i.exec(css)[1];
+  const own = `:root { --brand-blue: ${accent}; --primary-blue: ${accent}; --blue-primary: ${accent}; }\n`;
+  const r = later({ "src/tokens.css": css, "src/extra.css": own });
+  assert.ok(has(r, /same colou?r/i), r.join("\n"));
+  assert.match(r.find((l) => /same colou?r/i.test(l)), /--brand-blue/);
+});
+
 test("11: more than 60 colour tokens", () => {
   // CLEAN's token file has 3 more.
   const many = ":root {" + Array.from({ length: 58 }, (_, i) => ` --c${i}: #${(0x100000 + i * 0x020406).toString(16)};`).join("") + " }\n";
@@ -192,9 +216,55 @@ test("12: more than 8 different font sizes, in CSS or Tailwind", () => {
   assert.ok(has(r, /different font sizes/i), r.join("\n"));
   const eight = [12, 14, 18, 22, 28, 36, 48].map((n, i) => `.t${i} { font-size: ${n}px; }`).join("\n");
   assert.ok(!has(later({ ...CLEAN, "src/type.css": eight }), /font sizes/i), "16px from APP plus 7 here is 8, the limit");
-  const tw = '<p className="text-xs" /><p className="text-sm" /><p className="text-base" /><p className="text-lg" /><p className="text-xl" /><p className="text-2xl" /><p className="text-3xl" /><p className="text-[13px]" />';
-  assert.ok(has(later({ ...CLEAN, "a.tsx": tw }), /different font sizes/i), "7 Tailwind sizes plus an odd one plus 16px");
+  // Until 2.29.6 this list ended at text-3xl and passed only because text-base and the 16px in APP were counted as two sizes.
+  const tw = '<p className="text-xs" /><p className="text-sm" /><p className="text-base" /><p className="text-lg" /><p className="text-xl" /><p className="text-2xl" /><p className="text-3xl" /><p className="text-4xl" /><p className="text-[13px]" />';
+  assert.ok(has(later({ ...CLEAN, "a.tsx": tw }), /different font sizes/i), "8 Tailwind sizes (one of them the 16px APP has) plus an odd one");
   assert.ok(!has(later({ ...CLEAN, "src/type.css": ".a { font-size: var(--text-sm); } .b { font-size: inherit; }" }), /font sizes/i));
+});
+
+// 2.29.6 (audit 6, F5): a size written in CSS and the same size as a Tailwind class were counted as two.
+test("12: the same size in CSS and in Tailwind is one size", () => {
+  const css = [12, 14, 18, 20, 24, 30, 36].map((n, i) => `.t${i} { font-size: ${n}px; }`).join("\n") + "\n.r { font-size: 0.875rem; }\n";
+  const tw = '<p className="text-xs" /><p className="text-sm" /><p className="text-base" /><p className="text-lg" /><p className="text-xl" /><p className="text-2xl" /><p className="text-3xl" /><p className="text-4xl" /><p className="text-[14px]" /><p className="md:text-[0.75rem]" />';
+  const r = checkCraft(project({ ...CLEAN, "src/type.css": css, "a.tsx": tw }));
+  assert.equal(r.counts["type-scale"], 8, "12, 14, 16, 18, 20, 24, 30 and 36 px");
+  assert.ok(!has(r.later, /font sizes/i), r.later.join("\n"));
+  const nine = checkCraft(project({ ...CLEAN, "src/type.css": css, "a.tsx": tw + '<p className="text-5xl" />' }));
+  assert.equal(nine.counts["type-scale"], 9);
+  assert.match(nine.later.find((l) => /font sizes/i.test(l)), /12px, 14px/, "sizes are named in px, whichever way they were written");
+  assert.equal(checkCraft(project({ ...CLEAN, "src/type.css": ".a { font-size: 1.5em; } .b { font-size: 24px; }" })).counts["type-scale"], 3, "an em size depends on its parent, so it stays its own size");
+});
+
+// 2.29.6 (audit 6, F5): a text box sized with a Tailwind class was not seen at all.
+test("9: inputs under 16px set with Tailwind classes", () => {
+  const zoom = /phones zoom/i;
+  for (const tag of ['<input className="h-9 text-sm" />', '<textarea className="text-xs"></textarea>', '<select class="text-[14px]"><option>a</option></select>', '<input type="email" className={cn("px-3 text-[0.875rem]", className)} />', '<input onChange={(e) => set(e.target.value)} className="text-sm" />']) {
+    const r = later({ ...CLEAN, "a.tsx": `export const A = () => ${tag};` });
+    assert.ok(has(r, zoom), tag + "\n" + r.join("\n"));
+    assert.match(r.find((l) => zoom.test(l)), /a\.tsx:1/);
+  }
+  for (const tag of [
+    '<input className="text-base md:text-sm" />', // 16 px on a phone, smaller only on a wide screen: the right way
+    '<input className="text-base" />',
+    '<input className="text-[16px] placeholder:text-sm" />',
+    '<input type="checkbox" className="text-sm" />', // nothing to type into, so nothing zooms
+    '<input type="range" className="text-xs" />',
+    '<label className="text-sm">Name <input className="h-9" /></label>',
+    '<p className="text-sm">input</p>',
+  ]) {
+    const r = later({ ...CLEAN, "a.tsx": `export const A = () => ${tag};` });
+    assert.ok(!has(r, zoom), tag + "\n" + r.join("\n"));
+  }
+  const both = checkCraft(project({ ...CLEAN, "f.css": "input { font-size: 14px; }", "a.tsx": '<input className="text-sm" />' }));
+  assert.equal(both.counts["small-inputs"], 2);
+  assert.match(both.later.find((l) => zoom.test(l)), /text-base/, "the advice names the Tailwind class too");
+});
+
+// 2.29.6 (audit 6, F5): the kit's own check flagged the kit's own test fixtures.
+test("fixture folders are not scanned", () => {
+  const bad = ".x { transition: all 1s; outline: none; }\n";
+  assert.deepEqual(later({ ...CLEAN, "scripts/fixtures/ui/bad.css": bad, "src/__fixtures__/page.html": `<style>${bad}</style>`, "test/fixtures/a.tsx": '<i className="transition-all" />' }), []);
+  assert.ok(has(later({ ...CLEAN, "src/fixtures.css": bad }), /transition/i), "a file with the word in its name is still read");
 });
 
 test("test files, specs, e2e, build folders and hidden (tool) folders are not scanned", () => {

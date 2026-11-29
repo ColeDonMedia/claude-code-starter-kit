@@ -15,7 +15,7 @@
 // The shell guard (safety-guard.mjs) refuses the same changes made with shell commands, settings files included: a shell
 // write's content can't be checked the way an edit's can, so there it is always refused. Everything else is allowed; any parse
 // problem allows.
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,7 +117,32 @@ if (hit[2] === "settings") {
   const decoded = added.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
   // NODE_TEST_CONTEXT turned the kit's test switches on; CLAUDE_CODE_SUBAGENT_MODEL_FORCE overrides every agent's chosen model.
   const off = /disableAllHooks|\b(KIT|STARTER_KIT)_[A-Z_]+\b|\bNODE_TEST_CONTEXT\b|\bCLAUDE_CODE_SUBAGENT_MODEL_FORCE\b|"starter-kit@[^"]*"\s*:\s*false/;
-  const switchesOff = off.test(added) || off.test(decoded);
+  // An edit is also judged by the file it leaves (audit 6): a key put together from text already there, or a switch flipped by
+  // changing one word, adds nothing forbidden by itself. Counted, so a switch the owner wrote earlier does not refuse every edit.
+  let stitched = false;
+  const steps = Array.isArray(ti.edits) ? ti.edits : typeof ti.old_string === "string" ? [ti] : [];
+  if (steps.length) {
+    let before = null;
+    for (const variant of [given, stripSegments(given)]) {
+      try {
+        before = readFileSync(real(resolve(base, variant)), "utf8");
+        break;
+      } catch {
+        /* not there in this spelling */
+      }
+    }
+    if (before !== null) {
+      let after = before;
+      for (const e of steps) {
+        if (typeof e?.old_string !== "string" || typeof e?.new_string !== "string" || !e.old_string) continue;
+        after = e.replace_all ? after.split(e.old_string).join(e.new_string) : after.replace(e.old_string, () => e.new_string);
+      }
+      const unescape = (s) => s.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+      const count = (re, s) => (unescape(s).match(new RegExp(re.source, "g")) ?? []).length;
+      stitched = [off, /disableAllHooks"\s*:\s*true/].some((re) => count(re, after) > count(re, before));
+    }
+  }
+  const switchesOff = off.test(added) || off.test(decoded) || stitched;
   if (!switchesOff) {
     decision = "ask";
     reason = "Starter kit: this changes the project's Claude Code settings (permissions), which belong to the owner. Check the change before you allow it.";

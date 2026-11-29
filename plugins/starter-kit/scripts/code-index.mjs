@@ -5,14 +5,15 @@
 // perfect: dynamic imports, reflection, generated code and some aliasing are missed. Treat "no dependents" as "none found".
 // Updates are incremental: unchanged files (same size and modification time) are not re-read.
 // The index is stored in the user's own folder, outside the project, so it never ends up in git.
-// --find also lists matches in this computer's other indexed projects (pointers only; see findElsewhere).
+// --find also lists matches in the owner's other projects that share their code (pointers only; see findElsewhere).
 // Run: node code-index.mjs --project <dir> [--build] [--find <name>] [--impact <file>...] [--hubs] [--areas] [--stats] [--json]
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, extname, join, posix, relative, resolve } from "node:path";
+import { basename, dirname, extname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { testEnv } from "./test-env.mjs";
+import { dataDir, isTrusted, projectKey } from "./trust-lib.mjs";
 
 export const SKIP_DIRS = new Set(["node_modules", ".git", ".venv", "venv", "env", "dist", "build", "target", "__pycache__", ".next", ".nuxt", "coverage", "vendor", "bower_components", ".gradle", ".idea", ".vs", "bin", "obj", ".tox", ".mypy_cache", ".pytest_cache", ".turbo", ".cache"]);
 const MAX_FILE = 1_000_000;
@@ -89,7 +90,9 @@ const IMPORTS = {
   dart: [/^\s*import\s+'([^']+)'/gm],
 };
 
-export const indexDir = () => process.env.STARTER_KIT_INDEX_DIR || join(homedir(), ".claude", "plugins", "data", "starter-kit", "index");
+// STARTER_KIT_INDEX_DIR moves the index for the unit tests only (2.29.6): a project's settings can set environment variables,
+// and an index folder a project chose could hold made-up pointers.
+export const indexDir = () => testEnv("STARTER_KIT_INDEX_DIR") || join(dataDir(), "index");
 export const indexPath = (root) => join(indexDir(), createHash("sha1").update(resolve(root).toLowerCase()).digest("hex").slice(0, 12) + ".json");
 const toPosix = (p) => p.split("\\").join("/");
 
@@ -358,11 +361,40 @@ export function findSymbol(index, name, limit = 30) {
   return hits.sort((a, b) => b.exact - a.exact || a.name.length - b.name.length).slice(0, limit);
 }
 
-// The same search in this computer's other projects: every index file records its project's folder. Only pointers come back
-// (project, file, line, name); nothing there is run or copied. Left out: this project, folders that are gone, and any project
-// whose own .claude/kit.json says "client": true (client code is not the owner's to reuse elsewhere).
+// A worktree's main checkout: the folder whose .git folder the worktree's own .git file points into (git writes
+// "gitdir: <main>/.git/worktrees/<name>" there), or the folder above .claude/worktrees/<name>. Any other folder is itself.
+export function mainCheckout(dir) {
+  const p = resolve(dir);
+  try {
+    const m = readFileSync(join(p, ".git"), "utf8").match(/^gitdir:\s*(.+?)\s*$/m);
+    const w = m && resolve(p, m[1]).match(/^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
+    if (w) return w[1];
+  } catch {
+    /* .git is a folder (a main checkout), or there is none */
+  }
+  const wt = p.match(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/i);
+  return wt ? p.slice(0, wt.index) : p;
+}
+
+// Whether a project offers its code to the owner's other projects: its own .claude/kit.json says "shareCode": true and the owner
+// approved that on this computer (so a project someone else wrote cannot opt itself in). "client": true always wins.
+function sharesCode(project) {
+  let cfg;
+  try {
+    cfg = JSON.parse(readFileSync(join(project, ".claude", "kit.json"), "utf8"));
+  } catch {
+    return false; // no kit.json, or not readable: not shared
+  }
+  return cfg?.client !== true && cfg?.shareCode === true && isTrusted(project, "share:code");
+}
+
+// The same search in the owner's other projects: every index file records its project's folder. Only pointers come back
+// (project, file, line, name); nothing there is run or copied. Since 2.29.6 (audit 6) only from a project that shares its code
+// (see sharesCode). Left out as well: this project, folders that are gone, and every worktree, which is a second copy of a
+// project and has none of its git-ignored settings (a client project's worktree used to pass as "not client work", and a
+// builder in a worktree was shown its own project as another one).
 export function findElsewhere(root, name, limit = 20) {
-  const here = resolve(root).toLowerCase();
+  const here = projectKey(mainCheckout(root));
   const hits = [];
   let names = [];
   try {
@@ -378,12 +410,9 @@ export function findElsewhere(root, name, limit = 20) {
       continue;
     }
     const project = index?.root;
-    if (typeof project !== "string" || resolve(project).toLowerCase() === here || !existsSync(project) || !index.files) continue;
-    try {
-      if (JSON.parse(readFileSync(join(project, ".claude", "kit.json"), "utf8"))?.client === true) continue;
-    } catch {
-      /* no kit.json, or not readable: not marked as client work */
-    }
+    if (typeof project !== "string" || !index.files || !existsSync(project)) continue;
+    const main = projectKey(mainCheckout(project));
+    if (main !== projectKey(project) || main === here || !sharesCode(project)) continue;
     for (const h of findSymbol(index, name, limit)) hits.push({ project, ...h });
   }
   return hits.sort((a, b) => b.exact - a.exact || a.name.length - b.name.length).slice(0, limit);
@@ -419,9 +448,22 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const out = (x, text) => console.log(json ? JSON.stringify(x, null, 1) : text);
   if (get("--find")) {
     const h = findSymbol(index, get("--find"));
-    const away = json ? [] : findElsewhere(root, get("--find"));
+    // The other projects are asked only when this one has no such name. Each match is shown under its project's name, and the
+    // folder once, on its own line: a full path on every line was copied into reports, comments and commit messages.
+    const away = json || h.some((x) => x.exact) ? [] : findElsewhere(root, get("--find"));
+    const label = new Map();
+    for (const x of away) {
+      if (label.has(x.project)) continue;
+      let n = basename(x.project);
+      for (let i = 2; [...label.values()].includes(n); i++) n = `${basename(x.project)} (${i})`;
+      label.set(x.project, n);
+    }
     out(h, (h.length ? h.map((x) => `${x.file}:${x.line}  ${x.kind} ${x.name}`).join("\n") : "Not found in the index.") +
-      (away.length ? `\nIn your other projects (read it there; copy only what fits, and name where it came from):\n` + away.map((x) => `  ${join(x.project, x.file)}:${x.line}  ${x.kind} ${x.name}`).join("\n") : ""));
+      (away.length
+        ? `\nIn your other projects (read it there and copy only what fits; say in your report which project it came from; never write that project's name or folder into code, comments or commit messages):\n` +
+          away.map((x) => `  ${label.get(x.project)}/${x.file}:${x.line}  ${x.kind} ${x.name}`).join("\n") +
+          `\nTheir folders: ${[...label].map(([dir, n]) => `${n} = ${dir}`).join("; ")}`
+        : ""));
   } else if (a.includes("--impact")) {
     const files = a.slice(a.indexOf("--impact") + 1).filter((x) => !x.startsWith("--")).map((f) => toPosix(relative(root, resolve(root, f))));
     const unknown = files.filter((f) => !index.files[f]);

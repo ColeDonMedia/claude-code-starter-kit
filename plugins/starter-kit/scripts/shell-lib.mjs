@@ -299,12 +299,15 @@ export function commandsIn(text, ps = false, depth = 0) {
 // git's own options come before the subcommand: `git -C dir -c a=b --no-pager push` -> { sub: "push", rest: [...] }.
 const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 // `-c alias.p=push` defines an alias for this one command: `git -c alias.p=push p --force` is a push. `config` holds every
-// `-c key=value` given (keys lower-case), e.g. clean.requireforce.
+// `-c key=value` given (keys lower-case), e.g. clean.requireforce. `dirs` holds every `-C <folder>` in order (git applies each
+// one from the folder the one before it led to): the folder the command really runs in.
 export function gitSubcommand(args, depth = 0) {
   let i = 0;
   const config = {};
+  const dirs = [];
   while (i < args.length && args[i].startsWith("-")) {
-    if (args[i] === "-c" && args[i + 1]) {
+    if (args[i] === "-C" && args[i + 1]) dirs.push(args[i + 1]);
+    else if (args[i] === "-c" && args[i + 1]) {
       const m = args[i + 1].match(/^([^=]+)=?([\s\S]*)$/);
       if (m) config[m[1].toLowerCase()] = m[2];
     } else if (args[i].startsWith("--config-env=") || (args[i] === "--config-env" && args[i + 1])) {
@@ -324,8 +327,9 @@ export function gitSubcommand(args, depth = 0) {
     sub = inner.sub;
     rest = [...inner.rest, ...rest];
     Object.assign(config, inner.config);
+    dirs.push(...(inner.dirs ?? []));
   }
-  return { sub, rest, config };
+  return { sub, rest, config, dirs };
 }
 
 // Git Bash writes drive C: as /c/ and WSL as /mnt/c/; the same folder, in the spelling the rest of the kit understands (c:/...).

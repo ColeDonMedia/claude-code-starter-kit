@@ -141,6 +141,25 @@ test("CHECK: a change that pushes an existing file past 400 lines, or grows a lo
   assert.doesNotMatch(long.map((c) => c.text).join("\n"), /still\.js/, "a small addition to a long file is not this change's problem");
 });
 
+// audit 6 (F5): a moved file is the old file under a new name, not a new 450-line file.
+test("a renamed long file is not a new file: only what the change added to it counts", () => {
+  const vals = (n, from = 0) => Array.from({ length: n }, (_, i) => `export const v${from + i} = ${i};`).join("\n");
+  const r = repo({ "src/old-name.js": `// Moved.\n${vals(450)}\n`, "src/old-grown.js": `// Moved and grown.\n${vals(450, 5000)}\n`, "src/lonely.js": `// Nobody imports this.\n${vals(20, 9000)}\n` });
+  r.g("mv", "src/old-name.js", "src/new-name.js");
+  r.g("mv", "src/old-grown.js", "src/new-grown.js");
+  r.g("mv", "src/lonely.js", "src/alone.js");
+  r.put("src/new-grown.js", `// Moved and grown.\n${vals(450, 5000)}\n${vals(60, 7000)}\n`);
+  r.put("src/app.js", 'import { total } from "./money.js";\nimport { v1 } from "./new-name.js";\nimport { v5000 } from "./new-grown.js";\nexport const run = () => total([v1, v5000]);\n');
+  r.g("add", "-A");
+  const out = r.check();
+  const text = out.checks.map((c) => `${c.kind} ${c.text}`).join("\n");
+  assert.doesNotMatch(text, /new-name\.js/, "a rename alone is nothing to report");
+  assert.doesNotMatch(text, /is new and/, "none of these files is new");
+  assert.match(text, /LONG FILE src\/new-grown\.js is now 5\d\d lines long \(\+60 in this change\)/, "growth is measured against the old name");
+  assert.doesNotMatch(text, /NOT REFERENCED/, "a file nobody imported before the move is not this change's problem");
+  assert.equal(out.weight.newFiles, 0);
+});
+
 test("only what the change added is judged: old problems are not this change's", () => {
   const r = repo({ "src/legacy.js": 'import "./app.js";\nconsole.log("old");\n// TODO: old\ndebugger;\n' });
   r.put("src/legacy.js", 'import "./app.js";\nconsole.log("old");\n// TODO: old\ndebugger;\nexport const fresh = 1;\n');

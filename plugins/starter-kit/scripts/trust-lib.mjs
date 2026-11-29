@@ -17,7 +17,7 @@ const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT) && !INSTALLED;
 // KIT_DATA_DIR moves the data folder for the unit tests. In a real session a project's own settings can set environment
 // variables, so a value that points inside the project (or the working folder) is ignored there: a project must not ship its
 // own trusted.json. Under node's test runner every value is honoured.
-const within = (child, parent) => {
+export const within = (child, parent) => {
   // A folder that doesn't exist yet is resolved through its nearest existing parent, so an 8.3 short name (C:\Users\RUNNER~1)
   // or a link above it compares equal to the long form the other side resolves to.
   const norm = (p) => {
@@ -93,6 +93,7 @@ export function entriesOf(cfg, project = null) {
   if (cfg) for (const s of SECURITY_SWITCHES) if (cfg[s] === false) out.push(`switch:${s}`);
   if (cfg && Array.isArray(cfg.guardAllow)) for (const id of cfg.guardAllow) if (typeof id === "string") out.push(`allow:${id}`);
   if (cfg && cfg.rigor === "prototype") out.push("rigor:prototype"); // lowers review strength (cheaper models): the owner's call
+  if (cfg && cfg.shareCode === true) out.push("share:code"); // offers this project's code to the owner's other projects (2.29.6)
   const pat = project ? patternsEntry(project) : null; // the project's own code-warning rules: the owner approves that exact text
   if (pat) out.push(pat);
   return out;

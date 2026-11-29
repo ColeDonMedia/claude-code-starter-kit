@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { scanDiff, scanFiles, loadPrivateTerms, placementAdvice, FORBIDDEN_NAME, FILE_OK } from "../scripts/secret-scan.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
-import { projectRoot } from "../scripts/project-root.mjs";
+import { projectRoot, workDirs } from "../scripts/project-root.mjs";
 
 const allow = () => process.exit(0);
 
@@ -54,17 +54,15 @@ const isAdd = Boolean(addMatch) || act.adds.length > 0 || act.broadAdd;
 const isDeploy = act.deploy || (/(^|[;&|(]\s*)(npx\s+|pnpm\s+|yarn\s+)?((npm|pnpm|yarn)\s+publish|cargo\s+publish|twine\s+upload|docker\s+push|vercel(\s+deploy)?\b[^;&|]*--prod|netlify\s+deploy\b[^;&|]*--prod|(fly|flyctl)\s+deploy|firebase\s+deploy|wrangler\s+(deploy|publish)|gh\s+release\s+create)\b/.test(command) && !/--dry-run/.test(command));
 if (!isCommit && !isPush && !isPr && !isAdd && !isDeploy && !act.gist) allow();
 
+// Where the command really runs (audit 6). The root above is for settings and approvals only: a builder's worktree has its own
+// staged changes and commits, `git -C <folder>` and `cd <folder> &&` point somewhere else again, and a file named from a
+// subfolder is in that subfolder. Each such folder is scanned; one that is not there falls back to the session's own.
+const folders = workDirs(input.cwd, root, act.dirs);
+
+const terms = loadPrivateTerms();
 // `what` names what a call shows; a call that fails then goes on the list of things that could not be checked.
 // KIT_TEST_GUARD_FAULT=1 makes those calls fail, for the tests.
 const unread = new Set();
-const git = (args, what) => {
-  const r = what && process.env.KIT_TEST_GUARD_FAULT === "1" ? { status: 1, stdout: "" } : spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (what && (r.error || r.status !== 0)) unread.add(what);
-  return r;
-};
-if (git(["rev-parse", "--is-inside-work-tree"]).status !== 0) allow();
-const terms = loadPrivateTerms();
-
 let findings = [];
 const scopes = [];
 const scanned = (list, what) => {
@@ -72,54 +70,79 @@ const scanned = (list, what) => {
   findings = findings.concat(list);
 };
 
-if (isDeploy) {
-  const tracked = (git(["ls-files"], "the list of files to publish").stdout ?? "").split("\n").filter(Boolean).slice(0, 4000);
-  scanned(scanFiles(tracked.map((f) => resolve(root, f)), terms), "the files about to be published or deployed");
-}
-if (act.gist) {
-  // A gist is published straight from the named files, whatever git says.
-  scanned(scanFiles(act.gistFiles.map((f) => resolve(root, f)), terms), "the files for the gist");
-}
-if (isAdd) {
-  // `git add <paths>`: check the named files themselves, before they are staged.
-  const broad = act.broadAdd || addTokens.some((t) => ["-A", "--all", "-u", "--update", "."].includes(t) || /^-[a-zA-Z]*[Au][a-zA-Z]*$/.test(t));
-  const named = [...new Set([...act.adds, ...addTokens.filter((t) => !t.startsWith("-") && t !== ".")])];
-  scanned(scanFiles(named.map((t) => resolve(root, t)), terms), "the files being added");
-  if (broad) {
-    // a broad add stages everything: check the untracked and modified files it would take
-    const status = git(["status", "--porcelain"], "the files being added").stdout ?? "";
-    const list = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
-    scanned(scanFiles(list.map((f) => resolve(root, f)), terms), "the files being added");
+for (const dir of folders) {
+  const git = (args, what) => {
+    const r = what && process.env.KIT_TEST_GUARD_FAULT === "1" ? { status: 1, stdout: "" } : spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    if (what && (r.error || r.status !== 0)) unread.add(what);
+    return r;
+  };
+  if (git(["rev-parse", "--is-inside-work-tree"]).status !== 0) continue;
+
+  if (isDeploy) {
+    const tracked = (git(["ls-files"], "the list of files to publish").stdout ?? "").split("\n").filter(Boolean).slice(0, 4000);
+    scanned(scanFiles(tracked.map((f) => resolve(dir, f)), terms), "the files about to be published or deployed");
   }
-}
-if (isCommit) {
-  scanned(scanDiff(git(["diff", "--cached", "--no-color", "-U0"], "the staged changes").stdout ?? "", terms), "the staged changes");
-  // `commit -a` (or an add earlier in the same command) also takes every change to a tracked file. Before the first commit there
-  // is no HEAD to compare with, and the staged changes above are all there is.
-  const hasHead = git(["rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
-  if ((act.commitAll || isAdd) && hasHead) scanned(scanDiff(git(["diff", "HEAD", "--no-color", "-U0"], "the changes this commit takes").stdout ?? "", terms), "the changes this commit takes");
-}
-if (isPush || isPr) {
-  // push or PR: everything not yet on the remote
-  let base = null;
-  const up = git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
-  if (up.status === 0) base = `${up.stdout.trim()}..HEAD`;
-  else {
-    const origin = git(["rev-parse", "--verify", "--quiet", "origin/HEAD"]);
-    if (origin.status === 0) base = `${origin.stdout.trim()}..HEAD`;
+  if (act.gist) {
+    // A gist is published straight from the named files, whatever git says.
+    scanned(scanFiles(act.gistFiles.map((f) => resolve(dir, f)), terms), "the files for the gist");
   }
-  // Scan every commit in the range, not just the final tree: a secret that was committed and then removed
-  // is still in history and still leaves with the push. With no remote, the range is the whole history.
-  const range = base ?? "HEAD";
-  const what = isPr ? "the commits in this pull request" : "the commits about to be pushed";
-  const pushed = scanDiff(git(["log", "-p", "--no-color", "-U0", "--format=", range], what).stdout ?? "", terms);
-  const names = (git(["log", "--name-only", "--format=", range], what).stdout ?? "").split("\n").map((n) => n.trim()).filter(Boolean);
-  for (const n of new Set(names)) {
-    if (FORBIDDEN_NAME.test(n) && !FILE_OK.test(n)) {
-      pushed.push({ sev: "HIGH", file: n, line: 0, rule: "forbidden-file", message: "file type that must not be committed (env file or key)", sample: "" });
+  if (isAdd) {
+    // `git add <paths>`: check the named files themselves, before they are staged.
+    const broad = act.broadAdd || addTokens.some((t) => ["-A", "--all", "-u", "--update", "."].includes(t) || /^-[a-zA-Z]*[Au][a-zA-Z]*$/.test(t));
+    const named = [...new Set([...act.adds, ...addTokens.filter((t) => !t.startsWith("-") && t !== ".")])];
+    scanned(scanFiles(named.map((t) => resolve(dir, t)), terms), "the files being added");
+    if (broad) {
+      // A broad add stages everything: check the untracked and modified files it would take. Git names them from the top of
+      // the repository, and lists a new folder as one line unless asked for the files inside it.
+      const top = (git(["rev-parse", "--show-toplevel"]).stdout ?? "").trim() || dir;
+      const status = git(["status", "--porcelain", "--untracked-files=all"], "the files being added").stdout ?? "";
+      const list = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, "")).slice(0, 4000);
+      scanned(scanFiles(list.map((f) => resolve(top, f)), terms), "the files being added");
     }
   }
-  scanned(pushed, what);
+  if (isCommit) {
+    scanned(scanDiff(git(["diff", "--cached", "--no-color", "-U0"], "the staged changes").stdout ?? "", terms), "the staged changes");
+    // `commit -a` (or an add earlier in the same command) also takes every change to a tracked file. Before the first commit there
+    // is no HEAD to compare with, and the staged changes above are all there is.
+    const hasHead = git(["rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
+    if ((act.commitAll || isAdd) && hasHead) scanned(scanDiff(git(["diff", "HEAD", "--no-color", "-U0"], "the changes this commit takes").stdout ?? "", terms), "the changes this commit takes");
+  }
+  if (isPush || isPr) {
+    // push or PR: everything not yet on the remote
+    let base = null;
+    const up = git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    if (up.status === 0) base = `${up.stdout.trim()}..HEAD`;
+    else {
+      const origin = git(["rev-parse", "--verify", "--quiet", "origin/HEAD"]);
+      if (origin.status === 0) base = `${origin.stdout.trim()}..HEAD`;
+    }
+    // Scan every commit in the range, not just the final tree: a secret that was committed and then removed
+    // is still in history and still leaves with the push. With no remote, the range is the whole history.
+    const ranges = [[base ?? "HEAD"]];
+    // A branch named on the push line (`git push origin feat` while another branch is checked out), or every branch (--all),
+    // leaves too: its commits that no remote has yet.
+    const head = (git(["rev-parse", "--verify", "--quiet", "HEAD"]).stdout ?? "").trim();
+    const tips = new Set();
+    for (const name of act.pushRefs) {
+      const tip = git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]);
+      if (tip.status === 0 && tip.stdout.trim() !== head) tips.add(tip.stdout.trim());
+    }
+    if (act.pushAll) ranges.push(["--branches", "--not", "--remotes"]);
+    else if (tips.size) ranges.push([...tips, "--not", "--remotes"]);
+    const what = isPr ? "the commits in this pull request" : "the commits about to be pushed";
+    const pushed = [];
+    const names = [];
+    for (const range of ranges) {
+      pushed.push(...scanDiff(git(["log", "-p", "--no-color", "-U0", "--format=", ...range], what).stdout ?? "", terms));
+      names.push(...(git(["log", "--name-only", "--format=", ...range], what).stdout ?? "").split("\n").map((n) => n.trim()).filter(Boolean));
+    }
+    for (const n of new Set(names)) {
+      if (FORBIDDEN_NAME.test(n) && !FILE_OK.test(n)) {
+        pushed.push({ sev: "HIGH", file: n, line: 0, rule: "forbidden-file", message: "file type that must not be committed (env file or key)", sample: "" });
+      }
+    }
+    scanned(pushed, what);
+  }
 }
 
 if (!findings.length && unread.size) {

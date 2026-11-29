@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFile, buildIndex, impact, findSymbol, findElsewhere, hubs, areas, indexPath, isTestFile } from "./code-index.mjs";
+import { entriesOf, trustEntries } from "./trust-lib.mjs";
 import { selectTests } from "./scoped-tests.mjs";
 import { buildPack } from "./context-pack.mjs";
 
@@ -227,31 +228,120 @@ test("the context pack names the files that define related code when an index ex
 
 // 2.29.4: reuse across the owner's projects. Each index file records its project's folder, so the index store is the list of
 // projects this computer has worked on. --find points to matches there; nothing in another project is run or copied.
-test("--find also names matches in this computer's other projects, leaving out client work and folders that are gone", () => {
+// 2.29.6 (audit 6, F2): only from a project that says so. Its own .claude/kit.json has "shareCode": true and the owner approved
+// that on this computer; "client": true always wins. Until then every project ever indexed was offered to every other one, a
+// client project's worktree had no kit.json and so did not count as client work, and each match gave the full folder path with
+// the advice to "name where it came from".
+const data = mkdtempSync(join(tmpdir(), "idxdata-"));
+process.env.KIT_DATA_DIR = data; // the approvals go here, not to the real data folder
+test.after(() => rmSync(data, { recursive: true, force: true }));
+const MONEY = { "src/money.js": "// Money.\nexport function formatMoney(cents) { return cents; }\n" };
+// Another project on this computer, indexed into the same store. `kit` is its .claude/kit.json; `approve` is the owner's yes.
+const also = (store, files, kit, approve = true) => {
+  const p = project(kit ? { ...files, ".claude/kit.json": JSON.stringify(kit) } : files);
+  process.env.STARTER_KIT_INDEX_DIR = store; // project() points the store at a new folder each time
+  if (kit && approve) trustEntries(p.dir, entriesOf(kit, p.dir));
+  buildIndex(p.dir);
+  return p;
+};
+const find = (dir, store, name = "formatMoney") => spawnSync(process.execPath, [join(HERE, "code-index.mjs"), "--project", dir, "--find", name], { encoding: "utf8", env: { ...process.env, STARTER_KIT_INDEX_DIR: store } });
+
+test("--find also names matches in the owner's other projects, but only from a project that shares its code and that the owner approved", () => {
   const mine = project({ "src/app.js": "export const run = () => 1;\n" });
   const store = mine.store;
-  const other = (files) => {
-    const p = project(files);
-    process.env.STARTER_KIT_INDEX_DIR = store;
-    buildIndex(p.dir);
-    return p;
-  };
-  const shop = other({ "src/money.js": "// Money.\nexport function formatMoney(cents) { return cents; }\n" });
-  const client = other({ "src/money.js": "export function formatMoney(c) { return c; }\n", ".claude/kit.json": '{ "client": true }' });
-  const gone = other({ "src/money.js": "export function formatMoney(c) { return c; }\n" });
+  const shop = also(store, MONEY, { shareCode: true });
+  const silent = also(store, MONEY);
+  const unapproved = also(store, MONEY, { shareCode: true }, false);
+  const client = also(store, MONEY, { shareCode: true, client: true });
+  const gone = also(store, MONEY, { shareCode: true });
   rmSync(gone.dir, { recursive: true, force: true });
   try {
     process.env.STARTER_KIT_INDEX_DIR = store;
+    assert.ok(entriesOf({ shareCode: true }).includes("share:code") && !entriesOf({}).includes("share:code"), "sharing is one of the things the owner approves");
     const hits = findElsewhere(mine.dir, "formatMoney");
     assert.deepEqual(hits.map((h) => [h.project, h.file, h.line]), [[shop.dir, "src/money.js", 2]]);
     assert.deepEqual(findElsewhere(shop.dir, "formatMoney"), [], "a project's own code is not 'elsewhere'");
-    const cli = spawnSync(process.execPath, [join(HERE, "code-index.mjs"), "--project", mine.dir, "--find", "formatMoney"], { encoding: "utf8", env: { ...process.env, STARTER_KIT_INDEX_DIR: store } });
+    const cli = find(mine.dir, store);
     assert.match(cli.stdout, /Not found in the index/);
-    assert.match(cli.stdout, /other projects \(read it there; copy only what fits, and name where it came from\)/i, "the output itself says what to do with a match, so the builder's instructions don't have to");
-    assert.ok(cli.stdout.includes(join(shop.dir, "src/money.js").replace(/\\/g, "/")) || cli.stdout.includes(join(shop.dir, "src", "money.js")), cli.stdout);
-    assert.doesNotMatch(cli.stdout, new RegExp(client.dir.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")));
+    assert.ok(cli.stdout.includes(`  ${basename(shop.dir)}/src/money.js:2  function formatMoney`), cli.stdout);
+    assert.match(cli.stdout, /In your other projects \(.*never write that project's name or folder into code, comments or commit messages\)/, "the output itself says what to do with a match, so the builder's instructions don't have to");
+    assert.doesNotMatch(cli.stdout, /name where it came from/);
+    assert.equal(cli.stdout.split(shop.dir).length - 1, 1, "the folder is given once, to read the file from: " + cli.stdout);
+    for (const p of [silent, unapproved, client, gone]) assert.ok(!cli.stdout.includes(basename(p.dir)), cli.stdout);
   } finally {
-    for (const p of [mine, shop, client, gone]) p.done();
+    for (const p of [mine, shop, silent, unapproved, client, gone]) p.done();
+  }
+});
+
+test("both sharing settings are in the settings page and the set-up steps, and the approval prompt says what sharing means", () => {
+  const settings = readFileSync(join(HERE, "..", "..", "..", "docs", "settings.md"), "utf8");
+  assert.match(settings, /\| `\{ "shareCode": true \}` \|[^\n]*approval/);
+  assert.match(settings, /\| `\{ "client": true \}` \|[^\n]*never offered/);
+  const init = readFileSync(join(HERE, "..", "commands", "init.md"), "utf8");
+  assert.match(init, /"shareCode": true/);
+  assert.match(init, /"client": true/);
+  assert.match(readFileSync(join(HERE, "..", "hooks", "safety-guard.mjs"), "utf8"), /share:code\$\/, "SHOW this project's code to your other projects/);
+});
+
+test("a worktree counts as its project: its index is not offered on its own, and its project is not 'elsewhere' to it", () => {
+  const mine = project({ "src/app.js": "export const run = () => 1;\n" });
+  const store = mine.store;
+  const outside = mkdtempSync(join(tmpdir(), "idxwt-"));
+  const g = (dir, ...a) => spawnSync("git", ["-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" });
+  const withWorktree = (kit) => {
+    const p = also(store, { ...MONEY, ".gitignore": ".claude/\n" }, kit);
+    g(p.dir, "add", "-A");
+    g(p.dir, "commit", "-q", "-m", "x");
+    const wt = join(p.dir, ".claude", "worktrees", "feat");
+    assert.equal(g(p.dir, "worktree", "add", "-q", "-b", "feat", wt).status, 0);
+    buildIndex(wt);
+    return { ...p, wt };
+  };
+  const client = withWorktree({ client: true });
+  const shop = withWorktree({ shareCode: true });
+  try {
+    process.env.STARTER_KIT_INDEX_DIR = store;
+    assert.equal(existsSync(join(client.wt, ".claude", "kit.json")), false, "kit.json is git-ignored here, so the worktree has none");
+    assert.deepEqual(findElsewhere(mine.dir, "formatMoney").map((h) => h.project), [shop.dir], "one match, from the project itself");
+    assert.deepEqual(findElsewhere(shop.wt, "formatMoney"), [], "from inside a builder's worktree");
+    const far = join(outside, "wt");
+    assert.equal(g(shop.dir, "worktree", "add", "-q", "-b", "far", far).status, 0);
+    buildIndex(far);
+    assert.deepEqual(findElsewhere(far, "formatMoney"), [], "from a worktree kept outside the project folder");
+    assert.deepEqual(findElsewhere(mine.dir, "formatMoney").map((h) => h.project), [shop.dir]);
+  } finally {
+    for (const p of [mine, client, shop]) p.done();
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("a name this project already has is not looked up in the other projects", () => {
+  const mine = project({ "lib/money.js": "export function formatMoney(c) { return c; }\n" });
+  const shop = also(mine.store, MONEY, { shareCode: true });
+  try {
+    const cli = find(mine.dir, mine.store);
+    assert.match(cli.stdout, /lib\/money\.js:1  function formatMoney/);
+    assert.doesNotMatch(cli.stdout, /other projects/i);
+    assert.match(find(mine.dir, mine.store, "formatMone").stdout, /other projects/i, "only an exact match here stops the search elsewhere");
+  } finally {
+    for (const p of [mine, shop]) p.done();
+  }
+});
+
+test("outside the tests, an environment variable cannot move the index folder (a project's settings can set one)", () => {
+  const mine = project({ "src/app.js": "export const run = () => 1;\n" });
+  const planted = mkdtempSync(join(tmpdir(), "idxplant-"));
+  const real = mkdtempSync(join(tmpdir(), "idxreal-"));
+  try {
+    const env = { ...process.env, STARTER_KIT_INDEX_DIR: planted, KIT_DATA_DIR: real, CLAUDE_PROJECT_DIR: mine.dir };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, [join(HERE, "code-index.mjs"), "--project", mine.dir], { encoding: "utf8", env, cwd: mine.dir });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readdirSync(planted), [], "nothing is written where the variable points");
+    assert.equal(readdirSync(join(real, "index")).length, 1, "the index is in the kit's own data folder");
+  } finally {
+    mine.done();
+    for (const d of [planted, real]) rmSync(d, { recursive: true, force: true });
   }
 });
 

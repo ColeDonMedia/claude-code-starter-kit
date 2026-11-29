@@ -92,12 +92,14 @@ plain sentence that it is public history risk, and that the key must be rotated.
   `"docsGate"`, `"flightLog"`, `"lean"`, `"plainLanguage"`, `"autoUpdate"`, and `"guardAllow": [rule ids]`). Never set one on your own. Only if the user
   asks in chat to turn something off may you set it, and it then does nothing until the user approves it in a
   permission prompt (step 6). A project file alone can never switch a protection off.
+- `"shareCode": true` lets the user's other projects on this computer find this project's code by name (pointers only), once
+  approved in step 6. `"client": true` marks client work, which is never offered. Set either only when the user asks.
 
 ## 6. Approve what this project may run automatically
 The checks, the related-tests runner and any switch above come from a file inside the project, so they run only
 after the user approves them on this computer. Ask this together with the permission question in step 4, as ONE question:
 "How much should I ask before running things here? 1. Only before risky actions (recommended) 2. Only tests and builds run
-freely 3. Ask every time", listing the project's commands and, in plain words, anything else that approval will switch on: each off switch from kit.json, each `guardAllow` rule id, and `"rigor": "prototype"` (cheaper, lighter reviews). For answer 1 or 2, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
+freely 3. Ask every time", listing the project's commands and, in plain words, anything else that approval will switch on: each off switch from kit.json, each `guardAllow` rule id, `"rigor": "prototype"` (cheaper, lighter reviews), and `"shareCode": true` (their other projects may be shown this project's code). For answer 1 or 2, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
 (Claude Code then shows them a permission prompt listing the exact commands, which is their real approval). For answer 3 skip it:
 the project works, only the automatic checks stay off, and you don't ask again this session.
 

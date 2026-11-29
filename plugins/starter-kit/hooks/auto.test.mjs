@@ -234,6 +234,128 @@ test('push-gate: off when .claude/kit.json has "autoGate": false AND the user ap
   }
 });
 
+// ---------- audit 6, F1: the gate judges the commit that leaves, in the folder the command runs in ----------
+// Until 2.29.6 the gate compared the scan record with HEAD of the project root. A builder's worktree, `git -C <folder>`,
+// `cd <folder> && git push` and a branch named on the push line all send a different commit, and all got through.
+const worktreeOf = (s, name, at = join(s.dir, ".claude", "worktrees", name)) => {
+  s.git("worktree", "add", "-q", "-b", name, at);
+  return at;
+};
+const commitIn = (s, where, file) => {
+  writeFileSync(join(where, file), "x");
+  s.git("-C", where, "add", file);
+  s.git("-C", where, "commit", "-q", "-m", file);
+};
+const scanned = (s) => {
+  s.put("CLAUDE.md", MANAGED);
+  const sha = s.initRepo();
+  s.put(".claude/last-full-scan", sha + "\n");
+  return sha;
+};
+const gateAt = (s, command, cwd) => runHook(GATE, { ...bash(command), cwd }, s.dir);
+
+test("push-gate: a push from a builder's worktree is judged by the worktree's own commit", () => {
+  const s = sandbox();
+  try {
+    scanned(s);
+    const wt = worktreeOf(s, "feat-1");
+    assert.equal(gateAt(s, "git push -u origin feat-1", wt).status, 0, "still the commit that was scanned");
+    commitIn(s, wt, "new.txt");
+    const r = gateAt(s, "git push -u origin feat-1", wt);
+    assert.equal(r.status, 2, "the worktree's new commit was never scanned");
+    assert.match(r.stderr, /full-scan/);
+    assert.equal(gateAt(s, "gh pr create --fill", wt).status, 2);
+    assert.equal(gateAt(s, "git push", s.dir).status, 0, "the main folder is still at the scanned commit");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("push-gate: git -C <folder> and cd <folder> are followed", () => {
+  const s = sandbox();
+  try {
+    scanned(s);
+    const wt = worktreeOf(s, "feat-2");
+    commitIn(s, wt, "new.txt");
+    const fwd = wt.replace(/\\/g, "/");
+    for (const c of [
+      `git -C "${fwd}" push`,
+      "git -C .claude/worktrees/feat-2 push",
+      "cd .claude/worktrees/feat-2 && git push",
+      "(cd .claude/worktrees/feat-2 && gh pr create --fill)",
+      "bash -c 'cd .claude/worktrees/feat-2 && git push'",
+    ])
+      assert.equal(gateAt(s, c, s.dir).status, 2, c);
+    assert.equal(runHook(GATE, { tool_name: "PowerShell", ...bash(`Set-Location '${wt}'; git push`), cwd: s.dir }, s.dir).status, 2);
+    assert.equal(gateAt(s, "cd no-such-folder && git push", s.dir).status, 0, "a folder that is not there: the session's own folder is judged");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("push-gate: a branch named on the push line must be the scanned commit, whatever is checked out", () => {
+  const s = sandbox();
+  try {
+    scanned(s);
+    const wt = worktreeOf(s, "feat-3");
+    commitIn(s, wt, "new.txt");
+    for (const c of ["git push origin feat-3", "git push -u origin +feat-3:main", "git push origin main feat-3", "git push --all origin", "git push --mirror"])
+      assert.equal(gateAt(s, c, s.dir).status, 2, c);
+    for (const c of ["git push origin main", "git push origin HEAD", "git push origin HEAD:main", "git push origin main --tags", "git push origin :feat-3"])
+      assert.equal(gateAt(s, c, s.dir).status, 0, c);
+    assert.equal(gateAt(s, "git push origin main", wt).status, 0, "what leaves is main, and main was scanned");
+    assert.equal(gateAt(s, "git push origin no-such-branch", wt).status, 2, "a name that cannot be read: the commit checked out there is judged");
+    assert.equal(gateAt(s, "git push origin no-such-branch", s.dir).status, 0);
+    s.git("tag", "v1");
+    s.git("-C", wt, "tag", "v2");
+    assert.equal(gateAt(s, "git push origin v1", wt).status, 0, "a tag on the scanned commit");
+    assert.equal(gateAt(s, "git push origin v2", s.dir).status, 2, "a tag on a commit that was never scanned and that no remote has");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("push-gate: a worktree outside the project folder is the same repository, so the same scan record decides", () => {
+  const s = sandbox();
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "kit-auto-out-")));
+  try {
+    scanned(s);
+    const wt = worktreeOf(s, "feat-4", join(outside, "wt"));
+    const fwd = wt.replace(/\\/g, "/");
+    assert.equal(gateAt(s, `git -C "${fwd}" push`, s.dir).status, 0, "still the commit that was scanned");
+    commitIn(s, wt, "new.txt");
+    assert.equal(gateAt(s, `git -C "${fwd}" push`, s.dir).status, 2);
+    assert.equal(gateAt(s, `cd "${fwd}" && git push`, s.dir).status, 2);
+    assert.equal(gateAt(s, "git push", wt).status, 2, "the session's project is the main folder, the command runs in the worktree");
+  } finally {
+    s.cleanup();
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("push-gate: another repository is judged by its own set-up, and a CLAUDE.md in a subfolder cannot switch the gate off", () => {
+  const s = sandbox();
+  const other = sandbox();
+  const kitToo = sandbox();
+  try {
+    scanned(s);
+    other.initRepo();
+    kitToo.put("CLAUDE.md", MANAGED);
+    kitToo.initRepo();
+    assert.equal(gateAt(s, `git -C "${other.dir.replace(/\\/g, "/")}" push`, s.dir).status, 0, "not set up with the kit: nothing to gate");
+    assert.equal(gateAt(s, `git -C "${kitToo.dir.replace(/\\/g, "/")}" push`, s.dir).status, 2, "set up with the kit, and no scan recorded there");
+    s.put("apps/web/CLAUDE.md", "# notes for this folder\n");
+    s.git("add", "-A");
+    s.git("commit", "-q", "-m", "more");
+    assert.equal(gateAt(s, "cd apps/web && git push", s.dir).status, 2, "the project's own CLAUDE.md decides");
+    assert.equal(gateAt(s, "git push", join(s.dir, "apps", "web")).status, 2);
+  } finally {
+    s.cleanup();
+    other.cleanup();
+    kitToo.cleanup();
+  }
+});
+
 test("push-gate: bad input never blocks", () => {
   const r = spawnSync("node", [GATE], { input: "garbage", encoding: "utf8" });
   assert.equal(r.status, 0);

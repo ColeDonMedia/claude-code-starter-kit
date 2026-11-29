@@ -193,11 +193,12 @@ test("the safety guard stays passive: only reads files, no network, no process s
   const src = readFileSync(join(HERE, "..", "hooks", "safety-guard.mjs"), "utf8");
   const imports = [...src.matchAll(/^import .* from "(.+)";$/gm)].map((m) => m[1]).sort();
   assert.deepEqual(imports, ["../scripts/delete-lib.mjs", "../scripts/project-root.mjs", "../scripts/secret-files.mjs", "../scripts/shell-lib.mjs", "../scripts/trust-lib.mjs", "node:fs", "node:os", "node:path", "node:url"]);
-  // which folder is the project (2.29.2) may only look at whether files exist, and where home is
+  // which folder is the project (2.29.2) may only look at whether files exist, and where home is; since 2.29.6 also a folder's
+  // real name (the home folder reached through a link or a short Windows name). Still no file's content, as the last line says.
   const root = readFileSync(join(HERE, "project-root.mjs"), "utf8");
   assert.deepEqual([...root.matchAll(/^import .* from "(.+)";$/gm)].map((m) => m[1]).sort(), ["node:fs", "node:os", "node:path"]);
   assert.match(root, /import \{ homedir \} from "node:os"/);
-  assert.match(root, /import \{ existsSync, statSync \} from "node:fs"/);
+  assert.match(root, /import \{ existsSync, realpathSync, statSync \} from "node:fs"/);
   assert.doesNotMatch(root, /\b(fetch|spawn|spawnSync|exec|execSync|readFileSync|writeFile|writeFileSync|appendFile|unlink|rmSync)\s*\(/);
   // the shared list of key files (2.27.0) is pure text work: no imports at all
   const keys = readFileSync(join(HERE, "secret-files.mjs"), "utf8");

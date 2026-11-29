@@ -4,7 +4,8 @@
 // Run: node --test plugins/starter-kit/scripts/project-root.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { looksLikeProject, projectRoot, staleProjectDir } from "./project-root.mjs";
@@ -87,6 +88,63 @@ test("a Git Bash path (/c/Users/...) on Windows is read as the drive path", { sk
   const p = project();
   const msys = "/" + p[0].toLowerCase() + p.slice(2).replace(/\\/g, "/");
   assert.equal(projectRoot(join(dir(), "gone"), msys), p);
+});
+
+// ---------- audit 6, F4 ----------
+const withHome = (home, fn) => {
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = process.env.USERPROFILE = home;
+  try {
+    fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+};
+
+test("the home folder is recognised under another name: reached through a link, or named through one", () => {
+  const home = dir({ ".git/HEAD": "ref: refs/heads/main\n" });
+  mkdirSync(join(home, "AppData", "s1"), { recursive: true });
+  const alias = join(dir(), "home-link");
+  symlinkSync(home, alias, "junction");
+  const gone = join(dir(), "gone");
+  withHome(home, () => {
+    const scratch = join(alias, "AppData", "s1");
+    assert.equal(projectRoot(gone, scratch), scratch, "the session's folder is spelled through a link to home");
+  });
+  withHome(alias, () => {
+    const scratch = join(home, "AppData", "s1");
+    assert.equal(projectRoot(gone, scratch), scratch, "the home folder itself is spelled through a link");
+  });
+});
+
+test("the home folder is recognised by its short Windows name (C:\\Users\\RUNNER~1)", { skip: process.platform !== "win32" }, (t) => {
+  const home = dir({ ".git/HEAD": "ref: refs/heads/main\n" });
+  mkdirSync(join(home, "AppData", "s1"), { recursive: true });
+  const r = spawnSync("cmd", ["/d", "/c", `for %I in ("${home}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true });
+  const short = (r.stdout ?? "").trim();
+  if (!short || short.toLowerCase() === home.toLowerCase()) return t.skip("short names are off on this drive");
+  const gone = join(dir(), "gone");
+  withHome(home, () => assert.equal(projectRoot(gone, join(short, "AppData", "s1")), join(short, "AppData", "s1")));
+  withHome(short, () => assert.equal(projectRoot(gone, join(home, "AppData", "s1")), join(home, "AppData", "s1")));
+});
+
+test("CLAUDE_PROJECT_DIR in Git Bash spelling (/c/Users/...) is read as the drive path, like the session's folder", { skip: process.platform !== "win32" }, () => {
+  const p = project();
+  const msys = "/" + p[0].toLowerCase() + p.slice(2).replace(/\\/g, "/");
+  assert.equal(projectRoot(msys, undefined), p);
+  assert.equal(projectRoot(msys, project()), p, "it is a project, so it wins");
+  assert.equal(staleProjectDir(msys, p), null, "and it is not reported as a folder the hooks are not using");
+});
+
+test("a session started inside a worktree keeps that worktree as its project: its records and its commits are there", () => {
+  const p = project();
+  const wt = join(p, ".claude", "worktrees", "session-1");
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, "CLAUDE.md"), "<!-- starter-kit:managed -->\n");
+  writeFileSync(join(wt, ".git"), "gitdir: ../../../.git/worktrees/session-1\n");
+  assert.equal(projectRoot(wt, wt), wt);
+  assert.equal(projectRoot(wt, join(wt, "src")), wt);
 });
 
 test("staleProjectDir names a CLAUDE_PROJECT_DIR that is not the folder the hooks use, so the session can say so", () => {

@@ -39,6 +39,15 @@ protection, you approve it in a permission prompt.
 Commands a project supplies also run only after your approval: the `verify` list (its check commands) and a custom
 `relatedTests` command.
 
+## Sharing code between your own projects
+
+Off unless you turn it on, project by project.
+
+| Setting | Effect |
+|---|---|
+| `{ "shareCode": true }` | Lets the builder in your other projects on this computer find this project's functions by name and read them there (pointers only; nothing is copied or run). Needs your approval on this computer, like a protection. |
+| `{ "client": true }` | Marks client work: this project's code is never offered to another project, whatever else is set. Takes effect right away. |
+
 This computer's own model ceiling (a plan without Opus) is kept outside every project, in the kit's data folder; a project file
 cannot set it.
 

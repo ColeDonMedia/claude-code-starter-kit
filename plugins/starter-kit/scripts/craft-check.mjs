@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".output", "coverage", "vendor", ".claude", "e2e", "__tests__"]);
+const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".output", "coverage", "vendor", ".claude", "e2e", "__tests__", "fixtures", "__fixtures__"]);
 const EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".js", ".ts", ".vue", ".svelte", ".astro"]);
 const UI_EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"]);
 const TESTFILE = /\.(test|spec)\.[^.]+$/i;
@@ -73,6 +73,33 @@ const DEFAULT_FONTS = new Set(["inter", "roboto", "arial", "system-ui", "-apple-
 const GENERIC_FONTS = new Set(["sans-serif", "serif", "monospace", "cursive", "fantasy", "ui-serif", "ui-monospace", "ui-rounded", "emoji", "math", "inherit", "initial", "unset"]);
 const DEFAULT_GRADIENT_HEX = ["6366f1", "8b5cf6", "a855f7", "7c3aed"];
 const HUES = ["indigo", "violet", "purple", "pink", "blue", "fuchsia"];
+
+// The colour tokens the kit itself writes (style-library.mjs, tokensCss). They name roles, not colours, and two roles often share
+// a colour on purpose: the focus ring is the accent, a card and the text on a button are both white. Check 11 leaves those pairs
+// out; craft.test.mjs runs every palette through it, so a role added there without being added here fails.
+const KIT_ROLES = new Set(["bg", "surface", "text", "muted", "accent", "accent-hover", "accent-active", "on-accent", "secondary", "highlight", "border", "input-border", "focus", "error"].map((r) => `--color-${r}`));
+
+// Tailwind's text sizes in px, so a size counts once however it was written (checks 9 and 12).
+const TW_PX = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24, "3xl": 30, "4xl": 36, "5xl": 48, "6xl": 60, "7xl": 72, "8xl": 96, "9xl": 128 };
+// px and rem (16 px each) become px; an em size depends on its parent, so it stays as written.
+const sizeName = (n, unit) => (unit.toLowerCase() === "em" ? `${parseFloat(n)}em` : `${Math.round(parseFloat(n) * (unit.toLowerCase() === "rem" ? 16 : 1) * 100) / 100}px`);
+
+// An opening tag's own text, from "<" to its ">", stepping over quoted text and {expressions}: an arrow function has a ">" too.
+function openTag(text, start) {
+  const end = Math.min(text.length, start + 2000);
+  let depth = 0;
+  let quote = "";
+  for (let i = start + 1; i < end; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth <= 0) return text.slice(start, i + 1);
+  }
+  return text.slice(start, end);
+}
 
 export function checkCraft(root) {
   const base = resolve(root);
@@ -234,8 +261,18 @@ export function checkCraft(root) {
       const fs = /(?<![\w-])font-size\s*:\s*([\d.]+)(px|rem|em)\b/i.exec(x.m[2]);
       if (fs && (fs[2] === "px" ? parseFloat(fs[1]) < 16 : parseFloat(fs[1]) < 1)) h.push(x);
     }
+    // The same slip written as a Tailwind class on the tag itself (2.29.6). Only a size with no prefix counts: it is the one a
+    // phone gets, so `text-base md:text-sm` passes. A checkbox or a slider has nothing to type into and does not zoom.
+    for (const f of files) {
+      for (const m of f.text.matchAll(/<(?:input|select|textarea)(?![\w-])/g)) {
+        const tag = openTag(f.text, m.index);
+        if (/\btype\s*=\s*\{?\s*["'](?:checkbox|radio|range|color|file|hidden|submit|button|reset|image)["']/.test(tag)) continue;
+        const small = [...tag.matchAll(/(?<![\w:-])text-(xs|sm|\[(\d*\.?\d+)(px|rem)\])(?![\w-])/g)].some((s) => (s[2] ? parseFloat(s[2]) * (s[3] === "rem" ? 16 : 1) : TW_PX[s[1]]) < 16);
+        if (small) h.push({ file: f.rel, line: lineOf(f.text, m.index) });
+      }
+    }
     counts["small-inputs"] = h.length;
-    if (h.length) add("small-inputs", h, `Text boxes and dropdowns with a font size under 16 px in ${where(h)}: phones zoom the whole page in when someone taps them. Use at least 16 px (1rem) on input, select and textarea.`);
+    if (h.length) add("small-inputs", h, `Text boxes and dropdowns with a font size under 16 px in ${where(h)}: phones zoom the whole page in when someone taps them. Use at least 16 px (1rem) on input, select and textarea; in Tailwind that is text-base (a smaller size behind a screen-size prefix, like md:text-sm, is fine).`);
   }
 
   // 10. outline: none with no focus-visible anywhere
@@ -268,7 +305,7 @@ export function checkCraft(root) {
     const pairs = [];
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++)
-        if (list[i][1].every((v, k) => Math.abs(v - list[j][1][k]) <= 3)) pairs.push([list[i][0], list[j][0]]);
+        if (!(KIT_ROLES.has(list[i][0]) && KIT_ROLES.has(list[j][0])) && list[i][1].every((v, k) => Math.abs(v - list[j][1][k]) <= 3)) pairs.push([list[i][0], list[j][0]]);
     counts["token-sprawl"] = Math.max(pairs.length, list.length > 60 ? list.length : 0);
     if (pairs.length >= 3) {
       later.push(`${pairs.length} pairs of colour tokens with different names and the same colour (${pairs.slice(0, 3).map((p) => p.join(" = ")).join(", ")}...). Keep one name per colour and make the rest aliases (var(--...)) or delete them. ${ONPURPOSE}`);
@@ -279,8 +316,10 @@ export function checkCraft(root) {
   // 12. Too many font sizes
   {
     const sizes = new Set();
-    for (const x of hits(/(?<![\w-])font-size\s*:\s*(\d*\.?\d+)(px|rem|em)\b/gi)) sizes.add(`${parseFloat(x.m[1])}${x.m[2].toLowerCase()}`);
-    for (const x of hits(/(?<![\w-])text-(xs|sm|base|lg|[2-9]?xl|\[\d*\.?\d+(?:px|rem|em)\])(?![\w-])/g)) sizes.add(`tw-${x.m[1]}`);
+    // One name per size (2.29.6): 14px, 0.875rem and text-sm were three sizes, so a project using both CSS and Tailwind was
+    // told it had too many.
+    for (const x of hits(/(?<![\w-])font-size\s*:\s*(\d*\.?\d+)(px|rem|em)\b/gi)) sizes.add(sizeName(x.m[1], x.m[2]));
+    for (const x of hits(/(?<![\w-])text-(?:(xs|sm|base|lg|[2-9]?xl)|\[(\d*\.?\d+)(px|rem|em)\])(?![\w-])/g)) sizes.add(x.m[1] ? `${TW_PX[x.m[1]]}px` : sizeName(x.m[2], x.m[3]));
     counts["type-scale"] = sizes.size;
     if (sizes.size > 8) later.push(`${sizes.size} different font sizes (${[...sizes].slice(0, 8).join(", ")}...). Use a type scale of six to eight sizes, kept as tokens, so headings and text feel like one system. ${ONPURPOSE}`);
   }

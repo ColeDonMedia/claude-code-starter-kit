@@ -28,7 +28,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 4 | 2.27.1 | **Done** (2026-11-28, the owner said "Fix all"): two audits of 2.27.0 that ran the real hooks; every bypass a failing test first (see CHANGELOG). Not closable in code: G-1 (branch rules, the owner's GitHub settings). Open: protected paths built in code (`path.join`) are not read by the shell guard. Unit-tested on Windows; macOS and Linux on GitHub. |
 | Owner request | 2.29.0 | **Done** (2026-11-28, the owner asked for "super polished" front ends): design craft. `rules/craft.md` (sourced rules apart from the kit's choices), the design sections in the builder's context pack, a dark theme and craft tokens from `style-library.mjs --css`, `craft-check.mjs` (Later only). Unit-tested; not yet tried on a real app (T-1). Next: a screenshot rubric once a trial gives screens to measure. |
 | Owner request | 2.28.0 | **Done** (2026-11-28, the owner said "Do all"): icon sets and motion. `icon-sets.mjs`, `icon-check.mjs` (UI reviewer and pre-ship scan), an Icons section in DESIGN.md, four checklist items. Unit-tested; not yet tried on a real app (T-1). |
-| Audit 5 | 2.29.1 | **Open** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 are real (N-1 and N-2 are safety holes that are live); N-7 is not. Waits for D15. See "Open items added 2026-11-29". |
+| Audit 5 | 2.29.1 | **Done** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 fixed, each a failing test first; N-7 not real or not run. Owner said yes to D15 ("Do all and push"). See "Open items added 2026-11-29". |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -692,26 +692,29 @@ hooks and scripts on 2026-11-29 (command text handed to the hooks; nothing was e
 
 ### Audit 5 findings — release 2.29.1 (fixes only; every one a failing test first)
 
-- **N-1. High, real (a 2.27.1 regression). The plan gate does not see shell tools when the hooks run merged.** `gate.mjs`'s
+**Done in 2.29.1 (2026-11-29): N-1 to N-6.** Not covered: a kit run from a plain clone (`--plugin-dir`) still honours test
+switches when a project sets NODE_TEST_CONTEXT, since only the cache and marketplace folders mark an installed copy.
+
+- **[Done 2.29.1] N-1. High, real (a 2.27.1 regression). The plan gate does not see shell tools when the hooks run merged.** `gate.mjs`'s
   pre-tool list runs `plan-gate` for file edits only; the guard alone refuses the same command. Fix: add it to the shell list.
   The test must go through `gate.mjs pre` with no test switch set, for Bash and PowerShell.
-- **N-2. High, real (2.27.1's fix was not enough). Test-only switches can be reached from a project's own settings.** The check
+- **[Done 2.29.1] N-2. High, real (2.27.1's fix was not enough). Test-only switches can be reached from a project's own settings.** The check
   for "is this a test run" trusts one environment value that a project file can set, and the settings-file guard only asks (not
   refuses) for it and for an escaped spelling of the hooks off-switch. The data-folder override has the same weakness. Fix: an
   installed copy never honours a test switch, decided by where the script file sits on disk (under the plugin cache or
   marketplace folders), not by another environment value as the audit proposed; the settings guard parses the JSON before
   matching and refuses the test value and the forced-subagent-model value in `env`.
-- **N-3. Real (a 2.29.0 bug). `craft-check.mjs` skips a whole file that uses one colour token**, so 23 hard-coded colours next to
+- **[Done 2.29.1] N-3. Real (a 2.29.0 bug). `craft-check.mjs` skips a whole file that uses one colour token**, so 23 hard-coded colours next to
   one `var(--color-text)` count as 0. Fix: skip only files that define tokens, or strip the definition lines.
-- **N-4. Real, and wider than reported. Hover and pressed accent colours are never contrast-checked.** Text on the accent falls
+- **[Done 2.29.1] N-4. Real, and wider than reported. Hover and pressed accent colours are never contrast-checked.** Text on the accent falls
   under 4.5:1 in light hover 27, light pressed 69, dark hover 20 and dark pressed 23 of 194 palettes (worst 3.07). The audit blamed
   the colour maths; the cause is the missing check. Also real: `match()` returns one palette for all three options, the preview
   loads one font weight and shows light only, and dark-theme shadows are too faint to see. Fix: every state passes the same
   contrast gate as the base colour (step the mix until it does), three options with three palettes, shadows that read on dark.
-- **N-5. Half real. Backtick spellings in PowerShell pass the database guard and the package guard** (and so the whole gate).
+- **[Done 2.29.1] N-5. Half real. Backtick spellings in PowerShell pass the database guard and the package guard** (and so the whole gate).
   `-EncodedCommand` is overstated: through the gate the safety guard already asks for every encoded command. Fix: both guards
   read PowerShell commands through `shell-lib.mjs`'s PowerShell mode; decode an encoded command once there.
-- **N-6. Real. `icon-check.mjs` accepts a credit that no user can see** (only in the README, only in a code comment, or only in
+- **[Done 2.29.1] N-6. Real. `icon-check.mjs` accepts a credit that no user can see** (only in the README, only in a code comment, or only in
   a hidden folder) and reads only the top `package.json`, so `apps/web/package.json` finds no icon set. Fix: count a credit only
   in files that ship to users; read every workspace's `package.json`.
 - **N-7. Not real, or not run.** "Agents have no turn limit" is false (conductor 200, builder 150). "Fixtures are scanned" and
@@ -858,7 +861,7 @@ What a team hits today (from the code; no second clone was run):
 | D12 | Should the kit ever pick the most expensive model (Fable, about four times Sonnet) by itself? | **Decided by Claude, at the owner's request (2026-11-27):** no. The kit never picks Fable by itself (about four times Sonnet's cost, no evidence it is needed); the owner may always choose it for a session. |
 | D13 | When a project is set up, may the kit set that project's chats to tidy themselves (compact) at 300,000 tokens? Big-context models otherwise wait until about 967,000, and every message before that re-sends everything. | Yes. It is one line in the project's own settings file, inside the yes/no setup already asks. |
 | D14 | Part B of Phase S changes how every feature is built (each one in its own fresh context), and nothing since 2.12.1 has run in a live session. Run one trial build after part A first, or build part B now? | Trial first: a problem in the new flow could then not be confused with an older one. If you want it now, it ships with the old flow intact as an automatic fallback and a switch (`"freshContext": false`). |
-| D15 | Audit 5 found six real faults in 2.29.0 (two are safety holes on every computer). Fix all six as 2.29.1 now, or only the safety ones? | Fix all six now; each is small and has a failing test first. |
+| D15 | Audit 5 found six real faults in 2.29.0 (two are safety holes on every computer). Fix all six as 2.29.1 now, or only the safety ones? | Fix all six now; each is small and has a failing test first. **Owner: yes ("Do all and push", 2026-11-29).** |
 | D16 | Two kinds of user: hands-off, and programmers who want to decide more. One plugin with a `control` dial (`hands-off`, `guided`, `hands-on`), or two plugins? | **Claude's choice, not yet the owner's:** one plugin, one dial, default `guided`. The guards are the same at every level. |
 | D17 | May the UI review run on the stronger model (Opus, about twice Sonnet's usage) at design-system setup and at each milestone sweep only? | Yes for those two moments; everyday UI reviews stay on Sonnet. Revisit with the trial's numbers. |
 | D18 | Agencies with several programmers on one repository: a separate plugin, or a team mode in this one? | **Claude's choice, not yet the owner's:** team mode in this plugin (`"team": true`). Write `docs/teams.md` now; build TM-1 to TM-3 after the control dial; call it done only after two clones have tried it. |

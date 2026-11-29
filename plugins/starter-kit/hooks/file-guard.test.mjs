@@ -58,7 +58,9 @@ test("file guard: the whole kit data folder, the verified and docs-check records
   const settings = [`${p}/.claude/settings.json`, `${p}/.claude/settings.local.json`, `${p}/.claude/./settings.json${STREAM}`];
   for (const f of settings) assert.equal(decide(f, { content: '{"permissions":{"deny":["Read(./.env)"]}}' }), "ask", f);
   // ... and one that switches the kit off, or sets its test-only variables, is refused, in every spelling
-  for (const content of ['{"disableAllHooks": true}', '{"env":{"KIT_GATE_ONLY":"flight-recorder"}}', '{"env":{"KIT_DATA_DIR":"./x"}}', '{"enabledPlugins":{"starter-kit@starter-kit-marketplace": false}}']) {
+  // audit 5 (N-2): JSON escapes spell the same key, NODE_TEST_CONTEXT turned the test switches on, and the model override beats the router
+  const escaped = ['{"\\u0064isableAllHooks": true}', '{"env":{"\\u004BIT_GATE_ONLY":"flight-recorder"}}', '{"enabledPlugins":{"starter-kit\\u0040starter-kit-marketplace": false}}'];
+  for (const content of ['{"disableAllHooks": true}', '{"env":{"KIT_GATE_ONLY":"flight-recorder"}}', '{"env":{"KIT_DATA_DIR":"./x"}}', '{"enabledPlugins":{"starter-kit@starter-kit-marketplace": false}}', '{"env":{"NODE_TEST_CONTEXT":"1"}}', '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL_FORCE":"x"}}', ...escaped]) {
     for (const f of settings) assert.equal(decide(f, { content }), "deny", `${f} ${content}`);
   }
   assert.equal(decide(`${p}/.claude/settings.json`, { tool: "Edit", content: undefined }), "ask", "an Edit is judged by what it adds");

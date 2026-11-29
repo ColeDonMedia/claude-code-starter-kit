@@ -4,7 +4,7 @@
 // Run: node icon-check.mjs --project <dir>       Exit 1 when something is BLOCKING.
 //      node icon-check.mjs --list [--role ui|animated|player|brands|emoji|spinner|illustration]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_SET, SETS, setForPackage } from "./icon-sets.mjs";
 
@@ -30,6 +30,7 @@ function* appFiles(root, depth = 0, budget = { n: 4000 }) {
       continue;
     }
     if (st.isDirectory()) {
+      if (n.startsWith(".")) continue; // hidden folders (.cache, .github, .vscode...) never ship to the people using the app
       if (depth < 8) yield* appFiles(p, depth + 1, budget);
     } else if (TEXT.has(extname(n).toLowerCase()) && st.size < 512 * 1024) {
       budget.n--;
@@ -38,14 +39,45 @@ function* appFiles(root, depth = 0, budget = { n: 4000 }) {
   }
 }
 
+// The packages in package.json and, since 2.29.1, in each workspace's own package.json: the `workspaces` field (a list or
+// { packages }), and apps/* and packages/* (the usual pnpm and turborepo layout). Globs: an exact folder or one ending in /*.
+const pkgDeps = (dir) => {
+  const j = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  return { j, names: Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.optionalDependencies }) };
+};
 const deps = (root) => {
+  let top;
   try {
-    const j = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    return Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.optionalDependencies });
+    top = pkgDeps(root);
   } catch {
     return null;
   }
+  const ws = Array.isArray(top.j.workspaces) ? top.j.workspaces : Array.isArray(top.j.workspaces?.packages) ? top.j.workspaces.packages : [];
+  const dirs = new Set();
+  for (const g of [...ws, "apps/*", "packages/*"].filter((g) => typeof g === "string" && !g.startsWith("!") && !g.includes(".."))) {
+    const base = g.replace(/\/\*\*?$/, "");
+    if (base === g) dirs.add(join(root, g));
+    else {
+      try {
+        for (const n of readdirSync(join(root, base))) dirs.add(join(root, base, n));
+      } catch {
+        /* no such folder */
+      }
+    }
+  }
+  const names = [...top.names];
+  for (const d of dirs) {
+    try {
+      names.push(...pkgDeps(d).names);
+    } catch {
+      /* no package.json there */
+    }
+  }
+  return [...new Set(names)];
 };
+
+// Text inside comments is not on screen: /* */, {/* */} and <!-- --> blocks, and // to the end of a line (not the // of a URL).
+const withoutComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/(^|[^:"'`\\/])\/\/[^\n]*/g, "$1");
 
 const designSet = (root) => {
   try {
@@ -84,7 +116,10 @@ export function checkIcons(root) {
     }
   };
   const texts = files.map(read);
-  const shown = files.filter((f) => !RECORDS.test(f)).map(read);
+  // Where a credit counts: not the kit's records, not the root's own docs (README, CHANGELOG and the like are for developers),
+  // and not text inside a comment (2.29.1; before, any of those passed).
+  const rootDoc = (f) => dirname(f) === resolve(root) && /\.(md|txt)$/i.test(f);
+  const shown = files.filter((f) => !RECORDS.test(f) && !rootDoc(f)).map((f) => withoutComments(read(f)));
   for (const x of sets.filter((x) => x.credit === "visible")) {
     const word = x.name.replace(/\s*\(.*$/, "").toLowerCase();
     const credited = shown.some((t) => t.toLowerCase().includes(word) && /cc[ -]?by|creative commons|lordicon\.com/i.test(t));

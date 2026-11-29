@@ -35,7 +35,7 @@ function sandbox() {
   // Approves switches the way the trust script does, in this sandbox's own data folder.
   const approve = (cfg) =>
     spawnSync(process.execPath, ["--input-type=module", "-e", `const t = await import(${JSON.stringify(new URL("../scripts/trust-lib.mjs", import.meta.url).href)}); t.trustEntries(${JSON.stringify(dir)}, t.entriesOf(${JSON.stringify(cfg)}));`], { env, encoding: "utf8" });
-  return { dir, put, write, shell, approvePlan, startEmpty, approve, done: () => [dir, data].forEach((d) => rmSync(d, { recursive: true, force: true })) };
+  return { dir, data, put, write, shell, approvePlan, startEmpty, approve, done: () => [dir, data].forEach((d) => rmSync(d, { recursive: true, force: true })) };
 }
 
 test("a project born in an empty folder gets no app code until a plan exists; setup, records and test config are fine", () => {
@@ -103,6 +103,30 @@ test("shell commands are held to the same rule: redirects, PowerShell writes and
     assert.equal(s.approvePlan().status, 0);
     assert.equal(s.shell("npm create vite@latest app"), "allow");
     assert.equal(s.shell("cat > src/server.js <<EOF\nx\nEOF"), "allow");
+  } finally {
+    s.done();
+  }
+});
+
+// Audit 5 (N-1): the tests above run the plan gate alone (or forced through the gate with KIT_GATE_ONLY), so they never saw that
+// the merged gate left it out for shell tools. This one runs the real `gate.mjs pre` with its own choice of hooks.
+test("the merged gate runs the plan gate for shell commands too (Bash and PowerShell)", () => {
+  const s = sandbox();
+  try {
+    s.startEmpty();
+    s.put("CLAUDE.md", "<!-- starter-kit:managed -->\n");
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: s.dir, KIT_DATA_DIR: s.data, STARTER_KIT_FLIGHT_DIR: join(s.data, "flight") };
+    delete env.KIT_GATE_ONLY;
+    const pre = (command, tool) => {
+      const r = spawnSync(process.execPath, [join(HERE, "gate.mjs"), "pre"], { input: JSON.stringify({ cwd: s.dir, session_id: "s", hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command } }), encoding: "utf8", env });
+      return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "allow";
+    };
+    for (const tool of ["Bash", "PowerShell"]) {
+      assert.equal(pre("echo hi > src/app.js", tool), "deny", `${tool}: a redirect into app code`);
+      assert.equal(pre("npm create vite@latest app", tool), "deny", `${tool}: a scaffolder`);
+    }
+    assert.equal(pre("Set-Content src/app.js 'x'", "PowerShell"), "deny");
+    assert.equal(pre("ls src", "Bash"), "allow");
   } finally {
     s.done();
   }

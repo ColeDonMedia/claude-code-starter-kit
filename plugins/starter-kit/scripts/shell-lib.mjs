@@ -262,8 +262,18 @@ export function commandWord(tokens, depth = 0) {
   return { cmd, args };
 }
 
-// Every command in a command line, including those inside `bash -c "..."`, `powershell -Command ...`, `cmd /c`, `eval` and
-// `Invoke-Expression`, each as { cmd, args }. Three levels deep at most.
+// The command a PowerShell start runs when given as base64 (the EncodedCommand flag, or its short forms enc, e, ec):
+// decoded from UTF-16LE, or null.
+// Since 2.29.1 the guards that read commands (database, package) look inside it; the safety guard asks about it anyway.
+export function encodedScript(args) {
+  const k = args.findIndex((a) => /^-(e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)$/i.test(a));
+  if (k < 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(args[k + 1] ?? "")) return null;
+  const text = Buffer.from(args[k + 1], "base64").toString("utf16le");
+  return text.trim() ? text : null;
+}
+
+// Every command in a command line, including those inside `bash -c "..."`, `powershell -Command ...` (or base64-encoded),
+// `cmd /c`, `eval` and `Invoke-Expression`, each as { cmd, args }. Three levels deep at most.
 export function commandsIn(text, ps = false, depth = 0) {
   const out = [];
   if (depth > 3 || typeof text !== "string") return out;
@@ -275,6 +285,8 @@ export function commandsIn(text, ps = false, depth = 0) {
     if (cmd === "powershell" || cmd === "pwsh") {
       const k = args.findIndex((a) => /^-(c|co|com|comm|comma|comman|command)$/i.test(a));
       if (k >= 0 && args[k + 1]) out.push(...commandsIn(args.slice(k + 1).join(" "), true, depth + 1));
+      const decoded = encodedScript(args);
+      if (decoded) out.push(...commandsIn(decoded, true, depth + 1));
     } else if (SHELLS.has(cmd)) {
       const script = shellScript(args);
       if (script) out.push(...commandsIn(script, false, depth + 1));

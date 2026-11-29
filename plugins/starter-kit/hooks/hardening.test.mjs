@@ -107,6 +107,22 @@ test("blocks installing a package that does not exist, and says why", () => {
   assert.match(d.permissionDecisionReason, /invent/);
 });
 
+// Audit 5 (N-5): a backtick inside a PowerShell word, or a base64 -EncodedCommand, hid the install from the package guard.
+test("PowerShell spellings of an install are read the PowerShell way", () => {
+  const enc = (s) => Buffer.from(s, "utf16le").toString("base64");
+  assert.deepEqual(parseInstalls("npm i`nstall totally-invented-pkg", true).flatMap((i) => i.names), ["totally-invented-pkg"]);
+  assert.deepEqual(parseInstalls(`powershell -EncodedCommand ${enc("npm install totally-invented-pkg")}`).flatMap((i) => i.names), ["totally-invented-pkg"]);
+  assert.deepEqual(parseInstalls(`pwsh -enc ${enc("Get-Date")}`), []);
+  const t = tmp();
+  try {
+    const fx = t.put("fx.json", JSON.stringify({ "npm:totally-invented-pkg": { exists: false } }));
+    const d = decision(run(PKG, { tool_name: "PowerShell", tool_input: { command: "npm i`nstall totally-invented-pkg" } }, { CLAUDE_PROJECT_DIR: t.dir, KIT_REGISTRY_FIXTURE: fx }));
+    assert.equal(d.permissionDecision, "deny", "the hook reads a PowerShell tool's command the PowerShell way");
+  } finally {
+    t.cleanup();
+  }
+});
+
 test("asks about brand-new, barely used or script-running packages; allows established ones", () => {
   assert.equal(pkgRun("npm i shiny-new", { "npm:shiny-new": { exists: true, ageDays: 2, weekly: 12000, hasRepo: true } }).permissionDecision, "ask");
   assert.equal(pkgRun("pip install tiny-lib", { "pypi:tiny-lib": { exists: true, ageDays: 900, weekly: 20, hasRepo: true } }).permissionDecision, "ask");

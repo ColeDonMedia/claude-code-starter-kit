@@ -175,14 +175,21 @@ export function match(query, limit = 3) {
   const ranked = search("styles", query, 30).map((x) => ({ ...x, score: x.score + (recommended.includes(x.item) ? 10 : 0) }));
   for (const s of recommended) if (!ranked.some((x) => x.item === s)) ranked.push({ item: s, score: 10 });
   ranked.sort((a, b) => b.score - a.score);
-  const paletteFor = () => {
-    const exact = product ? lib.palettes.find((p) => p["Product Type"] === product["Product Type"]) : null;
-    if (exact && paletteChecks(exact).every((c) => c.ok)) return exact;
-    return search("palettes", query, 20).map((x) => x.item).find((p) => paletteChecks(p).every((c) => c.ok)) ?? exact ?? lib.palettes.find((p) => paletteChecks(p).every((c) => c.ok));
+  // Each option gets its own readable palette (until 2.29.1 all three shared one): the product's own palette first, then the
+  // best matches for the words, then those for the option's style, then any readable one.
+  const passes = (p) => paletteChecks(p).every((c) => c.ok);
+  const exact = product ? lib.palettes.find((p) => p["Product Type"] === product["Product Type"]) : null;
+  const byQuery = search("palettes", query, 20).map((x) => x.item);
+  const usedPalettes = new Set();
+  const paletteFor = (style) => {
+    const options = [exact, ...byQuery, ...search("palettes", `${style.Keywords} ${style["Best For"]}`, 20).map((x) => x.item), ...lib.palettes];
+    const p = options.find((x) => x && passes(x) && !usedPalettes.has(x.No)) ?? exact ?? lib.palettes.find(passes);
+    usedPalettes.add(p?.No);
+    return p;
   };
-  const palette = paletteFor();
   const used = new Set();
   return ranked.slice(0, limit).map(({ item: style, score }) => {
+    const palette = paletteFor(style);
     const fonts = search("fonts", `${query} ${style.Keywords} ${style["Style Category"]}`, 10).map((x) => x.item).find((f) => !used.has(f.No)) ?? lib.fonts[0];
     used.add(fonts?.No);
     return { style, palette, fonts, product, score, why: [product ? `suits "${product["Product Type"]}"` : null, recommended.includes(style) ? "recommended for that kind of product" : null, `matches: ${words(style["Best For"]).filter((w) => words(query).includes(w)).slice(0, 4).join(", ") || "the style words"}`].filter(Boolean) };
@@ -286,13 +293,19 @@ export function designMd({ style, palette, fonts }, refs = "") {
   return { text: L.filter((x, i) => x !== "" || L[i - 1] !== "").join("\n"), changed };
 }
 
+// Hover and pressed accents move AWAY from the on-accent text colour (darker under light text, lighter under dark text), so the
+// button's label only gains contrast as it is pressed. Until 2.29.1 they moved toward the page's text colour, which on a dark
+// accent with white text made the hover state fail 4.5:1 (audit 5, N-4).
+const lighter = (a, b) => contrast(a, "#000000") > contrast(b, "#000000");
+const stateOf = (q, t) => mix(q.Primary, lighter(q["On Primary"], q.Primary) ? "#000000" : "#ffffff", t);
+
 export function tokensCss({ style, palette, fonts }) {
   const { palette: p } = safePalette(palette);
   const v = varsOf(style);
   const { palette: dk } = darkPalette(p);
   const colors = (q, ind) => [
     ["bg", q.Background], ["surface", q.Card], ["text", q.Foreground], ["muted", q["Muted Foreground"]], ["accent", q.Primary],
-    ["accent-hover", mix(q.Primary, q.Foreground, 0.14)], ["accent-active", mix(q.Primary, q.Foreground, 0.26)],
+    ["accent-hover", stateOf(q, 0.14)], ["accent-active", stateOf(q, 0.26)],
     ["on-accent", q["On Primary"]], ["secondary", q.Secondary], ["highlight", q.Accent], ["border", q.Border],
     ["input-border", HEX.test(q.Border ?? "") ? ensureContrast(q.Border, q.Background, 3).hex : q["Muted Foreground"]],
     ["focus", q.Ring], ["error", q.Destructive],
@@ -301,8 +314,9 @@ export function tokensCss({ style, palette, fonts }) {
   const shadows = (a) => `  --shadow-sm: 0 1px 2px rgb(0 0 0 / ${a[0]}), 0 1px 3px rgb(0 0 0 / ${a[1]});
   --shadow-md: 0 2px 4px rgb(0 0 0 / ${a[2]}), 0 8px 16px rgb(0 0 0 / ${a[3]});
   --shadow-lg: 0 4px 8px rgb(0 0 0 / ${a[4]}), 0 20px 40px rgb(0 0 0 / ${a[5]});`;
-  // Dark shadows are weaker than the light ones: depth in the dark theme comes from lighter surfaces.
-  const darkBlock = (sel, ind) => `${ind}${sel} {\n${colors(dk, ind + "  ")}\n${shadows([0.03, 0.02, 0.03, 0.04, 0.03, 0.05]).replace(/^/gm, ind)}\n${ind}}`;
+  // Dark shadows are stronger than the light ones: on a near-black page a faint shadow is invisible (until 2.29.1 they were
+  // 0.02 to 0.05). Depth in the dark theme still comes mostly from lighter surfaces; the shadow only marks the edge.
+  const darkBlock = (sel, ind) => `${ind}${sel} {\n${colors(dk, ind + "  ")}\n${shadows([0.3, 0.2, 0.3, 0.35, 0.35, 0.45]).replace(/^/gm, ind)}\n${ind}}`;
   return `:root {
   color-scheme: light dark;
 ${colors(p, "  ")}
@@ -335,19 +349,25 @@ ${darkBlock(':root[data-theme="dark"]', "")}
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export function previewHtml(combos) {
-  const cards = combos.map((c, i) => {
-    const { palette: p } = safePalette(c.palette);
-    return `<section style="background:${p.Background};color:${p.Foreground};border:1px solid ${p.Border};border-radius:12px;padding:24px;margin:16px 0">
-<p style="color:${p["Muted Foreground"]};margin:0">Option ${i + 1}</p>
-<h2 style="font-family:'${esc(c.fonts["Heading Font"])}',serif;margin:.2em 0">${esc(c.style["Style Category"])}</h2>
+  // Each option in its light theme and, below it, the dark theme the kit derives (since 2.29.1).
+  const card = (c, p, label) => `<section style="background:${p.Background};color:${p.Foreground};border:1px solid ${p.Border};border-radius:12px;padding:24px;margin:16px 0">
+<p style="color:${p["Muted Foreground"]};margin:0">${label}</p>
+<h2 style="font-family:'${esc(c.fonts["Heading Font"])}',serif;font-weight:600;margin:.2em 0">${esc(c.style["Style Category"])}</h2>
 <p style="font-family:'${esc(c.fonts["Body Font"])}',sans-serif">${esc(c.style.Keywords)}</p>
 <p style="color:${p["Muted Foreground"]}">Fonts: ${esc(c.fonts["Heading Font"])} + ${esc(c.fonts["Body Font"])}. Palette: ${esc(c.palette["Product Type"])}.</p>
-<button style="background:${p.Primary};color:${p["On Primary"]};border:0;border-radius:8px;padding:12px 20px;font-size:16px">Primary action</button>
+<button style="background:${p.Primary};color:${p["On Primary"]};border:0;border-radius:8px;padding:12px 20px;font-size:16px;font-weight:500">Primary action</button>
 <button style="background:transparent;color:${p.Foreground};border:1px solid ${p.Border};border-radius:8px;padding:12px 20px;font-size:16px;margin-left:8px">Secondary</button>
 <div style="display:flex;gap:8px;margin-top:16px">${["Background", "Card", "Primary", "Secondary", "Accent", "Destructive"].map((k) => `<span title="${k}" style="width:40px;height:40px;border-radius:8px;border:1px solid ${p.Border};background:${p[k]}"></span>`).join("")}</div>
 </section>`;
+  const cards = combos.map((c, i) => {
+    const { palette: p } = safePalette(c.palette);
+    return `${card(c, p, `Option ${i + 1}`)}\n${card(c, darkPalette(p).palette, `Dark theme of option ${i + 1}`)}`;
   });
-  const families = [...new Set(combos.flatMap((c) => [c.fonts["Heading Font"], c.fonts["Body Font"]]))].map((f) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}`).join("&");
+  // The library's own Google Fonts address per pairing names the weights each font really has (css2 refuses a weight a
+  // font lacks), so the preview shows the fonts as they will look, not at regular weight only.
+  const fromUrl = (c) => (String(c.fonts["Google Fonts URL"] ?? "").split("?")[1] ?? "").split("&").filter((s) => /^family=/.test(s));
+  const plain = (c) => [c.fonts["Heading Font"], c.fonts["Body Font"]].map((f) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}`);
+  const families = [...new Set(combos.flatMap((c) => (fromUrl(c).length ? fromUrl(c) : plain(c))))].map(esc).join("&");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design options</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${families}&display=swap"></head>
 <body style="font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px"><h1>Design options</h1><p>Pick the one that feels closest; everything can be adjusted after.</p>${cards.join("\n")}</body></html>`;

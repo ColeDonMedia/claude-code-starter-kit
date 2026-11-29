@@ -170,8 +170,11 @@ export function checkCraft(root) {
     const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch)\(\s*[\d.]/gi;
     const perFile = new Map();
     for (const f of files) {
-      if (/--color-/.test(f.text) || /^tailwind\.config\./i.test(f.rel.split(/[\\/]/).pop())) continue;
-      const n = [...f.text.matchAll(literal)].filter((m) => m[0][0] !== "#" || f.text[m.index - 1] !== "&").length;
+      if (/^tailwind\.config\./i.test(f.rel.split(/[\\/]/).pop())) continue;
+      // Custom-property definitions (--color-x: #123) are the token file's job and never count; every other literal does,
+      // also in a file that uses a token somewhere (until 2.29.1 one var(--color-...) hid the whole file).
+      const text = f.text.replace(/--[\w-]+\s*:[^;}]*/g, "");
+      const n = [...text.matchAll(literal)].filter((m) => m[0][0] !== "#" || text[m.index - 1] !== "&").length;
       if (n) perFile.set(f.rel, n);
     }
     const total = [...perFile.values()].reduce((a, b) => a + b, 0);

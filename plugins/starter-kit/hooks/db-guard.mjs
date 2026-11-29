@@ -29,7 +29,12 @@ try {
 }
 if (switchedOff(root, cfg, "auto", "dbGuard")) process.exit(0);
 
-const a = assessDbCommand(command, root);
+// A PowerShell command is read both ways and the stricter answer counts (2.29.1): `p`sql` is psql to PowerShell only, while
+// a reading that is wrong for this shell can still only add a refusal, never remove one. A terminal connector on Windows is
+// PowerShell too, as in the safety guard.
+const ps = input?.tool_name === "PowerShell" || (process.platform === "win32" && /^mcp__.+__run_in_terminal$/.test(String(input?.tool_name ?? "")));
+const RANK = { allow: 0, ask: 1, deny: 2 };
+const a = [assessDbCommand(command, root), ...(ps ? [assessDbCommand(command, root, true)] : [])].reduce((x, y) => (RANK[y.decision] > RANK[x.decision] ? y : x));
 if (a.decision === "allow") process.exit(0);
 const reason =
   a.decision === "deny"

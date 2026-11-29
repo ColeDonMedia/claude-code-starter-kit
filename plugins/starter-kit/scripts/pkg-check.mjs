@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { commandsIn, SHELLS } from "./shell-lib.mjs";
+import { isInstalledCopy } from "./test-env.mjs";
 
 const DAY = 86_400_000;
 
@@ -58,9 +59,10 @@ function commandsDeep(text, ps = false, depth = 0) {
 }
 
 // Returns [{ eco, names: [..], nonRegistry: [..], customRegistry: [..] }] for each install command found.
-export function parseInstalls(command) {
+// ps: read the command the PowerShell way (a PowerShell tool's command; see shell-lib's parse).
+export function parseInstalls(command, ps = false) {
   const out = [];
-  for (const { cmd, args } of commandsDeep(command)) {
+  for (const { cmd, args } of commandsDeep(command, ps)) {
     let bin = cmd;
     let a0 = args;
     if (bin === "npx" && a0.length) {
@@ -147,7 +149,7 @@ const timeout = () => AbortSignal.timeout(4000);
 // The registry can be replaced by a fixture file, for tests only: node's test runner sets NODE_TEST_CONTEXT in the processes it
 // starts, so a stray KIT_REGISTRY_FIXTURE in a real session cannot make every package look fine.
 export function fixturePath(env = process.env) {
-  return env.KIT_REGISTRY_FIXTURE && env.NODE_TEST_CONTEXT ? env.KIT_REGISTRY_FIXTURE : null;
+  return env.KIT_REGISTRY_FIXTURE && env.NODE_TEST_CONTEXT && !isInstalledCopy(import.meta.url) ? env.KIT_REGISTRY_FIXTURE : null;
 }
 
 export async function lookup(eco, name) {

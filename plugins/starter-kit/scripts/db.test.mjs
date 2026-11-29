@@ -138,6 +138,26 @@ test("the hook denies with a message that never repeats credentials, and its off
   }
 });
 
+// Audit 5 (N-5): the guard read every command the Bash way, so PowerShell's own spellings (a backtick inside a word, a
+// base64 -EncodedCommand) hid the client from it.
+test("PowerShell spellings of a remote database command are read the PowerShell way", () => {
+  const p = dir();
+  try {
+    const url = ["postgres:", "//app:dummypw9@", "db.prod.example.com", ":5432/app"].join("");
+    const enc = (s) => Buffer.from(s, "utf16le").toString("base64");
+    assert.equal(assessDbCommand("p`sql " + url, null, true).decision, "deny", "backtick");
+    assert.equal(assessDbCommand(`powershell -EncodedCommand ${enc("psql " + url)}`).decision, "deny", "encoded, started from Bash");
+    assert.equal(assessDbCommand(`pwsh -enc ${enc("psql " + url)}`, null, true).decision, "deny", "encoded, short flag");
+    assert.equal(assessDbCommand(`powershell -EncodedCommand ${enc("Get-Date")}`).decision, "allow");
+    const run = (tool_name, command) => JSON.parse(spawnSync(process.execPath, [GUARD], { input: JSON.stringify({ tool_name, tool_input: { command }, cwd: p.d }), env: { ...process.env, CLAUDE_PROJECT_DIR: p.d, KIT_DATA_DIR: join(p.d, "kitdata") }, encoding: "utf8" }).stdout || '{"hookSpecificOutput":{"permissionDecision":"allow"}}').hookSpecificOutput.permissionDecision;
+    assert.equal(run("PowerShell", "p`sql " + url), "deny", "the hook reads a PowerShell tool's command the PowerShell way");
+    assert.equal(run("PowerShell", `psql ${url}`), "deny", "and still the plain way");
+    assert.equal(run("PowerShell", "Get-ChildItem"), "allow");
+  } finally {
+    p.done();
+  }
+});
+
 // ---- migration check ----
 const ids = (f, t) => checkMigration(f, t).map((x) => `${x.level}:${x.id}`);
 test("each dangerous migration pattern is caught, in SQL and in the common frameworks", () => {

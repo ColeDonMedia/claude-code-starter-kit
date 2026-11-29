@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.0 (2026-11-28)
+## State at version 2.29.1 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -14,22 +14,22 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.29.0 (owner: "super polished" front ends): `rules/craft.md`, DESIGN.md's working sections in the builder's context pack,
-  dark theme and craft tokens in `style-library.mjs --css`, `craft-check.mjs` (Later only). Unit-tested; untried on a real app.
-- 2.28.0 (owner: "Do all"): icon sets and motion. `icon-sets.mjs` (32 sets, npm names checked), `icon-check.mjs` (run by the
-  UI reviewer and the scan), an Icons section in DESIGN.md, four checklist items. Unit-tested; not tried on a real app yet.
-- 2.27.1 (two audits of 2.27.0; owner said "Fix all"): bypasses closed in the shell reader and both guards, test-only switches
-  need `NODE_TEST_CONTEXT`, check records live in the data folder, plan gate needs `plan-approve.mjs`, off-switches need trust,
-  scanners widened. Fuzz round 8, `env-gates`, `file-guard`, `state-and-timeouts` tests; Windows only (symlink tests skip).
-- 2.27.0 ("Vibe coding gaps"): key-file deny rules, secret, env, bundle, test and access checks run by the scan and `ship-mark.mjs`.
-- 2.26.0 lean code; 2.25.0 guard holes, `shell-lib.mjs`; 2.24.0 cost check; 2.18-2.23 untried live; 2.17.0 conductor: trial 3.
+- 2.29.1 (audit 5; owner: "Do all and push"): N-1 to N-6 fixed, each seen failing first. Plan gate on shell tools when merged;
+  installed copies ignore test switches; PowerShell spellings in the db and package guards; craft-check, style-library states,
+  icon-check credits and workspaces. Tests both ways and validate pass; Windows only.
+- 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
+  `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
+- 2.27.1 (two audits of 2.27.0): bypasses closed in the shell reader and guards; test switches, check records, plan gate and
+  off-switches hardened; fuzz round 8. Windows only (symlink tests skip).
+- 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.18-2.23 untried live; 2.17.0 conductor.
 
 ## Not verified (be honest about this)
+- 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
+  project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
 - 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned.
 - 2.28.0: licenses were read on 2026-11-28 (some from Iconify's listing, marked per row); the credit search is a text match.
-- 2.27.1: not caught: a protected path built in code (`path.join('.claude','settings.json')`) or PowerShell `"a"+'b'`. Whether
-  Claude Code shows the settings.json ask as a prompt in every client. The plan gate's new prompt in a live `/starter-kit:spec`.
-  Some new tests were never seen failing on the old code (most of `state-and-timeouts`, the snapshot path test, the settings ask).
+- 2.27.1: not caught: a protected path built in code, or PowerShell `"a"+'b'`; the settings.json ask in every client; the plan
+  gate's prompt in a live `/starter-kit:spec`; some tests never seen failing on the old code (most of `state-and-timeouts`).
 - 2.27.0: false alarms; `Read(./**/.env)` and Grep/Glob deny rules ("best effort"); try a canary `.env` in a trial (G-6).
 - 2.26.0: leaner or cheaper builds; rule sheets opened. 2.18 on: untried live (M-14, S-12, T-1); macOS/Linux on GitHub only.
 - Monitor and `mcp__*__run_in_terminal` reaching a regex matcher is from the docs, not seen live. V9 and V10 are unchecked.
@@ -43,8 +43,8 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. Audit 5 (plan, 2026-11-29 section; also a control dial and team mode, planned only): N-1 to N-6 are real and unfixed, N-1 and
-   N-2 are live safety holes. Fix as 2.29.1 on the owner's yes (D15).
+0. Audit 5 is fixed in 2.29.1. Still planned only (plan, 2026-11-29 section): the design releases DP-1 to DP-7 (after T-1), the
+   control dial (D16) and team mode (D18). `templates/ui-checkpoint.js` has no dark screenshot or font proof (DP-1).
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. First weekly `recipes` run. 3. `...@stable` follows. 4. V9/V10.
 ## Rules that must not regress

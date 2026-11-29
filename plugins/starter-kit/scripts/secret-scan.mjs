@@ -16,7 +16,9 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 // No import of ./test-env.mjs: install-git-hooks.mjs copies this one file into projects, so it must stand alone.
 // KIT_PRIVATE_TERMS is a test-only switch (node's test runner sets NODE_TEST_CONTEXT); in a real commit it does nothing.
-const testEnv = (name) => (process.env.NODE_TEST_CONTEXT ? process.env[name] : undefined);
+// Never in an installed copy of the kit or the copy in a project's .claude/tools/: a project's settings can set NODE_TEST_CONTEXT.
+const notTestable = /\/(plugins\/(cache|marketplaces)|\.claude\/tools)\//i.test(decodeURIComponent(import.meta.url));
+const testEnv = (name) => (process.env.NODE_TEST_CONTEXT && !notTestable ? process.env[name] : undefined);
 
 // ---------- rules ----------
 // [id, severity, regex, description]. Values are matched case-sensitively unless noted.

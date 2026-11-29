@@ -82,6 +82,35 @@ test("a set that needs a visible credit blocks until the project credits it", ()
   assert.equal(onlyBrief.blocking.length, 1, "the design brief is not a credit people see");
 });
 
+// Audit 5 (N-6): a credit in the README, in a code comment or in a hidden folder passed, though no one using the app sees it;
+// and a monorepo's icon set in apps/web/package.json was never found.
+test("only a credit people can see counts, and workspace package.json files are read", () => {
+  const solar = { "@iconify-json/solar": "1" };
+  const credit = "Icons: Solar by 480 Design, CC BY 4.0";
+  for (const [where, files] of [
+    ["README only", { "README.md": credit, "src/a.js": "x" }],
+    ["a code comment only", { "src/a.js": `// ${credit}\nexport const a = 1;\n` }],
+    ["a block comment only", { "src/a.tsx": `/* ${credit} */\nexport const A = () => null;\n` }],
+    ["an HTML comment only", { "index.html": `<!-- ${credit} -->\n<p>Hi</p>\n` }],
+    ["a hidden folder only", { "src/a.js": "x", ".cache/page.html": `<p>${credit}</p>` }],
+  ]) assert.equal(checkIcons(project(solar, files)).blocking.length, 1, where);
+  assert.deepEqual(checkIcons(project(solar, { "src/About.tsx": `const url = "https://example.com"; // a link\nexport const About = () => <p>${credit}</p>;\n` })).blocking, [], "a credit on screen still counts next to a comment");
+  assert.deepEqual(checkIcons(project(solar, { "docs/credits.md": credit })).blocking, [], "a docs page below the root can be shown");
+  const mono = (rootPkg) => {
+    const d = project(null, { "apps/web/package.json": JSON.stringify({ dependencies: solar }), "apps/web/src/a.js": "x" });
+    writeFileSync(join(d, "package.json"), JSON.stringify(rootPkg));
+    return checkIcons(d);
+  };
+  assert.deepEqual(mono({ name: "root" }).sets, ["solar"], "apps/* is looked in");
+  assert.equal(mono({ name: "root" }).blocking.length, 1);
+  const ws = project(null, { "web/package.json": JSON.stringify({ dependencies: { "lucide-react": "1" } }) });
+  writeFileSync(join(ws, "package.json"), JSON.stringify({ workspaces: ["web"] }));
+  assert.deepEqual(checkIcons(ws).sets, ["lucide"], "the workspaces field is followed");
+  const wsObj = project(null, { "libs/ui/package.json": JSON.stringify({ dependencies: { "lucide-react": "1" } }) });
+  writeFileSync(join(wsObj, "package.json"), JSON.stringify({ workspaces: { packages: ["libs/*"] } }));
+  assert.deepEqual(checkIcons(wsObj).sets, ["lucide"], "workspaces given as { packages }");
+});
+
 test("an unmaintained set, a set DESIGN.md does not name, and motion without reduce-motion code are LATER", () => {
   const old = checkIcons(project({ "react-feather": "2" }));
   assert.ok(old.later.some((l) => /Feather/.test(l) && /Lucide/.test(l)), old.later.join("\n"));

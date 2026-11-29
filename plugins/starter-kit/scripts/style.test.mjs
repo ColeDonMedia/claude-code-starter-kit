@@ -125,6 +125,46 @@ test("dark theme: every palette gets a dark twin that passes every pair, is dark
   assert.ok(n >= 20);
 });
 
+// Audit 5 (N-4): hover and pressed were mixed toward the text colour, which on a dark accent with white text made the button
+// LESS readable on hover; every option shared one palette; the preview had no dark version and loaded regular weights only;
+// dark shadows (0.02 to 0.05) were invisible on a near-black background.
+test("accent hover and pressed only ever gain contrast with on-accent text, in every palette, light and dark", () => {
+  const lib = loadLibrary();
+  const grab = (block, k) => new RegExp(`--color-${k}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1];
+  for (const palette of lib.palettes) {
+    const css = tokensCss({ style: lib.styles[0], palette, fonts: lib.fonts[0] });
+    const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"]'));
+    for (const [name, block] of [["light", light], ["dark", dark]]) {
+      const on = grab(block, "on-accent");
+      const [rest, hover, active] = ["accent", "accent-hover", "accent-active"].map((k) => contrast(grab(block, k), on));
+      assert.ok(hover >= 4.5 && active >= 4.5, `palette ${palette.No} ${name}: hover ${hover.toFixed(2)}, pressed ${active.toFixed(2)}`);
+      assert.ok(hover >= rest - 0.01 && active >= hover - 0.01, `palette ${palette.No} ${name}: ${rest.toFixed(2)} -> ${hover.toFixed(2)} -> ${active.toFixed(2)}`);
+    }
+  }
+});
+
+test("each option gets its own palette; the preview shows each in dark too and loads the real weights", () => {
+  for (const q of ["project management dashboard for teams", "luxury fashion boutique storefront", "wellness meditation app, calm"]) {
+    const m = match(q, 3);
+    assert.equal(new Set(m.map((c) => c.palette.No)).size, 3, `${q}: ${m.map((c) => c.palette.No).join(",")}`);
+    assert.ok(m.every((c) => paletteChecks(c.palette).every((x) => x.ok)), q);
+    const html = previewHtml(m);
+    for (const c of m) assert.ok(html.toLowerCase().includes(darkPalette(safePalette(c.palette).palette).palette.Background.toLowerCase()), `${q}: option's dark background shown`);
+    assert.match(html, /fonts\.googleapis\.com\/css2\?[^"]*wght@/, "weights are loaded");
+    assert.match(html, /Dark/);
+  }
+});
+
+test("dark shadows are strong enough to see on a near-black background", () => {
+  const css = tokensCss(match("wellness meditation app, calm")[0]);
+  const alphas = (block) => [...block.matchAll(/rgb\(0 0 0 \/ ([\d.]+)\)/g)].map((m) => Number(m[1]));
+  const light = alphas(css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)")));
+  const dark = alphas(css.slice(css.indexOf(':root[data-theme="dark"]')));
+  assert.equal(dark.length, 6);
+  dark.forEach((a, i) => assert.ok(a > light[i] && a >= 0.2, `dark shadow ${i}: ${a} (light ${light[i]})`));
+});
+
 test("tokens carry the dark theme, state colours, type, radius, shadow and motion scales", () => {
   const c = match("wellness meditation app, calm")[0];
   const css = tokensCss(c);

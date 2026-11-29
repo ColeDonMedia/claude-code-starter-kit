@@ -33,7 +33,11 @@ try {
 }
 if (switchedOff(root, cfg, "auto", "packageGuard")) process.exit(0);
 
-const installs = parseInstalls(command);
+// A PowerShell command is read both ways and every install either reading finds is checked (2.29.1): `npm i`nstall x` is an
+// install to PowerShell only. A terminal connector on Windows is PowerShell too, as in the safety guard.
+const ps = input?.tool_name === "PowerShell" || (process.platform === "win32" && /^mcp__.+__run_in_terminal$/.test(String(input?.tool_name ?? "")));
+const seen = new Set();
+const installs = [...parseInstalls(command), ...(ps ? parseInstalls(command, true) : [])].filter((i) => !seen.has(JSON.stringify(i)) && seen.add(JSON.stringify(i)));
 if (!installs.length) process.exit(0);
 
 const MAX_LOOKUPS = 8;

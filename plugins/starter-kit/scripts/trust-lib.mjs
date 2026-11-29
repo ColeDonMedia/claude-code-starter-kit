@@ -10,7 +10,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 // Not imported from test-env.mjs: the safety guard loads this file, and its import list is audited (vet-scan.test.mjs).
-const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT);
+// The same rule as test-env.mjs: a project's settings can set NODE_TEST_CONTEXT, so an installed copy never honours it.
+const INSTALLED = /\/plugins\/(cache|marketplaces)\//i.test(decodeURIComponent(import.meta.url));
+const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT) && !INSTALLED;
 
 // KIT_DATA_DIR moves the data folder for the unit tests. In a real session a project's own settings can set environment
 // variables, so a value that points inside the project (or the working folder) is ignored there: a project must not ship its
@@ -42,7 +44,7 @@ const within = (child, parent) => {
 export function dataDir() {
   const fallback = join(homedir(), ".claude", "plugins", "data", "starter-kit");
   const set = process.env.KIT_DATA_DIR;
-  if (!set) return fallback;
+  if (!set || INSTALLED) return fallback; // since 2.29.1 an installed copy keeps its approvals and markers in one place only
   if (inTestRun()) return set;
   const guarded = [process.env.CLAUDE_PROJECT_DIR, process.cwd()].filter(Boolean);
   return guarded.some((g) => within(set, g)) ? fallback : set;

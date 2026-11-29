@@ -112,6 +112,14 @@ test("5: the token file (it defines --color- variables) is not counted", () => {
   assert.ok(!has(r, /hard-coded/i), r.join("\n"));
 });
 
+// Audit 5 (N-3): a file was skipped whole when it merely used one var(--color-...), so 23 literal colours next to it counted 0.
+test("5: a component file that uses one token still has its literal colours counted; definitions never are", () => {
+  const hexes = Array.from({ length: 23 }, (_, i) => `.c${i} { color: #${(0x112233 + i * 0x010101).toString(16)}; }`).join("\n");
+  assert.equal(checkCraft(project({ ...CLEAN, "src/Card.css": `.card { color: var(--color-ink); }\n${hexes}\n` })).counts["hard-coded-colours"], 23);
+  const mixed = `:root { --color-x: #123456; --shadow-1: 0 1px 2px rgba(0,0,0,.1) }\n.a { color: #abcdef; }\n`;
+  assert.equal(checkCraft(project({ ...CLEAN, "src/Mixed.css": mixed })).counts["hard-coded-colours"], 1, "only the use outside a definition");
+});
+
 test("6: one shadow used 8 or more times and no other", () => {
   const one = Array.from({ length: 8 }, (_, i) => `.s${i}{box-shadow:0 1px 3px rgba(0,0,0,.2)}`).join("\n");
   assert.ok(has(later({ ...CLEAN, "s.css": one }), /shadow/i));

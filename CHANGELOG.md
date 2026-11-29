@@ -4,6 +4,22 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.1] — 2026-11-29
+Audit 5 of 2.29.0: six real faults fixed (owner: "Do all and push"). Each fix began as a failing test.
+- **Plan gate on shell tools (N-1).** When the hooks ran merged through `gate.mjs`, the plan gate saw file edits only. It now
+  runs for Bash, PowerShell, Monitor and run_in_terminal too.
+- **Test switches (N-2).** A copy of the kit installed under the plugins cache or marketplace folders never honours a test-only
+  switch or the data-folder override, whatever the environment says. The settings-file guard also reads `\u` escapes and refuses
+  `NODE_TEST_CONTEXT` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` in a project's `env`.
+- **PowerShell spellings (N-5).** The database and package guards read a PowerShell command the PowerShell way as well, and
+  `shell-lib.mjs` decodes an encoded command once so every guard sees what it runs.
+- **`craft-check.mjs` (N-3)** no longer skips a file because it uses one colour token; only token definitions are left out.
+- **`style-library.mjs` (N-4).** Hover and pressed accents pass the same contrast check as the base colour in light and dark;
+  the three options each get their own palette; the preview shows each option's dark theme and loads the real font weights;
+  dark shadows are strong enough to see.
+- **`icon-check.mjs` (N-6).** A credit counts only where people see it (not the root README, a code comment or a hidden
+  folder). Workspace `package.json` files (the `workspaces` field, `apps/*`, `packages/*`) are read too.
+
 ## [2.29.0] — 2026-11-28
 Design craft: the owner asked for polished, premium-looking front ends. Researched first (WCAG 2.2, Vercel's Web Interface
 Guidelines, Radix Colors, Emil Kowalski on motion, Anthropic's frontend-design skill), then built on what the kit already had.

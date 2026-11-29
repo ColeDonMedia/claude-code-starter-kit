@@ -113,7 +113,11 @@ let reason = `Blocked by the starter-kit file guard: ${hit[1]}`;
 if (hit[2] === "settings") {
   const ti = input.tool_input ?? {};
   const added = [ti.content, ti.new_string, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])].filter((s) => typeof s === "string").join("\n");
-  const switchesOff = /disableAllHooks|\b(KIT|STARTER_KIT)_[A-Z_]+\b|"starter-kit@[^"]*"\s*:\s*false/.test(added);
+  // JSON lets a key be spelled with escapes ("disableAllHooks"), so the check reads the text with them decoded too (2.29.1).
+  const decoded = added.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  // NODE_TEST_CONTEXT turned the kit's test switches on; CLAUDE_CODE_SUBAGENT_MODEL_FORCE overrides every agent's chosen model.
+  const off = /disableAllHooks|\b(KIT|STARTER_KIT)_[A-Z_]+\b|\bNODE_TEST_CONTEXT\b|\bCLAUDE_CODE_SUBAGENT_MODEL_FORCE\b|"starter-kit@[^"]*"\s*:\s*false/;
+  const switchesOff = off.test(added) || off.test(decoded);
   if (!switchesOff) {
     decision = "ask";
     reason = "Starter kit: this changes the project's Claude Code settings (permissions), which belong to the owner. Check the change before you allow it.";

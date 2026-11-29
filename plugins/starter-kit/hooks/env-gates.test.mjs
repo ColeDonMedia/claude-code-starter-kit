@@ -88,6 +88,28 @@ const run = (gate, mode, payload) => {
   const data = tmp("brokendata-");
   return spawnSync(process.execPath, [gate, mode], { input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: data, STARTER_KIT_FLIGHT_DIR: data, CLAUDE_PROJECT_DIR: data } });
 };
+// Audit 5 (N-2): a project's settings can set NODE_TEST_CONTEXT as well, which made every switch above reachable again. An
+// installed copy (Claude Code keeps plugins under ~/.claude/plugins/cache/) never honours one. Run against a copy of the kit there.
+test("an installed copy of the kit ignores the test switches even when NODE_TEST_CONTEXT is set", () => {
+  const home = tmp("envinst-");
+  const kit = join(home, ".claude", "plugins", "cache", "starter-kit-marketplace", "starter-kit", "9.9.9");
+  for (const part of ["hooks", "scripts", "library"]) cpSync(join(HERE, "..", part), join(kit, part), { recursive: true, filter: (f) => !f.endsWith(".test.mjs") });
+  const proj = tmp("envinst-proj-");
+  const data = tmp("envinst-data-");
+  const terms = join(data, "terms.txt");
+  writeFileSync(terms, "acme-secret-client\n");
+  const forged = realSession({ NODE_TEST_CONTEXT: "child-v8", CLAUDE_PROJECT_DIR: proj, KIT_DATA_DIR: data, STARTER_KIT_FLIGHT_DIR: join(data, "flight"), KIT_GATE_ONLY: "flight-recorder", KIT_PRIVATE_TERMS: terms, KIT_REGISTRY_FIXTURE: terms });
+  const gate = spawnSync(process.execPath, [join(kit, "hooks", "gate.mjs"), "pre"], { input: bash(CANARY), encoding: "utf8", env: forged });
+  assert.match(gate.stdout, /canary ok/, "KIT_GATE_ONLY: every guard still runs");
+  const ask = (file, expr) => spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(join(kit, "scripts", file)).href)}); console.log(JSON.stringify(${expr}));`], { cwd: proj, encoding: "utf8", env: forged }).stdout.trim();
+  assert.notEqual(ask("trust-lib.mjs", "m.dataDir()"), JSON.stringify(data), "KIT_DATA_DIR: the real data folder only");
+  assert.equal(ask("test-env.mjs", "m.testEnv('KIT_GATE_ONLY') ?? null"), "null");
+  assert.equal(ask("secret-scan.mjs", "m.loadPrivateTerms().includes('acme-secret-client')"), "false", "KIT_PRIVATE_TERMS");
+  assert.equal(ask("pkg-check.mjs", "m.fixturePath()"), "null", "KIT_REGISTRY_FIXTURE");
+  // ...and the same file in a checkout of the repo still obeys the test runner, so the suite keeps its switches.
+  assert.equal(spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(join(SCRIPTS, "pkg-check.mjs")).href)}); console.log(JSON.stringify(m.fixturePath()));`], { encoding: "utf8", env: forged }).stdout.trim(), JSON.stringify(terms));
+});
+
 test("pre: a crashed file, plan, model or fetch guard refuses the action; other crashes only warn", () => {
   const cases = [
     ["plan-gate.mjs", { tool_name: "Write", tool_input: { file_path: "a.js", content: "x" } }],

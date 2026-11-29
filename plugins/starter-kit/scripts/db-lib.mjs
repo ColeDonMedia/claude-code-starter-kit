@@ -4,7 +4,7 @@
 // they are never printed or stored.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse, commandWord, SHELLS } from "./shell-lib.mjs";
+import { parse, commandWord, encodedScript, SHELLS } from "./shell-lib.mjs";
 
 const URL_RE = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|sqlserver|mssql|cockroachdb|clickhouse|libsql|cassandra)(?:\+\w+)?:\/\/([^\s'"`]+)/gi;
 const URL_ONE = new RegExp(URL_RE.source, "i"); // not global: a global regex's .test() remembers its position between calls
@@ -94,6 +94,8 @@ export function unitsOf(text, ps = false, depth = 0) {
     if (cmd === "powershell" || cmd === "pwsh") {
       const k = args.findIndex((a) => /^-(c|co|com|comm|comma|comman|command)$/i.test(a));
       if (k >= 0 && args[k + 1]) out.push(...unitsOf(args.slice(k + 1).join(" "), true, depth + 1));
+      const decoded = encodedScript(args);
+      if (decoded) out.push(...unitsOf(decoded, true, depth + 1));
     } else if (SHELLS.has(cmd)) {
       const k = args.findIndex((a) => /^(-c|-command|\/c|\/k)$/i.test(a) || /^-[a-z]*c$/.test(a));
       if (k >= 0 && args[k + 1]) out.push(...unitsOf(args.slice(k + 1).join(" "), false, depth + 1));
@@ -103,9 +105,9 @@ export function unitsOf(text, ps = false, depth = 0) {
   }
   return out;
 }
-const codeUnits = (command) => unitsOf(command).filter((u) => !DATA_CMDS.has(u.cmd));
-export function codePart(command) {
-  return codeUnits(command).map((u) => u.text).join("\n");
+const codeUnits = (command, ps = false) => unitsOf(command, ps).filter((u) => !DATA_CMDS.has(u.cmd));
+export function codePart(command, ps = false) {
+  return codeUnits(command, ps).map((u) => u.text).join("\n");
 }
 
 // The database hosts in the project's own settings that are NOT on this computer. The kit's automatic test runs (after an edit,
@@ -115,8 +117,9 @@ export function remoteDbHosts(root) {
   return [...new Set(envHosts(root).filter((h) => !isLocalHost(h, services)))];
 }
 
-export function assessDbCommand(fullCommand, root = null) {
-  const units = codeUnits(fullCommand);
+// ps: read the command the PowerShell way (a PowerShell tool's command; see shell-lib's parse).
+export function assessDbCommand(fullCommand, root = null, ps = false) {
+  const units = codeUnits(fullCommand, ps);
   const command = units.map((u) => u.text).join("\n");
   const services = root ? composeServices(root) : new Set();
   const remote = [];

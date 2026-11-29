@@ -4,6 +4,46 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.27.1] — 2026-11-28
+Two audits of 2.27.0 (one by Claude, one by another AI) ran the real hooks and found ways around them. The owner said "Fix all".
+Every bypass became a failing test first (fuzz round 8 plus one test file per area). Nothing here adds a feature.
+- **Shell reader** (`scripts/shell-lib.mjs`). Reads `r\m`, `$'rm'`, `env -S "..."`, `bash -c -- "..."`, `$(...)` and backticks
+  inside double quotes, known variables (`$HOME`, `$USERPROFILE`), wrappers (`timeout`, `setsid`, `busybox` ...), git
+  `-c alias.x=push`, `Start-Process` and PowerShell groups. The database and package checks now use it too, so
+  `bash -c "psql <live url>"` and `npm --prefix x install <pkg>` are seen.
+- **Shell guard** (`hooks/safety-guard.mjs`). Asks when a recursive delete's target can't be worked out (it used to pass),
+  catches `--rec`/`--recur`, interpreter code that deletes a computed path, `rsync --delete`, `rm -rf .git`, `chmod -R 777 //`,
+  abbreviated `git reset --har`, `checkout HEAD :/`, `update-ref -d`, any `gc --prune=`, a bare `--force-with-lease`, docker socket
+  and host-namespace mounts, and a multi-statement SQL delete. Any command that names a key file asks unless it only lists, tests,
+  moves or stages it. Writes to the kit's whole data folder, `.claude/last-verified`, `.claude/last-docs-check` and
+  `.claude/settings*.json` are refused however the name is spelled. `Set-Content notes.md 'see last-full-scan docs'` no longer
+  trips the pass-marker rule (it read the text, not the target). PowerShell `-Force` alone is not recursive.
+- **File guard** (`hooks/file-guard.mjs`). Paths are normalised (`./`, `//`, NTFS streams, trailing dots, 8.3 names, junctions)
+  before the check. The kit's whole data folder (with `model-ceiling.json`) and the check records are refused. A change to the
+  project's `.claude/settings.json` asks the owner (setup still merges permissions there); one that adds `disableAllHooks`, the
+  kit's test variables or turns the kit off is refused.
+- **Test-only switches stay in tests.** `KIT_GATE_ONLY` turned every guard off in normal use; it, `KIT_CLAUDE_BIN`,
+  `KIT_AUTOUPDATE_FORCE`, `KIT_PRIVATE_TERMS` and `KIT_REGISTRY_FIXTURE` now work only under node's test runner, and a
+  `KIT_DATA_DIR` inside the project is ignored. The gate refuses (instead of allowing) when the file, plan, model or fetch guard crashes.
+- **Records a project can't forge.** The verified record and the docs-check record moved from the project's `.claude/` into the
+  kit's data folder; a forged `last-verified` let `ship-mark.mjs` skip its checks. ship-mark refuses to run checks against a live
+  database and checks deleted tests from the first commit when there is no earlier release. A check that times out is killed with
+  its whole process tree (Windows left the tests running) and is not re-run until the code changes. Built-in test runners start
+  without a shell.
+- **Plan check** (`hooks/plan-gate.mjs`). Opens only after the owner's yes is recorded (`scripts/plan-approve.mjs`, a permission
+  prompt like `trust.mjs`), not when any ROADMAP.md exists; shell writes and scaffolders (`npm create`, `cargo new` ...) count too.
+- **Off-switches need approval.** `auto:false` and `flightLog:false` in a project's `kit.json` now count only after `trust.mjs`
+  approval, in every hook. Note: this repository's own `{ "auto": false }` needs approving once. A project's
+  `.claude/security-patterns.json` also needs approval, and its text shows as project notes, capped, with slow patterns refused.
+- **Asks, not assumes.** Setup asks before running in a folder with git history, skips the desktop app's empty session folders,
+  and allows only the exact lockfile install. A failed Opus launch asks before setting the machine-wide model ceiling. Key
+  rotation and restore tests are the owner's (or the host's) job. The full scan re-runs only what failed; red team starts one agent.
+- **Scanners.** Key folders at any depth and `.envrc`; monorepo depth 3; a dangling link no longer crashes a scan; later
+  `DISABLE ROW LEVEL SECURITY`, nested Firebase rules and partitioned tables; block-commented and newly skipped tests block;
+  `Test-removed:` lines are printed for the owner; database dump names can't leave the backup folder and passwords go in the
+  environment; link checks follow redirects by hand and refuse private addresses; registry lookups time out; the researcher
+  agent has an allow-list of tools. CI tests Node 20 and 24.
+
 ## [2.27.0] — 2026-11-28
 Research into what AI-built apps actually ship with found the worst failures are ones the owner can't see. The owner approved the
 top five changes it ranked. Each closes a hole with a check a script can prove, and each was a failing test first.

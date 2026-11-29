@@ -8,10 +8,12 @@
 // - A project's .claude/last-full-scan (the pre-ship pass marker, written only by scripts/ship-mark.mjs after it re-checks) and
 //   .claude/last-verified, .claude/last-docs-check (old locations of records that now live in the data folder).
 // - A project's .claude/settings.json and settings.local.json: the owner edits these. Their `env` can set the kit's test
-//   variables, and `disableAllHooks` / `enabledPlugins` turn the kit off.
+//   variables, and `disableAllHooks` / `enabledPlugins` turn the kit off. An ordinary change asks the owner (setup merges
+//   permissions here); one that adds such a switch is refused.
 // The path is normalised first (relative to the working folder, `.` and `..`, doubled slashes, NTFS streams, trailing dots and
 // spaces) and then resolved through the file system (8.3 short names, junctions, symlinks), and every spelling is checked.
-// The shell guard (safety-guard.mjs) refuses the same changes made with shell commands. Everything else is allowed; any parse
+// The shell guard (safety-guard.mjs) refuses the same changes made with shell commands, settings files included: a shell
+// write's content can't be checked the way an edit's can, so there it is always refused. Everything else is allowed; any parse
 // problem allows.
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";

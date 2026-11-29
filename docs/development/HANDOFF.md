@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.27.0 (2026-11-28)
+## State at version 2.27.1 (2026-11-28)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 3 rule sheets (`rules/`, read by the builder on demand),
@@ -14,24 +14,25 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.27.0 (research "Vibe coding gaps and safeguards", owner said "Yes, build them" to its top five): setup's deny rules cover key
-  files in every project folder (`doctor.mjs` CREDENTIAL_DENY; a hook per read was tried and dropped: 0.3 s each), the shell
-  guard's list in `scripts/secret-files.mjs`, `env-names.mjs`; `bundle-scan.mjs`,
-  `test-guard.mjs` (the builder commits a RED COMMIT first) and `access-check.mjs`, run by the scan (steps 3-5) and re-run by
-  `ship-mark.mjs`, which refuses on BLOCKING; the secret guard asks when git fails (G-2). Unit-tested on Windows
-  (`hooks/research-gaps.test.mjs` plus one test file per script).
-- 2.26.0: lean code (cut list, six rules, `lean-check.mjs`, builder rules split into `rules/`). Passed GitHub, on main and stable.
-- 2.25.0: twelve guard holes closed (`hooks/gaps.test.mjs`, fuzz round 7); `shell-lib.mjs`; `ship-mark.mjs`.
+- 2.27.1 (two audits of 2.27.0; owner said "Fix all"): bypasses closed in the shell reader and both guards, test-only switches
+  need `NODE_TEST_CONTEXT`, check records live in the data folder, plan gate needs `plan-approve.mjs`, off-switches need trust,
+  scanners widened. Fuzz round 8, `env-gates`, `file-guard`, `state-and-timeouts` tests; Windows only (symlink tests skip).
+- 2.27.0 (research "Vibe coding gaps"): key-file deny rules in every folder (`doctor.mjs` CREDENTIAL_DENY), `secret-files.mjs`,
+  `env-names.mjs`, `bundle-scan.mjs`, `test-guard.mjs` (RED COMMIT first), `access-check.mjs`, run by the scan and re-run by
+  `ship-mark.mjs`, which refuses on BLOCKING. Unit-tested on Windows (`hooks/research-gaps.test.mjs`, one test file per script).
+- 2.26.0: lean code (`lean-check.mjs`, `rules/`), on main and stable. 2.25.0: twelve guard holes closed, `shell-lib.mjs`.
 - 2.24.0: running-cost check. 2.23.0: review of 2.18-2.22. 2.18-2.22: none tried live. 2.17.0 conductor: live in trial 3.
 
 ## Not verified (be honest about this)
+- 2.27.1: not caught: a protected path built in code (`path.join('.claude','settings.json')`) or PowerShell `"a"+'b'`. Whether
+  Claude Code shows the settings.json ask as a prompt in every client. The plan gate's new prompt in a live `/starter-kit:spec`.
+  Some new tests were never seen failing on the old code (most of `state-and-timeouts`, the snapshot path test, the settings ask).
 - 2.27.0: false alarms of the three new checks on real projects; whether the builder really commits its red tests first; whether
   `Read(./**/.env)` also matches the top folder and how reliably Claude Code applies Read deny rules to Grep and Glob ("best
   effort" in its docs). Try both in a trial with a canary `.env` value (G-6).
 - 2.26.0: whether builds come out leaner or cheaper; whether the builder opens a rule sheet when told to.
 - Everything from 2.18 on is untried in a live build (M-14, S-12, T-1). macOS and Linux pass the unit tests on GitHub only.
-- 2.25.0: that Claude Code sends Monitor and `mcp__*__run_in_terminal` calls to a regex matcher is from the docs, not seen live.
-- V9 and V10 (do guards still ask when a permission allow rule matches; exact rule syntax) are still unchecked.
+- Monitor and `mcp__*__run_in_terminal` reaching a regex matcher is from the docs, not seen live. V9 and V10 are unchecked.
 - Pattern-based screens, not proof: the shell reader, code index, API and migration checks, the bundle, access and test checks,
   quiet-lib's lists, fetch guard, code and injection warnings, cards' trigger words, dup-check's CHECK lines, riskOf.
 

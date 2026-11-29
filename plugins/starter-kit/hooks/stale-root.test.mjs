@@ -69,6 +69,8 @@ test("a stale CLAUDE_PROJECT_DIR: the session note still comes, says which folde
   const note = ctx(s.gate("start", start, s.gone));
   assert.match(note, /STARTER KIT WORKFLOWS/);
   assert.ok(note.includes(s.gone) && note.includes(s.dir), "names the stale path and the folder used instead");
+  const words = note.split(/\s+/).length;
+  assert.ok(words < 520, `the note with the extra line is ${words} words; keep under 520`);
   const saved = process.env.STARTER_KIT_FLIGHT_DIR;
   process.env.STARTER_KIT_FLIGHT_DIR = join(s.data, "flight");
   try {

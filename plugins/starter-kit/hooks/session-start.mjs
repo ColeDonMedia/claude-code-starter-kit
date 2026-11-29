@@ -313,7 +313,7 @@ try {
 
 // The session moved after it began (the desktop app's temporary folder, then the project): say which folder the kit uses.
 const stale = staleProjectDir(process.env.CLAUDE_PROJECT_DIR, input.cwd);
-if (stale) parts.push(`PROJECT FOLDER: CLAUDE_PROJECT_DIR is ${stale}, which is not a project; the kit uses ${root}. Starting a new chat from this folder sets it right.`);
+if (stale) parts.push(`STALE CLAUDE_PROJECT_DIR: ${stale} is not a project; the kit uses ${root}. A new chat opened there fixes it.`);
 
 if (cfg.lean !== false) {
   parts.push(

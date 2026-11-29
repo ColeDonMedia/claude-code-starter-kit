@@ -5,6 +5,7 @@
 // (a builder's worktree under .claude/worktrees counts as its main checkout); else the variable if the folder exists; else the
 // session's folder; else the process's. It never moves from one project to another.
 import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 // A project folder has a CLAUDE.md or a .git (a folder, or a file in a worktree). A .claude folder alone does not count: a
@@ -34,8 +35,12 @@ function sessionDir(cwd) {
   return wt ? p.slice(0, wt.index) : p;
 }
 
+// The search stops below the home folder: a home folder kept in git (dotfiles) is not a project.
 function nearestProject(dir) {
+  const key = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const home = key(resolve(homedir()));
   for (let d = dir; ; d = dirname(d)) {
+    if (key(d) === home) return null;
     if (looksLikeProject(d)) return d;
     if (dirname(d) === d) return null;
   }

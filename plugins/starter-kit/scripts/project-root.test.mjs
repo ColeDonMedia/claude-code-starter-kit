@@ -55,6 +55,25 @@ test("a CLAUDE_PROJECT_DIR that is gone, or is not a project, gives way to the s
   assert.equal(projectRoot(gone, wt), p, "from a builder's worktree, the main checkout");
 });
 
+test("the search upward stops below the home folder: a home folder kept in git (dotfiles) is never taken for the project", () => {
+  const home = dir({ ".git/HEAD": "ref: refs/heads/main\n" });
+  const scratch = join(home, "AppData", "scratch-workspaces", "s1");
+  mkdirSync(scratch, { recursive: true });
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = process.env.USERPROFILE = home;
+  try {
+    assert.equal(projectRoot(join(home, "gone"), scratch), scratch);
+    const p = join(home, "code", "app");
+    mkdirSync(join(p, "src"), { recursive: true });
+    writeFileSync(join(p, "CLAUDE.md"), "x");
+    assert.equal(projectRoot(join(home, "gone"), join(p, "src")), p, "a project inside home is still found");
+    assert.equal(projectRoot(home, scratch), home, "a variable naming home itself is still the owner's choice");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+});
+
 test("when neither folder is a project, nothing changes: the variable if it exists, else the session's folder", () => {
   const empty = dir();
   const other = dir();

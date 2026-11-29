@@ -19,11 +19,11 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.29.1 (audit 5): N-1 to N-6 fixed (plan gate on shell tools, test switches, PowerShell spellings, craft and icon checks).
 - 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
   `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
-- 2.27.1 (two audits of 2.27.0): bypasses closed in the shell reader and guards; fuzz round 8. Windows only.
-- 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.18-2.23 untried live; 2.17.0 conductor.
+- 2.27.1 audit fixes; 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.17.0 conductor.
 
 ## Not verified (be honest about this)
-- 2.29.2: why Claude Code kept the old path (seen, not traced); old log entries not moved; the trial needs a new chat there.
+- 2.29.2: why Claude Code kept the old path (not traced). Nothing under the old path moves (log, approvals, check records):
+  an affected project re-asks and re-checks once. The trial needs a new chat. The home folder ends the upward search.
 - 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
   project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
 - 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned.

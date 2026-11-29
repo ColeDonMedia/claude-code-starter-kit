@@ -12,7 +12,8 @@ failing test.
   pushes went unchecked, the stop checks and the session note were silent, and the flight log was filed under the wrong project.
   The kit no longer trusts a project path that isn't there: `scripts/project-root.mjs` (used by all 20 hooks) takes the
   variable only while it looks like a project (a `CLAUDE.md` or `.git`), else the nearest project at or above the session's own
-  folder, never one project for another. The session note names both folders when this happens.
+  folder (stopping below the home folder), never one project for another. The session note names both folders when this
+  happens. Approvals and check records kept under the old path are not moved: an affected project asks and checks once more.
 - **The doctor (S-2)** no longer reports "Hook activity" from the events its own canary has just written.
 - **The stall warning (S-3)** counts builder launches since the latest conductor, not in the whole session: one long session that
   built four items is not "going round in circles".

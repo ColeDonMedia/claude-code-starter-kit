@@ -39,6 +39,8 @@
   own security checks need nothing installed.
 - **Checks every screen like an agency would.** A way back from every page, an X on every popup, search on long lists, no
   duplicate or wrapping buttons: measured in a real browser and checked by eye.
+- **Builds screens that look finished.** One design system with a dark theme, one icon set, every state of every control, and a
+  check for the tells of a generic AI-built page.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is
   listed to fix before launch.
 - **Remembers where it left off.** Say "continue" to resume from the last verified step.
@@ -120,7 +122,8 @@ update proves the guards are running. Updates install themselves once a day, onl
   confirm), lists what's broken or untested, and plans only what's left
 
 **4. The look.** Two or three directions from the style library (89 styles, 194 palettes, 74 font pairings), shown side by side for
-you to pick. The choice becomes `DESIGN.md`, which every screen follows.
+you to pick. The choice becomes `DESIGN.md`, which every screen follows: colours with a matching dark theme, type, spacing, one icon
+set, and the design tokens (sizes, corners, shadows, motion) the code is built from.
 
 **5. Each feature, in its own fresh context:**
 - a **conductor** agent runs the whole build away from your chat; the build's progress is recorded so a cut-off resumes where it stopped
@@ -134,7 +137,8 @@ you to pick. The choice becomes `DESIGN.md`, which every screen follows.
   extends that one function, and never writes a second version beside it. A copy-check finds code it wrote twice before review does
 - when it isn't sure how a library works, it reads **the installed copy first** (exact version, free), then the official docs, never memory
 - for screens it builds every state, measures each one in a real browser at phone and desktop size, and re-runs with extreme data (the
-  longest name, 300 items, a missing picture)
+  longest name, 300 items, a missing picture). It works from a craft sheet: plan from `DESIGN.md`, replace template defaults, use only
+  the tokens, then look at it light and dark and remove one decoration
 - a **reviewer**, a **challenger** (who assumes it's not done), a **UI reviewer** and, for risky features, a **security reviewer** and a
   **red team** check it in parallel
 - only problems that break what you agreed or let a stranger in go back for a fix; the rest is listed to fix before launch
@@ -349,7 +353,7 @@ Claude starts these itself; you can also type them.
 | `scout` | Haiku | In big projects, finds the files and lines a job needs |
 | `researcher` | Haiku | Researches the web, returns a sourced report |
 | `reviewer` | Opus | Reviews correctness and runs the tests (read-only) |
-| `ui-reviewer` | Sonnet | Looks at the running app at phone and desktop size; goes through the UI checklist (read-only) |
+| `ui-reviewer` | Sonnet | Looks at the running app at phone and desktop size, light and dark; goes through the UI checklist and names the one change that would most lift each screen (read-only) |
 | `security-reviewer` | Opus | Hardening review of risky features and before shipping (read-only) |
 | `challenger` | Sonnet; Opus for plans and large features | Tries to prove the work isn't done; checks the plan (read-only) |
 | `investigator` | Sonnet; Opus once a first guess fails | Finds a bug's root cause outside the main conversation (read-only) |

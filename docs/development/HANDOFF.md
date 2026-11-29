@@ -43,7 +43,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. 2.27.1's first candidate run failed on Windows (fixed in 4a30e9c); push to `candidate` with the owner's yes (2.28/2.29 sit on top).
+0. 2.27.1 is live (4a30e9c passed all six setups on 2026-11-29). Push `feat/design-craft` (2.28 + 2.29) to `candidate` with the owner's yes.
 1. T-1: start trial 3's next session on this version; compare review rounds and Opus share with milestone 1. Note the CUT LIST, the
    RED COMMIT, the WEIGHT lines, and any false BLOCKING line from the new checks; run the doctor on that project.
 2. Check the first weekly `recipes` run. 3. Confirm `...@stable` installs and follows stable. 4. V9/V10 from the docs.

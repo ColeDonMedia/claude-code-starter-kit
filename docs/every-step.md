@@ -170,8 +170,8 @@ recommends, then updates the roadmap and records the decision. It never quietly 
 2. Searches the kit's style library (89 styles, 194 contrast-checked colour palettes, 74 font pairings) for directions that fit your product
    and your references.
 3. Shows them side by side. It never picks for you when you can see the options.
-4. Writes `DESIGN.md` (feel, colours, type, spacing, components, accessibility, references, quality bar) and checks it: unreadable colour
-   contrast fails.
+4. Writes `DESIGN.md` (feel, colours and their dark theme, type, spacing, components, icons, accessibility, references, quality bar) and
+   checks it: unreadable colour contrast fails. The same choice gives the design tokens the code is built from.
 5. Measures accessibility (WCAG 2.2 AA) and walks the checks a person must do: keyboard only, 200% zoom, 320 pixels wide, reduced motion.
 
 Every later screen follows `DESIGN.md`, and the UI reviewer scores each screen against it. Details: [Design and accessibility](design-and-accessibility.md).
@@ -350,7 +350,7 @@ passed for that exact commit.**
 | 12 | Database changes | a HIGH-risk migration |
 | 13 | Records and maps | broken links, or a map out of date |
 | 14 | Speed: bundle sizes, page speed on a slow phone, delivery, API checks | over budget, or a HIGH finding |
-| 15 | Design brief | missing, or unreadable colour contrast |
+| 15 | Design brief, icons and craft | a missing brief, unreadable colour contrast, or an icon set whose license needs a credit that isn't shown (craft lines are advice only) |
 | 16 | Size: a load test at the planned size (online) or start-up and memory (desktop) | it breaks below the target |
 | 17 | Accessibility | any blocking problem |
 

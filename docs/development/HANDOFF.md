@@ -25,7 +25,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.26.0 lean code; 2.25.0 guard holes, `shell-lib.mjs`; 2.24.0 cost check; 2.18-2.23 untried live; 2.17.0 conductor: trial 3.
 
 ## Not verified (be honest about this)
-- 2.29.0: whether builds look better (judge in T-1); craft-check false alarms; dark colours are derived, not hand-picked.
+- 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned.
 - 2.28.0: licenses were read on 2026-11-28 (some from Iconify's listing, marked per row); the credit search is a text match.
 - 2.27.1: not caught: a protected path built in code (`path.join('.claude','settings.json')`) or PowerShell `"a"+'b'`. Whether
   Claude Code shows the settings.json ask as a prompt in every client. The plan gate's new prompt in a live `/starter-kit:spec`.

@@ -14,7 +14,7 @@ const TESTFILE = /\.(test|spec)\.[^.]+$/i;
 export const CHECK_IDS = ["transition-all", "default-gradient", "fonts", "radii", "hard-coded-colours", "same-shadow", "eyebrow-labels", "no-dark-theme", "small-inputs", "outline-none"];
 const ONPURPOSE = "If DESIGN.md chose this on purpose, ignore it.";
 
-// The app's own source files (not dependencies, builds or tests), capped so a huge repo stays quick.
+// The app's own source files (not dependencies, builds, tests or hidden folders), capped so a huge repo stays quick.
 function* appFiles(root, depth = 0, budget = { n: 4000 }) {
   let names;
   try {
@@ -33,7 +33,8 @@ function* appFiles(root, depth = 0, budget = { n: 4000 }) {
       continue;
     }
     if (st.isDirectory()) {
-      if (depth < 8) yield* appFiles(p, depth + 1, budget);
+      // Hidden folders (.cache, .playwright-mcp, a tool's CI captures) hold tool state, not the app's own screens.
+      if (depth < 8 && !n.startsWith(".")) yield* appFiles(p, depth + 1, budget);
     } else if (EXT.has(extname(n).toLowerCase()) && st.size < 512 * 1024) {
       budget.n--;
       yield p;

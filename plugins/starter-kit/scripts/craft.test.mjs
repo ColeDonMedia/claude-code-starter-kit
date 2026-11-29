@@ -152,9 +152,9 @@ test("10: outline none with no focus-visible anywhere", () => {
   assert.ok(!has(later({ ...CLEAN, "src/b.css": "button { outline: none; }" }), /focus ring/i), "a :focus-visible rule elsewhere is fine");
 });
 
-test("test files, specs, e2e and build folders are not scanned", () => {
+test("test files, specs, e2e, build folders and hidden (tool) folders are not scanned", () => {
   const bad = ".x { transition: all 1s; outline: none; }\n";
-  const r = later({ ...CLEAN, "src/a.test.js": "const s = 'transition: all';", "src/a.spec.tsx": '<i className="transition-all" />', "e2e/x.ts": "// transition: all", "dist/o.css": bad, "node_modules/p/i.css": bad, "build/o.css": bad });
+  const r = later({ ...CLEAN, "src/a.test.js": "const s = 'transition: all';", "src/a.spec.tsx": '<i className="transition-all" />', "e2e/x.ts": "// transition: all", "dist/o.css": bad, "node_modules/p/i.css": bad, "build/o.css": bad, ".cache/ci/page.html": `<style>${bad}</style>`, ".tool/o.css": bad });
   assert.deepEqual(r, []);
 });
 

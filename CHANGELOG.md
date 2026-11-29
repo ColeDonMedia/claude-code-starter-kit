@@ -4,6 +4,25 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.5] — 2026-11-29
+The builder's instructions were full: 1,897 words against a limit of 1,900, shortened three times in two releases to fit (owner:
+"Figure out a solution to this"). No rule was removed and no rule was added. Each change began as a failing test.
+- **Where a rule is said.** A rule the builder needs only at one moment is now printed by the script it is using at that
+  moment, not kept in instructions it reads for every item:
+  - `builder-check.mjs` is one command for "before you report". It runs the lean check, the test guard and the copy check, and
+    its last line says what to do with their lines. The builder's instructions name it in place of the three. A new check for
+    the builder joins its list and costs the instructions no words.
+  - `presets.mjs --show` says a recipe's steps must pass before any feature code, and to stop and report a step that fails.
+  - `dup-check.mjs --list` prints the format of a "One source" line.
+  - `code-index.mjs --find` already said what to do with a match from another project; the instructions no longer repeat it.
+  - The access check moved to the security rule sheet, which is read before any database work.
+- **The limit is lower and says what to do.** 1,732 words now, limit 1,750 (it was 1,900). A second limit counts the scripts the
+  instructions name (7). The failure message no longer suggests shortening.
+- **A written rule for the kit's own development** (`CLAUDE.md`, BUILDER RULE): a new builder rule goes to a check, a script's
+  output, a rule sheet, a pattern card, the brief or the project's own file, in that order. Only a rule every item needs and no
+  script can say goes in the instructions, and an equal weight comes out first.
+- Not measured: whether the builder follows shorter instructions better. Nothing here has run in a real build.
+
 ## [2.29.4] — 2026-11-29
 The two items 2.29.3 left as plans, in their small safe form (owner: "Yes build and push"). Each began as a failing test.
 - **A design pass before the owner sees a milestone** (`/starter-kit:accept` step 3c). Smaller than it sounds: the milestone

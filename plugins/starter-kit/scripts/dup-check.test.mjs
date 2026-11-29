@@ -99,6 +99,14 @@ test("the One source list in PROJECT.md is read and must point at code that exis
     assert.match(p.join("\n"), /Tax.*not in that file/);
     const list = spawnSync(process.execPath, [CLI, "--project", dir, "--list"], { encoding: "utf8" }).stdout;
     assert.match(list, /Monthly income: src\/lib\/metrics\.js::monthlyIncome/);
+    // The builder is told only that --list prints the format, so the format is printed here, with and without a list.
+    const format = /To add one, write under "## One source" in PROJECT\.md: - What it is: path::name — its definition in plain words\. Shown on: <each file that displays or uses it>/;
+    assert.match(list, format);
+    writeFileSync(join(dir, "PROJECT.md"), "# P\n");
+    assert.match(spawnSync(process.execPath, [CLI, "--project", dir, "--list"], { encoding: "utf8" }).stdout, format);
+    const entry = "- Net income: src/lib/metrics.js::monthlyIncome — its definition in plain words. Shown on: src/pages/a.js";
+    writeFileSync(join(dir, "PROJECT.md"), `# P\n## One source\n${entry}\n`);
+    assert.deepEqual(readRegistry(dir).map((e) => [e.what, e.name, e.shownOn]), [["Net income", "monthlyIncome", ["src/pages/a.js"]]], "a line written in the printed format is read back");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

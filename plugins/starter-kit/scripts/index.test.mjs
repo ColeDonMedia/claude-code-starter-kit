@@ -247,7 +247,7 @@ test("--find also names matches in this computer's other projects, leaving out c
     assert.deepEqual(findElsewhere(shop.dir, "formatMoney"), [], "a project's own code is not 'elsewhere'");
     const cli = spawnSync(process.execPath, [join(HERE, "code-index.mjs"), "--project", mine.dir, "--find", "formatMoney"], { encoding: "utf8", env: { ...process.env, STARTER_KIT_INDEX_DIR: store } });
     assert.match(cli.stdout, /Not found in the index/);
-    assert.match(cli.stdout, /other projects/i);
+    assert.match(cli.stdout, /other projects \(read it there; copy only what fits, and name where it came from\)/i, "the output itself says what to do with a match, so the builder's instructions don't have to");
     assert.ok(cli.stdout.includes(join(shop.dir, "src/money.js").replace(/\\/g, "/")) || cli.stdout.includes(join(shop.dir, "src", "money.js")), cli.stdout);
     assert.doesNotMatch(cli.stdout, new RegExp(client.dir.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")));
   } finally {
@@ -255,9 +255,9 @@ test("--find also names matches in this computer's other projects, leaving out c
   }
 });
 
-test("the builder looks in the other projects, and the milestone step runs the design checks", () => {
+test("the builder searches with --find (which shows the other projects), and the milestone step runs the design checks", () => {
   const read = (f) => readFileSync(join(HERE, "..", f), "utf8");
-  assert.match(read("agents/implementer.md"), /other projects/i);
+  assert.match(read("agents/implementer.md"), /code-index\.mjs" --project \. --find/);
   const accept = read("commands/accept.md");
   for (const s of ["design-check.mjs", "icon-check.mjs", "craft-check.mjs", ".claude/screens"]) assert.ok(accept.includes(s), s);
 });

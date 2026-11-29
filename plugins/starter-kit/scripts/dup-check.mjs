@@ -177,6 +177,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   if (a.includes("--list")) {
     const reg = readRegistry(project);
     console.log(reg.length ? reg.map((e) => `- ${e.what}: ${e.file}::${e.name}${e.shownOn.length ? ` (shown on ${e.shownOn.join(", ")})` : ""}`).join("\n") : "No \"## One source\" list in PROJECT.md yet.");
+    console.log('To add one, write under "## One source" in PROJECT.md: - What it is: path::name — its definition in plain words. Shown on: <each file that displays or uses it>');
     process.exit(0);
   }
   const r = run(project, { base: val("--base"), size: Number(val("--lines") ?? 6) });

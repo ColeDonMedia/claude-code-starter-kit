@@ -3,24 +3,24 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.4 (2026-11-29)
+## State at version 2.29.5 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 81 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 82 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.29.4: milestone design pass (accept 3c, not a gate); `--find` shows other projects' matches. 2.29.3: long-file, token and
-  font-size checks, house rules, 3 tells. Both unit-tested only; noise and usefulness unknown until T-1.
+- 2.29.5: builder instructions 1,897 to 1,732 words (limit 1,750); `builder-check.mjs` is its one pre-report command; BUILDER
+  RULE in `CLAUDE.md` says where a new builder rule goes. 2.29.4: milestone design pass (accept 3c); `--find` shows other
+  projects. 2.29.3: long-file, token and font-size checks, house rules. All unit-tested only; unknown until T-1.
 - 2.29.2 (a trial project's log; owner: "Fix all and push"): S-1 the kit no longer trusts a project path that isn't there
   (`project-root.mjs`, all 20 hooks); S-2 doctor ignores its canary; S-3 stall counts per item. Seen failing first; Windows only.
 - 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
   `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
 - 2.29.1 audit 5 (N-1 to N-6); 2.27.1 audit fixes; 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.17.0 conductor.
-
 ## Not verified (be honest about this)
 - 2.29.2: why Claude Code kept the old path (not traced). Nothing under the old path moves (log, approvals, check records):
   an affected project re-asks and re-checks once. The trial needs a new chat. The home folder ends the upward search.

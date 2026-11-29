@@ -167,7 +167,8 @@ test("command line: exit 1 and BLOCKING lines when something blocks, exit 0 and 
 
 test("the builder, the reviewer and the pre-ship scan all run it", () => {
   const read = (f) => readFileSync(join(HERE, "..", f), "utf8");
-  assert.match(read("agents/implementer.md"), /lean-check\.mjs" --project \. --base <MAIN>/);
+  assert.match(read("agents/implementer.md"), /builder-check\.mjs" --project \. --base <MAIN>/, "the builder runs it through builder-check.mjs");
+  assert.match(read("scripts/builder-check.mjs"), /name: "lean-check"/);
   assert.match(read("agents/reviewer.md"), /lean-check\.mjs" --project \. --base <MAIN>/);
   assert.match(read("agents/implementer.md"), /CUT LIST/);
   assert.match(read("agents/reviewer.md"), /CUT LIST/);
@@ -196,5 +197,5 @@ test("the builder's area rules live in rule sheets it is pointed to, and its own
   assert.match(read("rules/security.md"), /migration-check\.mjs/);
   assert.match(impl, /Check who is asking on every endpoint/, "the security rules for every feature stay in the builder's own text");
   const words = impl.split(/\s+/).filter(Boolean).length;
-  assert.ok(words <= 1900, `agents/implementer.md is ${words} words: move area rules into rules/, don't grow it`);
+  assert.ok(words <= 1750, `agents/implementer.md is ${words} words (limit 1750). Don't shorten sentences to fit: put the rule where the repo's CLAUDE.md says (BUILDER RULE), or take an equal weight out first`);
 });

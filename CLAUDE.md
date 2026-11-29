@@ -54,6 +54,13 @@ the owner's trial runs in a normal session (`docs/trials.md`) and by the hook ca
 - SCOPE RULE: every command, agent and workflow opens with a `## Scope` block of six lines (Job, Starts when, May, Must not,
   Done when, Hands back), under 130 words: the boundaries, not the steps. Change it whenever the file's job changes.
   `scripts/scope.test.mjs` enforces it; the files' own word limits don't count it.
+- BUILDER RULE: `agents/implementer.md` is read for every item, so a new rule for the builder goes to the first of these that
+  fits, and costs that file no words: (1) a check, added to `scripts/builder-check.mjs`, whose own output says what to do;
+  (2) the output of the script the builder is using at that moment (`presets.mjs --show`, `code-index.mjs --find`); (3) a rule
+  sheet in `rules/` for one area; (4) a pattern card for one kind of feature; (5) the brief (`context-pack.mjs`) for one item;
+  (6) the project's own CLAUDE.md for one project. Only a rule that every item needs and no script can say goes in the file
+  itself, and an equal weight comes out first. A test caps its words and the scripts it names; shortening sentences to fit is
+  not the fix.
 - No project names, frameworks or package managers hard-coded in agents or commands; they read the project's CLAUDE.md.
 - The CLAUDE.md template for projects lives inside `commands/init.md` — edit it there.
 - Commands, agents and the session note refer to the kit's scripts as `${CLAUDE_PLUGIN_ROOT}/scripts/…`; never a personal path.

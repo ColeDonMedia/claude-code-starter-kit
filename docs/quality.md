@@ -27,8 +27,8 @@ The aim is code a senior programmer reads without asking "why is this here?".
     new file nothing refers to, a new file over 400 lines.
   - It also prints the change's weight (files, lines, tests against code, new packages), so "is this bigger than the job needed?"
     is asked of a number.
-- The builder runs it before reporting, the reviewer runs it again, and the pre-ship scan runs it over everything since the last
-  release.
+- The builder runs it before reporting (through `builder-check.mjs`, one command for this check, the test check and the copy
+  check), the reviewer runs it again, and the pre-ship scan runs it over everything since the last release.
 - **Its limit:** it finds litter, not clumsy design. Structure is still judged by the reviewers, and nothing has measured yet
   whether these rules make the code leaner in a real build.
 

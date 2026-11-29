@@ -29,10 +29,8 @@ brief and in the project's files.
 3. A new worktree contains only committed files — no `node_modules`, virtual environment, build output or
    `.env`. Run the project's install command from CLAUDE.md ("Install"). Do not copy secrets or `.env`
    files from the main checkout. If the tests need configuration that isn't in git, stop and report that.
-   If the brief says "set up from the `<id>` recipe": run `node "${CLAUDE_PLUGIN_ROOT}/scripts/presets.mjs" --show <id>` and run
-   its setup steps in order, exactly as printed (pinned versions; never swap in `@latest`), then check its test and build commands
-   pass before writing any feature code, and fill CLAUDE.md's Commands from its "Commands for CLAUDE.md". If a step fails, stop and
-   report the step and its error: don't improvise another setup.
+   If the brief says "set up from the `<id>` recipe": run `node "${CLAUDE_PLUGIN_ROOT}/scripts/presets.mjs" --show <id>` and do
+   what it prints, in order, before writing any feature code.
 
 ## Work
 **Measure twice, cut once.** Before writing any code, write a CUT LIST of at most eight lines and keep it for your report: each
@@ -51,18 +49,14 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    - Shape the data so a wrong state cannot be written; check values at the edges (input, network, storage) and trust them inside.
    - Fix wrong code in place, no second path beside it; follow CLAUDE.md's house rules.
    - Leave nothing behind: no debug output, commented-out code, TODOs, skipped or focused tests, or silenced checks.
-   Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs" --project .
-   --base <MAIN> --red <RED COMMIT>`: fix every BLOCKING line, and fix or answer every CHECK line in your report.
    Before writing any new function, query, calculation, check or format, ask two questions. **Does it already exist?** Look at
    the shared numbers and rules (`node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --list`), then
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` (it also shows your other projects' matches: copy one that fits and name its source) and a key-word search. **Does it do what this feature needs?** Yes:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` and a key-word search. **Does it do what this feature needs?** Yes:
    call it. Almost: extend that one function (keep its old callers' tests, add one for the new use); never write a
    second version. No, because it means something different (income before refunds, say): give the new one its own
-   clear name and add it to PROJECT.md's `## One source` list (`- What it is: path::name — its definition in plain words. Shown on:
-   <each file that displays or uses it>`); add every file you make show it to that line.
+   clear name and add it to PROJECT.md's `## One source` list (`--list` prints the line's format); add every file you make show it to that line.
    Any number or rule shown or used in more than one place lives in one function, listed there, and every screen showing it
-   calls that function, and a test calls the function itself. Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --base <MAIN>`:
-   fix every DUPLICATE, NO TEST, NOT USED and STALE line, and answer every CHECK line (a file naming the same idea without the function).
+   calls that function, and a test calls the function itself.
    Never guess a library or framework API from memory: if unsure of a function, option or
    version behavior, look it up first, in this order: (1) the installed package itself, which matches the
    pinned version (its type definitions, README, CHANGELOG and docs folder in
@@ -73,9 +67,8 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    follow it: the design brief, every state, accessibility, the browser tests and the UI checklist, then `${CLAUDE_PLUGIN_ROOT}/rules/craft.md`.
    Skip both when nothing shows.
    Handle bad input and failed requests with a message a person can understand.
-   Built for its size: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project .` and follow its Build and Skip lists
-   (no servers, queues or caches in an app that runs on one person's computer; connection pools, background jobs and stateless
-   servers in one that serves thousands at once). If there is no profile, say so in your report instead of guessing a size.
+   Built for its size: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project .` and follow its Build and Skip lists.
+   If there is no profile, say so in your report instead of guessing a size.
    **Speed:** before writing a query, a list endpoint, a page that loads data, or anything slow, read `${CLAUDE_PLUGIN_ROOT}/rules/speed.md`.
    Always: never a query or network call inside a loop.
    Secure by default, every time:
@@ -85,16 +78,17 @@ does not ask for, which you will not build. If it needs a ninth line the item is
      from user text.
    - Secrets only from environment variables: never in code, logs or front-end bundles, not even a test key.
    - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
-   Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`;
-   after changing migrations or database rules, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` and fix every BLOCKING line.
+   Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`
+   and run the checks it names.
    New dependencies: add only what you need. Before adding one you haven't used, confirm it exists and is
-   established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo); a package guard also checks
-   automatically and will stop a name that doesn't exist. Never invent a package name. Commit the lockfile so versions are exact.
+   established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo). Never invent a package name. Commit the lockfile so versions are exact.
    Document as you go: a new file's first comment also says how it connects to the rest; public functions get a one-line
    description; comment the WHY of anything non-obvious (a workaround, a security check, a surprising choice), never the
    obvious. If you add a folder, a data table, an external service, a setting or an environment variable,
    say so in your report so `PROJECT.md` can be updated.
-6. Run the FULL test suite, plus typecheck and lint if the project has them. All must be green. Exception: in a project whose
+6. Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/builder-check.mjs" --project . --base <MAIN> --red <RED COMMIT>` (leftovers,
+   bent tests, code written twice) and do what its last line says.
+   Run the FULL test suite, plus typecheck and lint if the project has them. All must be green. Exception: in a project whose
    CLAUDE.md says `Size: large`, run the tests that `node "${CLAUDE_PLUGIN_ROOT}/scripts/scoped-tests.mjs" --project . --base <MAIN>` lists (all of
    them; when it prints FULL SUITE, run the full suite), and say in your report that the run was scoped and why. Before changing a
    function, type or file that other code uses, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --impact <file>` and update the

@@ -131,7 +131,8 @@ export function show(p) {
   for (const c of addCommands(p)) L.push(`${n++}. ${c}`);
   for (const a of p.after ?? []) L.push(`${n++}. ${a.run ? kitPath(a.run) : a.do}`);
   L.push(`${n++}. Check it works: ${p.verify.join(", then ")}`);
-  L.push("", "Commands for CLAUDE.md:");
+  L.push("All of this must pass before any feature code. If a step fails, stop and report the step and its error: do not improvise another setup.");
+  L.push("", "Commands for CLAUDE.md (write these into its Commands):");
   for (const [k, v] of Object.entries(p.commands)) L.push(`- ${k}: ${v}`);
   L.push("", `Host: ${p.host.name}. ${p.host.deploy}${p.host.preview ? ` Preview copies: ${p.host.preview}` : ""}`);
   if (p.container) L.push(`Container (at launch, for any host that runs containers): node "${kitPath("{kit}")}/presets.mjs" --container ${p.id} --project . writes the Dockerfile and .dockerignore; run it with: ${p.container.run}`);

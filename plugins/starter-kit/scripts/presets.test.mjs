@@ -86,6 +86,10 @@ test("show prints every setup step in order with exact versions and the kit's ow
     for (const c of addCommands(p)) assert.ok(s.includes(c), `${p.id}: ${c}`);
     assert.doesNotMatch(s, /\{kit\}/, "the {kit} placeholder is replaced");
     assert.match(s, /--merge <that folder>\/app/);
+    // The builder is told only to do what this prints, so the rules for following a recipe are said here, where they are used.
+    assert.match(s, /All of this must pass before any feature code/, p.id);
+    assert.match(s, /If a step fails, stop and report the step and its error: do not improvise another setup/, p.id);
+    assert.match(s, /Commands for CLAUDE\.md \(write these into its Commands\)/, p.id);
     assert.match(s, /Accounts the owner will need/);
     assert.doesNotMatch(s, /@latest/);
   }

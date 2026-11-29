@@ -116,6 +116,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const get = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   if (a.includes("--list")) {
     const role = get("--role", null);
+    const roles = [...new Set(SETS.map((s) => s.role))];
+    if (role && !roles.includes(role)) {
+      console.log(`Unknown role "${role}". Roles: ${roles.join(", ")}.`);
+      process.exit(2);
+    }
     for (const x of SETS.filter((s) => !role || s.role === role)) {
       console.log(`${x.name} [${x.id}, ${x.role}] ${x.license}; credit: ${x.credit}${x.icons ? `; ${x.icons} icons` : ""}${x.unmaintained ? `; UNMAINTAINED, use ${x.unmaintained}` : ""}`);
       console.log(`  npm: ${x.packages.join(", ")}${x.companion ? `\n  animated: ${x.companion}` : ""}${x.notes ? `\n  note: ${x.notes}` : ""}`);

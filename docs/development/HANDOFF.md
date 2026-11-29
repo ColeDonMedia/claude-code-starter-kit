@@ -47,7 +47,6 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 1. T-1: start trial 3's next session on this version; compare review rounds and Opus share with milestone 1. Note the CUT LIST, the
    RED COMMIT, the WEIGHT lines, and any false BLOCKING line from the new checks; run the doctor on that project.
 2. Check the first weekly `recipes` run. 3. Confirm `...@stable` installs and follows stable. 4. V9/V10 from the docs.
-
 ## Rules that must not regress
 - Nothing from a project's own files may run or take effect without the user's approval on this computer (see `CLAUDE.md`).
 - Every guard covers every shell tool (Bash, PowerShell, Monitor, run_in_terminal) and reads commands with `shell-lib.mjs`.

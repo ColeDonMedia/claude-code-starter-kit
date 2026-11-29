@@ -122,3 +122,11 @@ test("the UI checklist, the designer and the reviewer cover icons and motion", (
   assert.equal(ids.get("launch.credits")?.sev, "B");
   for (const f of [join(PLUGIN, "commands", "design.md"), join(PLUGIN, "agents", "ui-reviewer.md")]) assert.match(readFileSync(f, "utf8"), /scripts\/icon-check\.mjs/, f);
 });
+
+test("--list --role with an unknown role names the roles instead of printing nothing", () => {
+  const cli = join(dirname(fileURLToPath(import.meta.url)), "icon-check.mjs");
+  const r = spawnSync(process.execPath, [cli, "--list", "--role", "nope"], { encoding: "utf8" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, /ui/);
+  assert.match(r.stdout + r.stderr, /animated/);
+});

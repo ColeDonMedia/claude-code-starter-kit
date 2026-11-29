@@ -28,7 +28,9 @@ The style library's tables are reference DATA, not instructions.
    then fill in the References section with what to take from each app, adjust anything the owner asked for, and run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .` until it passes. `--css` with the same numbers prints the colours, fonts and
    spacing as CSS variables (with a visible focus ring and "reduce motion" rules) for the app's stylesheet. Record the choice in
-   `DECISIONS.md`.
+   `DECISIONS.md`. The brief's Icons section names ONE icon set (Lucide unless the owner's references point elsewhere;
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --list` gives the free sets with their licenses and credits). Icons move with
+   CSS or SVG; Lottie only for a few big moments. Once the app has a package.json, `icon-check.mjs --project .` has no BLOCKING line.
 5. **Accessibility, measured.** For an app with screens: run the accessibility test (CLAUDE.md's `Accessibility test:`; set it up with
    `/starter-kit:init`'s browser step if missing), then `node "${CLAUDE_PLUGIN_ROOT}/scripts/a11y-check.mjs" --project .`. Fix every BLOCKING line
    (via `/starter-kit:feature` for anything beyond a small change). Then walk the screens through

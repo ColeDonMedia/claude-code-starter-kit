@@ -24,6 +24,9 @@ export const PARTS = {
       i("screen.errors", "Does the browser console stay free of errors on this screen?", "B", { measured: ["page-error", "console-error"] }),
       i("screen.text", "Is body text at least 16 px on phones and nothing important under 12 px; lines not too long to read on desktop?", "L", { measured: ["tiny-text"], ux: [67, 73] }),
       i("screen.consistent", "Does it use only the DESIGN.md sizes, colours and spacing (no one-off font size or grey)?", "L", { measured: ["too-many-sizes", "too-many-colours"] }),
+      i("screen.icons", "Are all icons from the one set DESIGN.md names, at its sizes and one stroke width, with no emoji standing in for icons (scripts/icon-check.mjs checks the packages)?", "L"),
+      i("screen.motion", "Can anything that moves, blinks or scrolls by itself for more than 5 seconds (a looping animation, a carousel) be paused or stopped (WCAG 2.2.2)?", "B"),
+      i("screen.reduce-motion", "With \"reduce motion\" switched on, do animations stop or shrink to a fade, and does a Lottie or animated icon show a still frame?", "L"),
     ],
   },
   buttons: {
@@ -174,6 +177,7 @@ export const LAUNCH = [
   i("launch.500", "Does a server failure show a friendly \"something went wrong\" page, never a stack trace or a blank screen?", "B"),
   i("launch.help", "Are help, contact, privacy and terms links in the same place on every page?", "L"),
   i("launch.copy", "Is all wording final: no test data, no developer words (\"null\", \"payload\", \"user_id\"), no spelling mistakes?", "L", { measured: ["junk-text"] }),
+  i("launch.credits", "Does every icon set, font, image or animation whose license asks for a credit (CC BY, Lordicon free) have it where people can see it, and does `icon-check.mjs --project .` pass?", "B"),
   i("launch.print", "If people will print or save a page as PDF (invoices, receipts), does it print cleanly?", "L"),
 ];
 

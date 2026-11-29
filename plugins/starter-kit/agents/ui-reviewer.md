@@ -42,7 +42,7 @@ means CHANGES REQUESTED. If there is no DESIGN.md, say so: that is itself a find
 Check: visual consistency, spacing/typography, broken or overflowing layouts, responsive behavior,
 loading/error/empty states, user-flow dead ends.
 
-The UI checklist, two halves:
+The UI checklist, three parts:
 1. **Measured.** In the worktree run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --project .`. It judges what the builder's browser
    tests measured with `e2e/ui-checkpoint.js` at each state (text that wraps or is cut off, covered, off-screen, unnamed or duplicate
    controls, junk text such as "undefined", broken images, popups with no close or that Escape leaves open, long lists with no search
@@ -56,6 +56,9 @@ The UI checklist, two halves:
    "no" on a [BLOCKS] item is a BLOCKS finding; a "no" on a [later] item is LATER. An item you could not check is "not checked" with
    the reason, never a silent yes. Use the measured results as evidence, but still answer what only a person can judge (does this
    page NEED a filter for the plan's numbers, do two buttons really do the same job, is the label specific).
+3. **Icons and motion.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .`: a BLOCKING line (a set that needs
+   a visible credit has none) is CHANGES REQUESTED, its Later lines are LATER. By eye: one icon set, one size and stroke, no emoji as
+   icons, and with "reduce motion" on, animations stop or fade (the `screen.icons`, `screen.motion` and `screen.reduce-motion` items).
 `.claude/ui.json` `exceptions` are accepted decisions: do not raise them again. You may propose a new one in your report (check,
 where, why); the main conversation records it with who decided.
 

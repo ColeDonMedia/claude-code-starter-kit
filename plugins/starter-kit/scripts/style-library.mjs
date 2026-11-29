@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contrast, ensureContrast } from "./design-check.mjs";
+import { iconSection } from "./icon-check.mjs";
 
 const LIB = fileURLToPath(new URL("../library/ui-ux-pro-max/", import.meta.url));
 
@@ -196,6 +197,8 @@ export function designMd({ style, palette, fonts }, refs = "") {
     "Buttons: one primary (accent with on-accent text) per screen, secondary as outline; at least 44 px tall on touch screens.",
     "Inputs: a visible label above every field, a border that has 3:1 contrast, errors in text under the field (never colour alone).",
     style["Effects & Animation"] ? `Effects: ${style["Effects & Animation"]}.` : "",
+    "",
+    iconSection(),
     "",
     "## Speed feel",
     "",

@@ -4,6 +4,20 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.28.0] — 2026-11-28
+Icons and motion for the designer and the UI reviewer (owner: "Do all"). Nothing is bundled: apps install the one set they pick.
+- **`scripts/icon-sets.mjs`**: 32 free icon sets, animated icons and animation players (Lucide, Phosphor, Tabler, Heroicons,
+  Material Symbols, Solar, Boxicons, Font Awesome Free, lucide-animated, Lottie, Rive ...), each with its role, license, the
+  credit it needs and its npm packages. Every package name was looked up on npm; licenses were read on 2026-11-28, from the
+  project's own license file where marked, otherwise from Iconify's listing.
+- **`scripts/icon-check.mjs --project .`**: BLOCKING when a set that needs a visible credit (CC BY) has none in the app; Later for
+  a second icon set, an unmaintained set, a set DESIGN.md does not name, and animation with no reduce-motion code. `--list`
+  prints the sets. The UI reviewer and the pre-ship scan run it.
+- **DESIGN.md** now has an Icons section (Lucide by default: one set, sizes, CSS/SVG motion, Lottie for a few big moments, a still
+  frame under reduce motion). `design-check.mjs` does not require it, so existing briefs keep passing.
+- **UI checklist**: `screen.icons`, `screen.motion` (BLOCKS: a pause for anything moving over 5 seconds, WCAG 2.2.2),
+  `screen.reduce-motion`, `launch.credits` (BLOCKS).
+
 ## [2.27.1] — 2026-11-28
 Two audits of 2.27.0 (one by Claude, one by another AI) ran the real hooks and found ways around them. The owner said "Fix all".
 Every bypass became a failing test first (fuzz round 8 plus one test file per area). Nothing here adds a feature.

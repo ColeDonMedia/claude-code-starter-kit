@@ -19,9 +19,24 @@
 1. Claude asks which two or three apps you like the look of, and one you dislike, and looks at them.
 2. It finds three directions (a style, a palette and a font pairing that fit together) for your product.
 3. It shows them side by side on one page, so you pick by looking, not by reading.
-4. It writes your choice as `DESIGN.md` (feel, colours, type, spacing, components, speed feel, accessibility, references, quality
-   bar) and as CSS variables with a visible focus ring and "reduce motion" rules.
+4. It writes your choice as `DESIGN.md` (feel, colours, type, spacing, components, icons, speed feel, accessibility, references,
+   quality bar) and as CSS variables with a visible focus ring and "reduce motion" rules.
 5. Every later screen follows it; the UI reviewer scores each screen against it, and acceptance asks what feels off.
+
+## Icons and motion
+
+- The kit keeps a checked list of about 30 free icon sets, animated icons and animation players, with each one's license, the
+  credit it needs and its npm packages (`scripts/icon-sets.mjs`). Nothing is bundled: your app installs the one set it uses.
+  `node scripts/icon-check.mjs --list` prints it.
+- `DESIGN.md` names **one** set for the whole app. The default is Lucide (ISC), with lucide-animated (MIT) when an icon should move.
+- Icons move with CSS or SVG. Lottie is kept for a few big moments (welcome, success, an empty state), since even its light player adds
+  about 40 KB to the download.
+- Under "reduce motion" every animation shows a still frame. Anything that moves for more than 5 seconds gets a pause button (WCAG 2.2.2).
+- `icon-check.mjs --project .` reads `package.json`:
+  - It **blocks shipping** when a set that needs a visible credit (CC BY: Solar, Boxicons, Twemoji, Lordicon free...) has none.
+  - It lists as "later": a second icon set, an unmaintained set (Feather, Eva), a set that differs from `DESIGN.md`, and
+    animation libraries with no reduce-motion code.
+- The UI reviewer runs it on every screen change, and the pre-ship scan runs it before every push.
 
 ## Usability: the UI checklist
 

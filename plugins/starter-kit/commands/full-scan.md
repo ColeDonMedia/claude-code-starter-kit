@@ -62,7 +62,8 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
    Over budget, a FAIL, or a HIGH finding blocks shipping: say in plain words which page or endpoint and what to do (`/starter-kit:speed`).
    `ACCEPTED` and MEDIUM lines are listed for the owner. Exit 2 from speed-check means it was never measured: measure it.
 15. Design, for anything with a screen: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .`. A missing or incomplete DESIGN.md, or
-   colors with unreadable contrast, blocks shipping; fix it.
+   colors with unreadable contrast, blocks shipping; fix it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .`: a
+   BLOCKING line (an icon set whose license needs a visible credit has none) blocks shipping; list its Later lines for the owner.
 16. Size: `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project . --check` (no profile blocks a first launch: set it with the owner).
    On the user's own computer: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/desktop-check.mjs"` (see `/starter-kit:speed`); over budget blocks. Online: run `load-test.mjs` against a
    local copy seeded to the profile's size; BREAKS blocks; NOT REACHED does not block on its own, but for a large or very large profile

@@ -93,7 +93,8 @@ export async function diagnose(project) {
     bad("Data folder", `${dataDir()} is not writable (${e.code ?? e.message})`, "check the folder's permissions");
   }
 
-  const events = readLog(project);
+  // The canary above writes events of its own (id "doctor"): they prove nothing about real sessions, so they don't count.
+  const events = readLog(project).filter((e) => e.id !== "doctor");
   const last = events.length ? events[events.length - 1].t : null;
   if (last) {
     const ago = Math.round((Date.now() - Date.parse(last)) / 60000);

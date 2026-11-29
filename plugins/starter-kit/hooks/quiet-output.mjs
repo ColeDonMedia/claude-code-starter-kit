@@ -9,6 +9,7 @@ import { join, relative, resolve } from "node:path";
 import { record } from "../scripts/flight-lib.mjs";
 import { isNoisy, MAX_CHARS, MAX_LINES, programs, projectCommands, trimOutput } from "../scripts/quiet-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 const KEEP_LOGS = 10;
 
@@ -24,7 +25,7 @@ const tr = input.tool_response;
 const command = input.tool_input?.command;
 if (!["Bash", "PowerShell"].includes(input.tool_name) || !tr || typeof tr !== "object" || typeof tr.stdout !== "string" || typeof command !== "string") process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

@@ -3,9 +3,10 @@
 // `${CLAUDE_PLUGIN_ROOT}/scripts/…`; this line makes sure they can find them either way. Prints nothing for other agents, or
 // when the project has switched the kit off with { "auto": false }.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 const SCRIPTS = fileURLToPath(new URL("../scripts", import.meta.url));
 
@@ -19,7 +20,7 @@ try {
 }
 if (!/^starter-kit:/.test(String(input.agent_type ?? ""))) process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let off = false;
 try {
   const p = join(root, ".claude", "kit.json");

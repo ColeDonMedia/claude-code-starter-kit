@@ -177,6 +177,12 @@ test("stalls: the same next item for 3 sessions, or a builder relaunched 4 times
   assert.equal(stallStatus([s("a", "i1"), s("b", "i1")]).stalled, false);
   const builds = Array.from({ length: 4 }, (_, i) => ({ ev: "try", tool: "Agent", agent: "starter-kit:implementer", sid: "c", id: String(i) }));
   assert.match(stallStatus([s("c", "x"), ...builds]).msgs[0], /launched 4 times/);
+  // 2.29.2: one long session that builds four roadmap items, each through its own conductor, launches the builder four times
+  // without any item failing to converge. Count the builder launches since the latest conductor.
+  const conductor = (i) => ({ ev: "try", tool: "Agent", agent: "starter-kit:conductor", sid: "c", id: `c${i}` });
+  const fourItems = builds.flatMap((b, i) => [conductor(i), b]);
+  assert.equal(stallStatus([s("c", "x"), ...fourItems]).stalled, false, "four items, one build each");
+  assert.equal(stallStatus([s("c", "x"), ...fourItems, ...builds]).stalled, true, "four builds after the latest conductor");
 });
 
 // ---- the whole thing over 50 sessions ----

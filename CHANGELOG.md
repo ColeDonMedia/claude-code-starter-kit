@@ -4,6 +4,19 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.2] — 2026-11-29
+A trial project's flight log, read after a few days, showed three faults (owner: "Fix all and push"). Each fix began as a
+failing test.
+- **A project path that isn't there (S-1).** A session that began in the desktop app's temporary folder and then moved to the
+  project kept the first path in `CLAUDE_PROJECT_DIR`; that folder was later removed. Every hook used the path, so for days
+  pushes went unchecked, the stop checks and the session note were silent, and the flight log was filed under the wrong project.
+  The kit no longer trusts a project path that isn't there: `scripts/project-root.mjs` (used by all 20 hooks) takes the
+  variable only while it looks like a project (a `CLAUDE.md` or `.git`), else the nearest project at or above the session's own
+  folder, never one project for another. The session note names both folders when this happens.
+- **The doctor (S-2)** no longer reports "Hook activity" from the events its own canary has just written.
+- **The stall warning (S-3)** counts builder launches since the latest conductor, not in the whole session: one long session that
+  built four items is not "going round in circles".
+
 ## [2.29.1] — 2026-11-29
 Audit 5 of 2.29.0: six real faults fixed (owner: "Do all and push"). Each fix began as a failing test.
 - **Plan gate on shell tools (N-1).** When the hooks ran merged through `gate.mjs`, the plan gate saw file edits only. It now

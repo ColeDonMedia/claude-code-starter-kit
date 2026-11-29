@@ -7,9 +7,10 @@
 // reaches Claude only after the owner approved that exact file on this computer (trust.mjs); it is shown as project notes, apart
 // from the kit's own rules, cut to 200 characters each, and a rule whose pattern could run for ever is skipped.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { warnings } from "../scripts/code-warn-lib.mjs";
 import { isTrusted, patternsEntry } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -24,7 +25,7 @@ const file = ti.file_path;
 if (typeof file !== "string") process.exit(0);
 const text = [ti.content, ti.new_string, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])].filter((x) => typeof x === "string").join("\n");
 if (!text) process.exit(0);
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let extra = [];
 const custom = join(root, ".claude", "security-patterns.json");
 const entry = patternsEntry(root);

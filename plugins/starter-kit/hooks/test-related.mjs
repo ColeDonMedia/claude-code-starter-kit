@@ -16,6 +16,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { isTrusted, switchedOff } from "../scripts/trust-lib.mjs";
 import { remoteDbHosts } from "../scripts/db-lib.mjs";
 import { runLimited } from "../scripts/run-limited.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 const done = () => process.exit(0);
 
@@ -35,7 +36,7 @@ if (typeof filePath !== "string" || !existsSync(filePath)) done();
 // still be interpreted there (command substitution, variable/percent expansion).
 if (/[`$"%\r\n]/.test(filePath)) done();
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 const file = resolve(filePath);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".venv", "venv", "dist", "build", "target", "__pycache__", ".next"]);
 if (file.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))) done();

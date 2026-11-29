@@ -18,10 +18,11 @@
 // (print instead of spawning), KIT_CLAUDE_BIN (a node script standing in for the claude command).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir as kitDataDir, switchedOff as isSwitchedOff } from "../scripts/trust-lib.mjs";
 import { testEnv } from "../scripts/test-env.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 const MARKETPLACE = "starter-kit-marketplace";
 const PLUGIN = `starter-kit@${MARKETPLACE}`;
@@ -81,7 +82,7 @@ if (process.env.KIT_AUTOUPDATE === "0") done();
 const pluginRoot = (process.env.CLAUDE_PLUGIN_ROOT || "").replace(/\\/g, "/");
 if (!/\/plugins\/cache\//.test(pluginRoot) && testEnv("KIT_AUTOUPDATE_FORCE") !== "1") done();
 
-const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const projectDir = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let switchedOff = false;
 try {
   const p = join(projectDir, ".claude", "kit.json");

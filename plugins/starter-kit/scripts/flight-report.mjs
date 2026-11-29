@@ -109,7 +109,8 @@ export function modelUse(events) {
 }
 
 // A build is stalled when the same roadmap item has been "next" at the start of `sessions` sessions in a row, or when one
-// session keeps relaunching the builder (review rounds that never converge).
+// session keeps relaunching the builder for one item (review rounds that never converge). Each conductor builds one item, so
+// only builder launches since the latest conductor count: one long session that built four items is not stalled.
 export function stallStatus(events, sessions = 3, relaunches = 4) {
   const starts = events.filter((e) => e.ev === "start" && e.sid);
   const bySid = [];
@@ -117,10 +118,15 @@ export function stallStatus(events, sessions = 3, relaunches = 4) {
   const recent = bySid.slice(-sessions);
   const stuck = recent.length === sessions && recent[0].item && recent.every((s) => s.item === recent[0].item);
   const lastSid = bySid.length ? bySid[bySid.length - 1].sid : null;
-  const builds = events.filter((e) => e.sid === lastSid && e.ev === "try" && short(e.agent) === "implementer").length;
+  const tries = events.filter((e) => e.sid === lastSid && e.ev === "try");
+  let from = 0;
+  tries.forEach((e, i) => {
+    if (short(e.agent) === "conductor") from = i + 1;
+  });
+  const builds = tries.slice(from).filter((e) => short(e.agent) === "implementer").length;
   const msgs = [];
   if (stuck) msgs.push(`The same roadmap item has been next for ${sessions} sessions in a row`);
-  if (builds >= relaunches) msgs.push(`The builder was launched ${builds} times in the latest session (review rounds are not converging)`);
+  if (builds >= relaunches) msgs.push(`The builder was launched ${builds} times for one item in the latest session (review rounds are not converging)`);
   return { stalled: msgs.length > 0, msgs };
 }
 

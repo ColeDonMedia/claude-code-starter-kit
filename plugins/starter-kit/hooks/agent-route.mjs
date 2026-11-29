@@ -5,9 +5,10 @@
 // computer that forces one model onto every agent (CLAUDE_CODE_SUBAGENT_MODEL_FORCE) are left alone. It also enforces who may
 // start agents: only the conductor (the kit's own agents, never another conductor); no other kit agent. Never runs anything.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { getCeiling, minimum, rank } from "../scripts/model-route.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -26,7 +27,7 @@ const caller = typeof input.agent_type === "string" ? input.agent_type : "";
 const forced = /^(1|true|yes|on)$/i.test(String(process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? "").trim());
 if (!["Agent", "Task"].includes(input.tool_name)) process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

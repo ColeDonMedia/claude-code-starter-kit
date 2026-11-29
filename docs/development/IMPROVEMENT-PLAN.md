@@ -29,6 +29,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.29.0 | **Done** (2026-11-28, the owner asked for "super polished" front ends): design craft. `rules/craft.md` (sourced rules apart from the kit's choices), the design sections in the builder's context pack, a dark theme and craft tokens from `style-library.mjs --css`, `craft-check.mjs` (Later only). Unit-tested; not yet tried on a real app (T-1). Next: a screenshot rubric once a trial gives screens to measure. |
 | Owner request | 2.28.0 | **Done** (2026-11-28, the owner said "Do all"): icon sets and motion. `icon-sets.mjs`, `icon-check.mjs` (UI reviewer and pre-ship scan), an Icons section in DESIGN.md, four checklist items. Unit-tested; not yet tried on a real app (T-1). |
 | Audit 5 | 2.29.1 | **Done** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 fixed, each a failing test first; N-7 not real or not run. Owner said yes to D15 ("Do all and push"). See "Open items added 2026-11-29". |
+| Trial check | 2.29.2 | **Done** (2026-11-29, the owner said "Fix all and push"): a trial project's flight log after a few days on 2.27.0. S-1 to S-3 fixed, each a failing test first. See "Trial findings 2026-11-29". |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -684,6 +685,23 @@ in 2.27.0. Most prevalence figures in it come from companies that sell a fix, an
   and OC-8 (previews behind a login, test data only). Down: P3-2, P3-3 (unless the access tests need it), P3-7, OC-10, W-1 and W-2
   (keep only "size the ceremony to the task"). Too weakly evidenced to build: load-testing tools, a third-party security scanner,
   heavier specs, a duplication gate.
+
+## Trial findings 2026-11-29 — release 2.29.2
+
+A project that had run on 2.27.0 for a few days was checked from its records and flight log, and its hooks were handed test
+input by hand. Kit faults, all **[Done 2.29.2]**:
+- **S-1. High. A stale `CLAUDE_PROJECT_DIR`.** The session began in the desktop app's temporary folder, moved to the project,
+  and kept the first path after that folder was removed. Every hook read it: the push gate, verify gate, docs gate and session
+  note found no project and stayed silent; the flight log went under another id. The safety and package guards still worked.
+  Fix: `scripts/project-root.mjs`, one rule for all 20 hooks, and a line in the session note naming both folders.
+- **S-2. The doctor counted its own canary** as "hook activity". Its events (id `doctor`) are now left out.
+- **S-3. A false stall.** Four builder launches in one session read as "not converging" when each built a different item under
+  its own conductor. Only launches since the latest conductor count now.
+
+Not kit faults, left to the owner in that project (nothing there was changed): 10 of the 31 key-file deny rules are missing
+(setup again adds them); its check commands were never approved on this computer; HANDOFF.md is stale; milestone 1 waits for
+the owner's start-at-login step; many commits are unpushed. Its running session keeps the stale path until a new chat is
+started from the project folder. Old flight-log entries under the wrong id are not moved.
 
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
 

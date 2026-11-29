@@ -4,9 +4,10 @@
 // tables, UPDATE or DELETE with no WHERE, resets) asks the user first. Rules: scripts/db-lib.mjs.
 // Off switch (needs the user's approval on this computer): { "dbGuard": false } in .claude/kit.json.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { assessDbCommand } from "../scripts/db-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -19,7 +20,7 @@ try {
 const command = input?.tool_input?.command;
 if (typeof command !== "string" || !command.trim()) process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

@@ -8,9 +8,10 @@
 // Anything else, and any network trouble, is allowed: this hook must never block by accident.
 // Off switch (needs the user's approval on this computer): { "packageGuard": false } in .claude/kit.json.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { assess, lookup, parseInstalls } from "../scripts/pkg-check.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -23,7 +24,7 @@ try {
 const command = input?.tool_input?.command;
 if (typeof command !== "string") process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

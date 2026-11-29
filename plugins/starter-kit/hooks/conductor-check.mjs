@@ -4,10 +4,11 @@
 // so it can never loop. A conductor that stopped only to wait for an agent is told how to wait without ending its run. The result kind (a word, never the report) goes to the flight log. Other agents pass untouched.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "../scripts/flight-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -19,7 +20,7 @@ try {
 }
 if (input.agent_type !== "starter-kit:conductor" || typeof input.last_assistant_message !== "string") process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

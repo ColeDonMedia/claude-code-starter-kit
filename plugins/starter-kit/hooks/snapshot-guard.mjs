@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { riskOf } from "../scripts/delete-lib.mjs";
 import { backupDatabases, dumpLocalDatabases, saveSnapshot } from "../scripts/snapshot-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -21,7 +22,7 @@ try {
   input = {};
 }
 const command = input?.tool_input?.command;
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 const cwd = resolve(input.cwd || root);
 let cfg = {};
 try {

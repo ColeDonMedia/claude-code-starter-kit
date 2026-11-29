@@ -3,27 +3,27 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.1 (2026-11-29)
+## State at version 2.29.2 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 80 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 81 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
 - Decisions the owner delegated on 2026-11-27 are recorded as Claude's: D7, D8, D9, D11, D12 (see the plan).
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.29.1 (audit 5; owner: "Do all and push"): N-1 to N-6 fixed, each seen failing first. Plan gate on shell tools when merged;
-  installed copies ignore test switches; PowerShell spellings in the db and package guards; craft-check, style-library states,
-  icon-check credits and workspaces. Tests both ways and validate pass; Windows only.
+- 2.29.2 (a trial project's log; owner: "Fix all and push"): S-1 the kit no longer trusts a project path that isn't there
+  (`project-root.mjs`, all 20 hooks); S-2 doctor ignores its canary; S-3 stall counts per item. Seen failing first; Windows only.
+- 2.29.1 (audit 5): N-1 to N-6 fixed (plan gate on shell tools, test switches, PowerShell spellings, craft and icon checks).
 - 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
   `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
-- 2.27.1 (two audits of 2.27.0): bypasses closed in the shell reader and guards; test switches, check records, plan gate and
-  off-switches hardened; fuzz round 8. Windows only (symlink tests skip).
+- 2.27.1 (two audits of 2.27.0): bypasses closed in the shell reader and guards; fuzz round 8. Windows only.
 - 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.18-2.23 untried live; 2.17.0 conductor.
 
 ## Not verified (be honest about this)
+- 2.29.2: why Claude Code kept the old path (seen, not traced); old log entries not moved; the trial needs a new chat there.
 - 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
   project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
 - 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned.

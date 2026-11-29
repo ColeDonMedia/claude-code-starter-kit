@@ -3,10 +3,11 @@
 // the next time it stops it is let through whatever it says, so it can never loop. The counts (numbers only) go to the flight log.
 // Other agents pass untouched. Never runs anything.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { record } from "../scripts/flight-lib.mjs";
 import { checkReport } from "../scripts/pointer-check.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -18,7 +19,7 @@ try {
 }
 if (input.agent_type !== "starter-kit:scout" || typeof input.last_assistant_message !== "string") process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

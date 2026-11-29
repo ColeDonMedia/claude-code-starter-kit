@@ -5,7 +5,7 @@
 // .claude/kit.json switches: { "lean": false } drops lean mode, { "plainLanguage": false } drops the
 // non-programmer wording rule, { "auto": false } turns everything off.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -19,6 +19,7 @@ import { checkpointStatus } from "../scripts/checkpoint.mjs";
 import { stallStatus } from "../scripts/flight-report.mjs";
 import { readLog } from "../scripts/flight-lib.mjs";
 import { cutOffLine } from "../scripts/build-state.mjs";
+import { projectRoot, staleProjectDir } from "../scripts/project-root.mjs";
 
 // The commands and agents call the kit's helper scripts "${CLAUDE_PLUGIN_ROOT}/scripts/…", which Claude Code fills in when it
 // loads them. Say the real folder too, so a session can still find them if that ever does not happen, and so it can pass the
@@ -36,7 +37,7 @@ try {
   /* run with defaults */
 }
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 const read = (p) => {
   try {
     return readFileSync(p, "utf8");
@@ -309,6 +310,10 @@ try {
 } catch {
   /* never let this break session start */
 }
+
+// The session moved after it began (the desktop app's temporary folder, then the project): say which folder the kit uses.
+const stale = staleProjectDir(process.env.CLAUDE_PROJECT_DIR, input.cwd);
+if (stale) parts.push(`PROJECT FOLDER: CLAUDE_PROJECT_DIR is ${stale}, which is not a project; the kit uses ${root}. Starting a new chat from this folder sets it right.`);
 
 if (cfg.lean !== false) {
   parts.push(

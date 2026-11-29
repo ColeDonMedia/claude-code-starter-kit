@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { scanDiff, scanFiles, loadPrivateTerms, placementAdvice, FORBIDDEN_NAME, FILE_OK } from "../scripts/secret-scan.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 const allow = () => process.exit(0);
 
@@ -28,7 +29,7 @@ try {
 const command = input?.tool_input?.command;
 if (typeof command !== "string") allow();
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

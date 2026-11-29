@@ -12,6 +12,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { newProjectMarker, switchedOff } from "../scripts/trust-lib.mjs";
 import { isPlanApproved } from "../scripts/plan-approve.mjs";
 import { commandsIn } from "../scripts/shell-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -27,7 +28,7 @@ const isShell = tool === "Bash" || tool === "PowerShell" || tool === "Monitor" |
 const isEdit = ["Write", "Edit", "MultiEdit"].includes(tool) && typeof ti.file_path === "string";
 if (!isEdit && !(isShell && typeof ti.command === "string")) process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 if (!existsSync(newProjectMarker(root)) || isPlanApproved(root)) process.exit(0);
 let cfg = {};
 try {

@@ -7,9 +7,10 @@
 // Exit 2 blocks the command and shows the message to Claude; every other case exits 0.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -47,7 +48,7 @@ const act = shipActions(command, ps);
 const shipping = act.push || act.pr || act.deploy || (PUSH.test(command) && !/--dry-run/.test(command));
 if (!shipping) process.exit(0);
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 const read = (p) => {
   try {
     return readFileSync(p, "utf8");

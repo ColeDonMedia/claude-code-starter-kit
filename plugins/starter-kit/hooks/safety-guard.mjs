@@ -28,6 +28,7 @@ import { codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs"
 import { entriesOf, switchedOff, approvedAllows } from "../scripts/trust-lib.mjs";
 import { commandWord, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -53,7 +54,7 @@ const inMode = (mode, fn) => {
   }
 };
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 const cwd = resolve(input.cwd || root);
 // The folder the command is in at each step: `cd src && rm -rf lib` deletes src/lib. null once it can't be known (cd $X).
 let here = cwd;

@@ -3,9 +3,10 @@
 // waiting for the owner, decisions not yet written down, anything unverified) and drops what they do (tool output, file contents,
 // finished features). It never blocks a compaction: at the limit a blocked one would make the request fail.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { cutOffLine } from "../scripts/build-state.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -15,7 +16,7 @@ try {
 } catch {
   /* defaults */
 }
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
 try {
   const p = join(root, ".claude", "kit.json");

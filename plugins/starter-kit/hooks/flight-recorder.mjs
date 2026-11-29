@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { count, effortName, modelName, record, transcriptUsage } from "../scripts/flight-lib.mjs";
+import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -18,7 +19,7 @@ try {
   process.exit(0);
 }
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let off = false;
 try {
   const p = join(root, ".claude", "kit.json");

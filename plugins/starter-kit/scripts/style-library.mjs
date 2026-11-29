@@ -100,6 +100,50 @@ export function safePalette(p) {
   return { palette: out, changed };
 }
 
+// ---------- dark theme ----------
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hexOf = (c) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+const mix = (a, b, t) => { const [x, y] = [rgbOf(a), rgbOf(b)]; return hexOf(x.map((v, i) => v + (y[i] - v) * t)); };
+function hslOf([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hexHsl(h, s, l) {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => { t = (t + 1) % 1; return 255 * (t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p); };
+  return hexOf(s === 0 ? [l * 255, l * 255, l * 255] : [f(h + 1 / 3), f(h), f(h - 1 / 3)]);
+}
+// The kit's own house rules for a dark theme (a choice made here, not a standard): it is derived, not an inversion. The
+// background is a very dark neutral tinted slightly toward the Primary hue (never pure black); cards sit LIGHTER than the
+// background (elevation is lightness); text is near-white tinted toward the hue (never pure white); muted text is a lighter
+// grey; accent, highlight and focus keep their hue but are lifted to 3:1 on the dark background; borders stay low contrast
+// (input borders get their 3:1 separately); error is lifted to 4.5:1. The same contrast pairs as the light theme then run.
+export function darkPalette(p) {
+  const ok = (k) => HEX.test(p[k] ?? "");
+  const [hue, sat] = hslOf(rgbOf(ok("Primary") ? p.Primary : "#808080"));
+  const tint = Math.min(0.3, sat * 0.4);
+  const bg = hexHsl(hue, tint, 0.075);
+  const fg = hexHsl(hue, Math.min(0.2, tint), 0.94);
+  const keep = (k, l, minS = 0) => { const [h, s] = hslOf(rgbOf(p[k])); return hexHsl(h, Math.max(s, minS), l); };
+  const d = { ...p, Background: bg, Card: mix(bg, fg, 0.06), Foreground: fg, "Card Foreground": fg, "Muted Foreground": hexHsl(hue, Math.min(0.1, tint), 0.7) };
+  if (ok("Primary")) d.Primary = keep("Primary", Math.max(hslOf(rgbOf(p.Primary))[2], 0.6));
+  if (ok("Secondary")) d.Secondary = hslOf(rgbOf(p.Secondary))[2] > 0.85 ? mix(bg, fg, 0.12) : keep("Secondary", 0.65);
+  if (ok("Accent")) d.Accent = keep("Accent", 0.65);
+  if (ok("Ring")) d.Ring = keep("Ring", 0.65);
+  if (ok("Destructive")) d.Destructive = keep("Destructive", 0.68);
+  if (ok("Border")) d.Border = mix(bg, fg, 0.14);
+  if (ok("Primary")) d["On Primary"] = contrast(bg, d.Primary) >= contrast("#ffffff", d.Primary) ? bg : "#ffffff";
+  if (ok("Popover")) d.Popover = d.Card;
+  if (ok("Popover Foreground")) d["Popover Foreground"] = fg;
+  if (ok("Muted")) d.Muted = mix(bg, fg, 0.1);
+  // Accent, focus ring and error are lifted by ensureContrast inside safePalette below, which reports what it moved.
+  return safePalette(d);
+}
+
 // ---------- search ----------
 export function search(kind, query, limit = 10) {
   const lib = loadLibrary();
@@ -151,6 +195,7 @@ const varsOf = (s) => Object.fromEntries([...String(s["Design System Variables"]
 export function designMd({ style, palette, fonts }, refs = "") {
   const { palette: p, changed } = safePalette(palette);
   const v = varsOf(style);
+  const { palette: dk, changed: dChanged } = darkPalette(p);
   const L = [
     "# Design",
     "",
@@ -181,11 +226,27 @@ export function designMd({ style, palette, fonts }, refs = "") {
     `Every pair above was checked against WCAG 2.2 AA (text 4.5:1, accent and focus ring 3:1).${changed.length ? ` Adjusted to pass: ${changed.join("; ")}.` : ""}`,
     palette.Notes ? `Palette notes: ${palette.Notes}` : "",
     "",
+    "Dark theme: derived, not inverted (the kit's own rules: a very dark background tinted toward the accent hue, cards lighter than the background, near-white text, low-contrast borders).",
+    `- dark background: ${dk.Background}`,
+    `- dark surface: ${dk.Card}`,
+    `- dark text: ${dk.Foreground}`,
+    `- dark muted: ${dk["Muted Foreground"]}`,
+    `- dark accent: ${dk.Primary}`,
+    `- dark on-accent: ${dk["On Primary"]}`,
+    `- dark secondary: ${dk.Secondary}`,
+    `- dark highlight: ${dk.Accent}`,
+    `- dark border: ${dk.Border}`,
+    `- dark input-border: ${HEX.test(dk.Border ?? "") ? ensureContrast(dk.Border, dk.Background, 3).hex : dk["Muted Foreground"]}`,
+    `- dark focus: ${dk.Ring}`,
+    `- dark error: ${dk.Destructive}`,
+    `Every dark pair passed the same checks as the light theme.${dChanged.length ? ` Adjusted to pass: ${dChanged.join("; ")}.` : ""} Switch with \`data-theme="dark"\` or follow the system setting.`,
+    "",
     "## Type",
     "",
     `Headings: ${fonts["Heading Font"]}. Body: ${fonts["Body Font"]} (${fonts["Font Pairing Name"]}: ${fonts["Mood/Style Keywords"]}).`,
     `Load: ${fonts["Google Fonts URL"]} (open-licensed Google Fonts; self-host them for speed and privacy).`,
     "Size scale (1.25 ratio, 16 px base): 12, 14, 16, 20, 25, 31, 39 px. Body text never below 16 px; line height 1.5 for text, 1.2 for headings.",
+    "Tokens: --text-xs to --text-3xl, each with a matching --leading-* and --tracking-*; headings tighter tracking, body 0; numbers in tables use tabular figures (`.tabular`).",
     "",
     "## Spacing",
     "",
@@ -196,6 +257,9 @@ export function designMd({ style, palette, fonts }, refs = "") {
     `Corners: ${v["border-radius"] ?? "8px"}. Shadows: ${v.shadow ?? "subtle, one level"}.${v["font-weight"] ? ` Weights: ${v["font-weight"]}.` : ""}`,
     "Buttons: one primary (accent with on-accent text) per screen, secondary as outline; at least 44 px tall on touch screens.",
     "Inputs: a visible label above every field, a border that has 3:1 contrast, errors in text under the field (never colour alone).",
+    "Radius scale: --radius-sm, --radius-md (the style's radius), --radius-lg, --radius-full. Nested corners: inner radius = outer radius minus the padding between them, never below 0.",
+    "Shadows come from the scale (--shadow-sm, --shadow-md, --shadow-lg: a tight contact layer plus a soft ambient one), never a single grey shadow under everything; in the dark theme elevation comes mostly from lighter surfaces.",
+    "States: every interactive component specifies rest, hover, pressed, focus-visible, disabled and loading, using --color-accent-hover and --color-accent-active for the accent.",
     style["Effects & Animation"] ? `Effects: ${style["Effects & Animation"]}.` : "",
     "",
     iconSection(),
@@ -203,6 +267,7 @@ export function designMd({ style, palette, fonts }, refs = "") {
     "## Speed feel",
     "",
     "A tap shows a result or a pressed state within 100 ms; skeletons or the previous data instead of blank screens; actions save optimistically; images and embeds reserve their space so nothing jumps; one spinner at most per screen.",
+    "Motion: durations from the tokens (--duration-fast 120 ms, --duration 180 ms, --duration-slow 260 ms); --ease-out for things that respond to a person; animate only transform and opacity; never `transition: all`.",
     "",
     "## Accessibility",
     "",
@@ -224,25 +289,43 @@ export function designMd({ style, palette, fonts }, refs = "") {
 export function tokensCss({ style, palette, fonts }) {
   const { palette: p } = safePalette(palette);
   const v = varsOf(style);
+  const { palette: dk } = darkPalette(p);
+  const colors = (q, ind) => [
+    ["bg", q.Background], ["surface", q.Card], ["text", q.Foreground], ["muted", q["Muted Foreground"]], ["accent", q.Primary],
+    ["accent-hover", mix(q.Primary, q.Foreground, 0.14)], ["accent-active", mix(q.Primary, q.Foreground, 0.26)],
+    ["on-accent", q["On Primary"]], ["secondary", q.Secondary], ["highlight", q.Accent], ["border", q.Border],
+    ["input-border", HEX.test(q.Border ?? "") ? ensureContrast(q.Border, q.Background, 3).hex : q["Muted Foreground"]],
+    ["focus", q.Ring], ["error", q.Destructive],
+  ].map(([k, val]) => `${ind}--color-${k}: ${val};`).join("\n");
+  const px = Number(/(\d+(?:\.\d+)?)\s*px/.exec(v["border-radius"] ?? "")?.[1] ?? 8);
+  const shadows = (a) => `  --shadow-sm: 0 1px 2px rgb(0 0 0 / ${a[0]}), 0 1px 3px rgb(0 0 0 / ${a[1]});
+  --shadow-md: 0 2px 4px rgb(0 0 0 / ${a[2]}), 0 8px 16px rgb(0 0 0 / ${a[3]});
+  --shadow-lg: 0 4px 8px rgb(0 0 0 / ${a[4]}), 0 20px 40px rgb(0 0 0 / ${a[5]});`;
+  // Dark shadows are weaker than the light ones: depth in the dark theme comes from lighter surfaces.
+  const darkBlock = (sel, ind) => `${ind}${sel} {\n${colors(dk, ind + "  ")}\n${shadows([0.03, 0.02, 0.03, 0.04, 0.03, 0.05]).replace(/^/gm, ind)}\n${ind}}`;
   return `:root {
-  --color-bg: ${p.Background};
-  --color-surface: ${p.Card};
-  --color-text: ${p.Foreground};
-  --color-muted: ${p["Muted Foreground"]};
-  --color-accent: ${p.Primary};
-  --color-on-accent: ${p["On Primary"]};
-  --color-secondary: ${p.Secondary};
-  --color-highlight: ${p.Accent};
-  --color-border: ${p.Border};
-  --color-input-border: ${HEX.test(p.Border ?? "") ? ensureContrast(p.Border, p.Background, 3).hex : p["Muted Foreground"]};
-  --color-focus: ${p.Ring};
-  --color-error: ${p.Destructive};
+  color-scheme: light dark;
+${colors(p, "  ")}
   --font-heading: "${fonts["Heading Font"]}", system-ui, sans-serif;
   --font-body: "${fonts["Body Font"]}", system-ui, sans-serif;
-  --radius: ${v["border-radius"] ?? "8px"};
+  --radius: ${px}px;
+  --radius-sm: ${Math.round(px * 0.5)}px; --radius-md: ${px}px; --radius-lg: ${Math.round(px * 1.5)}px; --radius-full: 9999px;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+  --text-xs: 12px; --text-sm: 14px; --text-md: 16px; --text-lg: 20px; --text-xl: 25px; --text-2xl: 31px; --text-3xl: 39px;
+  --leading-xs: 1.5; --leading-sm: 1.5; --leading-md: 1.5; --leading-lg: 1.4; --leading-xl: 1.25; --leading-2xl: 1.2; --leading-3xl: 1.1;
+  --tracking-xs: 0; --tracking-sm: 0; --tracking-md: 0; --tracking-lg: -0.01em; --tracking-xl: -0.015em; --tracking-2xl: -0.02em; --tracking-3xl: -0.025em;
+${shadows([0.06, 0.04, 0.05, 0.07, 0.05, 0.1])}
+  --duration-fast: 120ms;
   --duration: 180ms;
+  --duration-slow: 260ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
+@media (prefers-color-scheme: dark) {
+${darkBlock(':root:not([data-theme="light"])', "  ")}
+}
+${darkBlock(':root[data-theme="dark"]', "")}
+.tabular { font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

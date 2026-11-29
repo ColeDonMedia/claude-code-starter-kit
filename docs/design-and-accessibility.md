@@ -38,6 +38,39 @@
     animation libraries with no reduce-motion code.
 - The UI reviewer runs it on every screen change, and the pre-ship scan runs it before every push.
 
+## Craft: making it look finished
+
+- **The design tokens.** `style-library.mjs --css` writes the app's design tokens:
+  - a light theme and a designed dark theme, each contrast-checked on its own;
+  - hover and pressed colours;
+  - a type scale with line heights and letter spacing;
+  - radius, shadow and spacing scales;
+  - motion timings and easing curves.
+
+  Screens built from these tokens stay consistent.
+- **The craft sheet.** The builder follows `rules/craft.md` for every screen, in four passes:
+  1. Plan the screen from DESIGN.md.
+  2. Check the plan for the usual generated-looking defaults.
+  3. Build with tokens only.
+  4. Look at the screenshots in light and dark, then remove one decoration.
+
+  The sheet keeps rules from published guidance (WCAG, Vercel's Web Interface Guidelines, Radix Colors, Emil Kowalski on motion,
+  Anthropic's frontend-design skill) apart from the kit's own choices, and labels each.
+- **The craft check.** `craft-check.mjs --project .` lists spots that look generic or unfinished:
+  - `transition: all`;
+  - the default indigo-to-violet gradient;
+  - fonts that differ from DESIGN.md;
+  - too many corner radii, or one shadow everywhere;
+  - hard-coded colours;
+  - ALL-CAPS labels over every heading;
+  - no dark theme;
+  - inputs under 16 px;
+  - focus outlines removed.
+
+  These are taste, so the check never blocks. When DESIGN.md chose one of them, it is ignored.
+- **Who uses it.** The UI reviewer runs the check, looks at the screenshots against the craft sheet, and names the one change that
+  would most improve each screen.
+
 ## Usability: the UI checklist
 
 Looks are only half of a good screen. Every screen is also checked against the kit's UI checklist. Does an inner page have a way

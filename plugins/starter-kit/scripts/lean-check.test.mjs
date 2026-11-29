@@ -164,11 +164,13 @@ test("the builder, the reviewer and the pre-ship scan all run it", () => {
 test("the builder's area rules live in rule sheets it is pointed to, and its own instructions stay under their limit", () => {
   const read = (f) => readFileSync(join(HERE, "..", f), "utf8");
   const impl = read("agents/implementer.md");
-  for (const s of ["screens", "speed", "security"]) {
+  for (const s of ["screens", "craft", "speed", "security"]) {
     assert.match(impl, new RegExp(`\\$\\{CLAUDE_PLUGIN_ROOT\\}/rules/${s}\\.md`), `the builder is not pointed to rules/${s}.md`);
     assert.ok(read(`rules/${s}.md`).length > 400, `rules/${s}.md is empty`);
   }
   assert.match(read("rules/screens.md"), /ui-check\.mjs/);
+  assert.match(read("rules/craft.md"), /craft-check\.mjs/);
+  assert.match(read("rules/screens.md"), /rules\/craft\.md/, "the screens sheet sends the builder on to the craft sheet");
   assert.match(read("rules/speed.md"), /api-check\.mjs/);
   assert.match(read("rules/security.md"), /migration-check\.mjs/);
   assert.match(impl, /Check who is asking on every endpoint/, "the security rules for every feature stay in the builder's own text");

@@ -306,6 +306,19 @@ test("the context pack holds only what relates to the feature", () => {
     s.done();
   }
 });
+test("a screen feature gets DESIGN.md's working sections and the craft sheet, not just its first lines", () => {
+  const s = project();
+  try {
+    const filler = Array.from({ length: 40 }, (_, i) => `feel line ${i}`).join("\n");
+    writeFileSync(join(s.dir, "DESIGN.md"), `# Design\n<!-- written by style-library.mjs -->\n## Feel\n${filler}\n## Colors\nbackground: #ffffff\n## Type\nHeadings: Fraunces\n## Spacing\nScale: 4, 8\n## Components\nCorners: 8px\n## Speed feel\nfast\n## Accessibility\nAA\n## References\nnone\n## Quality bar\nOne primary action per screen\n`);
+    const pack = buildPack(s.dir, "settings dialog");
+    for (const want of [/background: #ffffff/, /Headings: Fraunces/, /Corners: 8px/, /One primary action per screen/, /rules\/craft\.md/]) assert.match(pack, want);
+    assert.ok(!/feel line 39/.test(pack) && !/written by/.test(pack), "the long Feel section and the generator comment should not use the budget");
+    assert.ok(pack.length <= 3500);
+  } finally {
+    s.done();
+  }
+});
 test("the context pack is capped and survives an empty project", () => {
   const s = project();
   try {

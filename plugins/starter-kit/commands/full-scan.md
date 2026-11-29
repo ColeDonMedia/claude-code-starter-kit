@@ -64,6 +64,7 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
 15. Design, for anything with a screen: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .`. A missing or incomplete DESIGN.md, or
    colors with unreadable contrast, blocks shipping; fix it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .`: a
    BLOCKING line (an icon set whose license needs a visible credit has none) blocks shipping; list its Later lines for the owner.
+   Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/craft-check.mjs" --project .`: its lines are polish for the owner, never a block.
 16. Size: `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project . --check` (no profile blocks a first launch: set it with the owner).
    On the user's own computer: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/desktop-check.mjs"` (see `/starter-kit:speed`); over budget blocks. Online: run `load-test.mjs` against a
    local copy seeded to the profile's size; BREAKS blocks; NOT REACHED does not block on its own, but for a large or very large profile

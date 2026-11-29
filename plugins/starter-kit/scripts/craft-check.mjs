@@ -1,0 +1,259 @@
+// Scope: Craft check: a static scan of an app's own source (css, scss, html, jsx, tsx, js, ts, vue, svelte, astro) for the
+// common tells of generic, AI-looking UI and a few polish slips. EVERYTHING is advisory: only LATER lines, never BLOCKING,
+// because each one is a taste call the brief may have made on purpose (DESIGN.md wins). Reads files only, never the network.
+// Run: node craft-check.mjs --project <dir>       Always exits 0.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".output", "coverage", "vendor", ".claude", "e2e", "__tests__"]);
+const EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".js", ".ts", ".vue", ".svelte", ".astro"]);
+const UI_EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"]);
+const TESTFILE = /\.(test|spec)\.[^.]+$/i;
+
+export const CHECK_IDS = ["transition-all", "default-gradient", "fonts", "radii", "hard-coded-colours", "same-shadow", "eyebrow-labels", "no-dark-theme", "small-inputs", "outline-none"];
+const ONPURPOSE = "If DESIGN.md chose this on purpose, ignore it.";
+
+// The app's own source files (not dependencies, builds or tests), capped so a huge repo stays quick.
+function* appFiles(root, depth = 0, budget = { n: 4000 }) {
+  let names;
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  for (const n of names) {
+    if (budget.n <= 0) return;
+    if (SKIP.has(n) || TESTFILE.test(n) || /\.min\.[^.]+$/i.test(n)) continue;
+    const p = join(root, n);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      if (depth < 8) yield* appFiles(p, depth + 1, budget);
+    } else if (EXT.has(extname(n).toLowerCase()) && st.size < 512 * 1024) {
+      budget.n--;
+      yield p;
+    }
+  }
+}
+
+const read = (f) => {
+  try {
+    return readFileSync(f, "utf8");
+  } catch {
+    return "";
+  }
+};
+const flat = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+
+// The text under a "## Name" heading of DESIGN.md, or "" when there is none.
+function section(design, names) {
+  const m = new RegExp(`^#{1,4}\\s*(?:${names})\\b[^\\n]*\\n([\\s\\S]*?)(?=^#{1,4}\\s|(?![\\s\\S]))`, "im").exec(design);
+  return m ? m[1] : "";
+}
+
+// The fonts DESIGN.md names, from the line style-library writes: "Headings: X. Body: Y (pairing: mood)."
+function designFonts(design) {
+  const type = section(design, "type|typography|fonts?");
+  const out = [];
+  for (const key of ["Headings?", "Body"]) {
+    const m = new RegExp(`\\b${key}\\s*:\\s*([^.\\n;,(]+)`, "i").exec(type);
+    if (m && m[1].trim()) out.push(m[1].trim());
+  }
+  return out;
+}
+
+const DEFAULT_FONTS = new Set(["inter", "roboto", "arial", "system-ui", "-apple-system", "blinkmacsystemfont", "segoe ui", "helvetica", "helvetica neue", "ui-sans-serif"]);
+const GENERIC_FONTS = new Set(["sans-serif", "serif", "monospace", "cursive", "fantasy", "ui-serif", "ui-monospace", "ui-rounded", "emoji", "math", "inherit", "initial", "unset"]);
+const DEFAULT_GRADIENT_HEX = ["6366f1", "8b5cf6", "a855f7", "7c3aed"];
+const HUES = ["indigo", "violet", "purple", "pink", "blue", "fuchsia"];
+
+export function checkCraft(root) {
+  const base = resolve(root);
+  const files = [...appFiles(base)].map((f) => ({ path: f, rel: relative(base, f), ext: extname(f).toLowerCase(), text: read(f) }));
+  const counts = Object.fromEntries(CHECK_IDS.map((id) => [id, 0]));
+  counts.files = files.length;
+  const later = [];
+  if (!files.length) return { later, counts };
+
+  const design = read(join(base, "DESIGN.md"));
+  const designLow = design.toLowerCase();
+
+  // Every match of a global regex across the files: [{ file, line, m }].
+  const hits = (re, list = files) => {
+    const out = [];
+    for (const f of list) for (const m of f.text.matchAll(re)) out.push({ file: f.rel, line: lineOf(f.text, m.index), m });
+    return out;
+  };
+  const where = (h) => `${h.length === 1 ? "1 place" : `${h.length} places`}, first ${h[0].file}:${h[0].line}`;
+  const add = (id, h, text) => {
+    counts[id] = h.length;
+    later.push(`${text} ${ONPURPOSE}`);
+  };
+
+  // 1. transition: all
+  {
+    const h = hits(/\btransition(?:-property)?\s*:\s*all(?![\w-])|(?<![\w-])transition-all(?![\w-])/g);
+    counts["transition-all"] = h.length;
+    if (h.length) add("transition-all", h, `"transition: all" (or the Tailwind class transition-all) in ${where(h)}: it animates every property, which looks sloppy and costs speed. Name the properties that change instead (transform, opacity).`);
+  }
+
+  // 2. The default indigo / violet gradient
+  {
+    const colors = section(design, "colou?rs?").toLowerCase();
+    const h = [];
+    for (const f of files) {
+      f.text.split("\n").forEach((line, i) => {
+        const from = /(?<![\w-])from-(indigo|violet|purple)-\d+/.exec(line);
+        const to = [...line.matchAll(/(?<![\w-])to-(indigo|violet|purple|pink|blue|fuchsia)-\d+/g)].find((x) => HUES.includes(x[1]) && x[1] !== from?.[1]);
+        if (from && to) h.push({ file: f.rel, line: i + 1 });
+      });
+    }
+    for (const x of hits(/linear-gradient\([^;{}]*/gi)) {
+      const hex = DEFAULT_GRADIENT_HEX.find((c) => new RegExp(`#${c}(?![0-9a-f])`, "i").test(x.m[0]) && !colors.includes(`#${c}`));
+      if (hex) h.push({ file: x.file, line: x.line });
+    }
+    counts["default-gradient"] = h.length;
+    if (h.length) add("default-gradient", h, `The default indigo/violet gradient (the look of every AI-built landing page) in ${where(h)}. Use the brand colours from DESIGN.md, flat or in a gradient between two shades of one colour.`);
+  }
+
+  // 3. Fonts: DESIGN.md's fonts not loaded; or only the default font
+  {
+    const fonts = designFonts(design);
+    const all = flat(files.map((f) => f.text).join("\n"));
+    if (fonts.length && !fonts.some((n) => all.includes(flat(n)))) {
+      counts.fonts++;
+      later.push(`DESIGN.md's fonts (${fonts.join(", ")}) are not loaded anywhere in the source, so the app shows the browser's fallback font. Load them (a font link or @font-face) and set font-family. ${ONPURPOSE}`);
+    }
+    const named = new Set();
+    let declarations = 0;
+    for (const x of hits(/font-family\s*:\s*([^;}]+)/gi)) {
+      if (/var\(/i.test(x.m[1])) continue;
+      declarations++;
+      for (const part of x.m[1].split(",")) {
+        const n = part.replace(/['"]|!important/g, "").trim().toLowerCase();
+        if (n && !GENERIC_FONTS.has(n)) named.add(n);
+      }
+    }
+    if (declarations && named.size && [...named].every((n) => DEFAULT_FONTS.has(n)) && ![...named].some((n) => designLow.includes(n))) {
+      counts.fonts++;
+      later.push(`The only font in the source is the default font (${[...named].join(", ")}), the one every template ships with, and DESIGN.md does not name it. Load the pairing DESIGN.md chose, or pick a font with some character. ${ONPURPOSE}`);
+    }
+  }
+
+  // 4. Corner radii
+  {
+    const used = [];
+    for (const x of hits(/border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\s*:\s*([^;}\n]+)/gi)) {
+      for (const v of x.m[1].matchAll(/(\d*\.?\d+)(px|rem|em)\b/g)) {
+        if (parseFloat(v[1]) > 0 && !(v[2] === "px" && parseFloat(v[1]) >= 100)) used.push(`${parseFloat(v[1])}${v[2]}`);
+      }
+    }
+    for (const x of hits(/(?<![\w-])rounded(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?(?:-(sm|md|lg|xl|2xl|3xl|\[[^\]\s]+\]))?(?![\w-])/g)) used.push(`tw-${x.m[1] ?? "base"}`);
+    const distinct = new Set(used);
+    counts.radii = distinct.size;
+    if (distinct.size > 4) {
+      later.push(`${distinct.size} different corner radii (${[...distinct].slice(0, 6).join(", ")}...). Use a small radius scale (for example 4, 8 and 16 px) so the shapes feel like one family. ${ONPURPOSE}`);
+    } else if (distinct.size === 1 && used.length >= 10) {
+      later.push(`One radius everywhere (${[...distinct][0]}, ${used.length} uses); let hierarchy set the radius: small for inputs and chips, larger for cards and dialogs. ${ONPURPOSE}`);
+    }
+  }
+
+  // 5. Hard-coded colours outside the token file
+  {
+    const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch)\(\s*[\d.]/gi;
+    const perFile = new Map();
+    for (const f of files) {
+      if (/--color-/.test(f.text) || /^tailwind\.config\./i.test(f.rel.split(/[\\/]/).pop())) continue;
+      const n = [...f.text.matchAll(literal)].filter((m) => m[0][0] !== "#" || f.text[m.index - 1] !== "&").length;
+      if (n) perFile.set(f.rel, n);
+    }
+    const total = [...perFile.values()].reduce((a, b) => a + b, 0);
+    counts["hard-coded-colours"] = total;
+    if (total > 12) {
+      const top = [...perFile.entries()].sort((a, b) => b[1] - a[1])[0];
+      later.push(`${total} hard-coded colours (hex, rgb, hsl) in component files, most in ${top[0]} (${top[1]}). Put the colours in one token file (--color-... variables) and use those, so a brand change is one edit. ${ONPURPOSE}`);
+    }
+  }
+
+  // 6. The same shadow everywhere
+  {
+    const keys = new Map();
+    const bump = (k) => keys.set(k, (keys.get(k) ?? 0) + 1);
+    for (const x of hits(/box-shadow\s*:\s*([^;}\n]+)/gi)) {
+      const v = x.m[1].trim().toLowerCase().replace(/\s+/g, " ");
+      if (v !== "none" && !/^(inherit|initial|unset)$/.test(v) && !/var\(/.test(v)) bump(v);
+    }
+    for (const x of hits(/(?<![\w-])shadow-(sm|md|lg|xl|2xl|inner)(?![\w-])/g)) bump(`shadow-${x.m[1]}`);
+    const top = Math.max(0, ...keys.values());
+    counts["same-shadow"] = top;
+    if (keys.size === 1 && top >= 8) {
+      later.push(`The same shadow (${[...keys.keys()][0]}) is used ${top} times and there is no other. Shadows should show height: none for flat things, a soft one for cards, a bigger one for popovers. ${ONPURPOSE}`);
+    }
+  }
+
+  // 7. Eyebrow labels
+  {
+    const h = [];
+    for (const f of files) {
+      f.text.split("\n").forEach((line, i) => {
+        if (/(?<![\w-])uppercase(?![\w-])/.test(line) && /(?<![\w-])tracking-(wide|wider|widest)(?![\w-])/.test(line)) h.push({ file: f.rel, line: i + 1 });
+      });
+    }
+    for (const x of hits(/\{[^{}]*\}/g)) {
+      if (/text-transform\s*:\s*uppercase/i.test(x.m[0]) && /letter-spacing\s*:/i.test(x.m[0])) h.push({ file: x.file, line: x.line });
+    }
+    counts["eyebrow-labels"] = h.length;
+    if (h.length >= 4) add("eyebrow-labels", h, `Small all-caps spaced-out labels in ${where(h)}: an "eyebrow" above every heading is a template tell. Keep it for one or two places and let the heading speak for itself elsewhere.`);
+  }
+
+  // 8. No dark theme (only when there is a UI to theme)
+  {
+    const ui = files.some((f) => UI_EXT.has(f.ext));
+    const dark = files.some((f) => /prefers-color-scheme|color-scheme|data-theme|(?<![\w-])dark:/.test(f.text));
+    if (ui && !dark) {
+      counts["no-dark-theme"] = 1;
+      later.push(`No dark theme anywhere (no prefers-color-scheme, color-scheme, data-theme or dark: classes). Many people use dark mode; add a dark set of the colour tokens, or tell the owner it is a choice. ${ONPURPOSE}`);
+    }
+  }
+
+  // 9. Inputs under 16 px
+  {
+    const h = [];
+    for (const x of hits(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/(^|[\s,>+~])(input|select|textarea)(?![\w-])/i.test(x.m[1].trim())) continue;
+      const fs = /(?<![\w-])font-size\s*:\s*([\d.]+)(px|rem|em)\b/i.exec(x.m[2]);
+      if (fs && (fs[2] === "px" ? parseFloat(fs[1]) < 16 : parseFloat(fs[1]) < 1)) h.push(x);
+    }
+    counts["small-inputs"] = h.length;
+    if (h.length) add("small-inputs", h, `Text boxes and dropdowns with a font size under 16 px in ${where(h)}: phones zoom the whole page in when someone taps them. Use at least 16 px (1rem) on input, select and textarea.`);
+  }
+
+  // 10. outline: none with no focus-visible anywhere
+  {
+    const h = hits(/(?<![\w-])outline\s*:\s*(?:none|0)(?![\w.-])|(?<![\w-])outline-none(?![\w-])/g);
+    counts["outline-none"] = h.length;
+    if (h.length && !files.some((f) => /focus-visible/.test(f.text))) {
+      add("outline-none", h, `The outline is removed in ${where(h)} and no :focus-visible style exists anywhere, so keyboard users lose the focus ring and cannot see where they are. Add a visible :focus-visible style (for example a 2 px outline in the accent colour).`);
+    }
+  }
+
+  return { later, counts };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  const a = process.argv.slice(2);
+  const root = resolve(a.includes("--project") ? a[a.indexOf("--project") + 1] : ".");
+  const r = existsSync(root) ? checkCraft(root) : { later: [] };
+  if (!r.later.length) console.log("Craft: nothing generic found.");
+  else {
+    console.log(`Craft: ${r.later.length} things to look at`);
+    for (const l of r.later) console.log(`Later: ${l}`);
+  }
+  process.exit(0);
+}

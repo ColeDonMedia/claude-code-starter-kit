@@ -28,3 +28,4 @@ unbroken word, 0, 1 and 300 items, a huge number, a missing picture). Run `node 
 and fix every BLOCKING line before reporting; list its Later lines in your report. If a measured finding is wrong for this screen,
 say so with the reason instead of working around the check. If CLAUDE.md names a "Speed budget", run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/perf-budget.mjs" --dir <build folder>` after building and fix anything over budget before reporting.
+Then read `${CLAUDE_PLUGIN_ROOT}/rules/craft.md` and follow it: this sheet makes a screen work, that one makes it look finished.

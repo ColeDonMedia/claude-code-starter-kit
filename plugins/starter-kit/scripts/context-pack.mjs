@@ -64,12 +64,26 @@ export function buildPack(root, feature, max = 3500) {
   }
   const tables = schemaParts(root, kw);
   if (tables) out.push("DATABASE TABLES THIS TOUCHES (SCHEMA.md; do not guess columns)\n" + tables);
-  const design = read(join(root, "DESIGN.md")).split("\n").slice(0, 30).join("\n").trim();
-  if (design && /screen|page|ui|form|button|dashboard|view|layout|style/i.test(feature)) out.push("DESIGN.md (follow it)\n" + design);
+  const design = designBrief(read(join(root, "DESIGN.md")));
+  if (design && /screen|page|ui|form|button|dashboard|view|layout|style|dialog|modal|menu|nav|card|theme|landing|component/i.test(feature)) out.push("DESIGN.md (follow it; how to build it well: rules/craft.md)\n" + design);
   if (!out.length) out.push("No records matched this feature. Read CLAUDE.md and PROJECT.md before starting.");
   let text = out.join("\n\n");
   if (text.length > max) text = text.slice(0, max - 40).trimEnd() + "\n[cut: ask for more if needed]";
   return text;
+}
+
+// The parts of DESIGN.md a builder works from, each capped, in this order; the Feel prose and the generator comment are left
+// out so the budget goes on colours, type and the quality bar. A DESIGN.md without these headings falls back to its start.
+const BRIEF = [["quality bar", 400], ["colors", 1100], ["type", 650], ["components", 750], ["spacing", 200]];
+export function designBrief(text) {
+  const clean = String(text ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  const parts = new Map();
+  for (const sec of clean.split(/^(?=## )/m)) {
+    const m = /^## +(.+)/.exec(sec);
+    if (m) parts.set(m[1].trim().toLowerCase(), sec.trim());
+  }
+  const picked = BRIEF.filter(([h]) => parts.has(h)).map(([h, cap]) => (parts.get(h).length > cap ? parts.get(h).slice(0, cap - 6).trimEnd() + " [cut]" : parts.get(h)));
+  return picked.length ? picked.join("\n") : clean.split("\n").slice(0, 30).join("\n").trim();
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

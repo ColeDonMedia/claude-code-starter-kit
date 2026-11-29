@@ -68,8 +68,9 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    `node_modules/<name>/`, site-packages or the vendored source); (2) if still unsure, do not guess (you have no web tools): name in your report the function or option you could not confirm. Read `.claude/rules/stack.md`
    and the `.claude/rules/stack-guides-<stack>.md` files first if the project has them: the stack's known mistakes, its most important do's and
    don'ts, and where its docs are.
-   **Anything with a screen:** first read `${CLAUDE_PLUGIN_ROOT}/rules/screens.md` (the `rules` folder sits beside the kit's `scripts` folder) and
-   follow it: the design brief, every state, accessibility, the browser tests and the UI checklist. Skip it when nothing is shown.
+   **Anything with a screen:** read `${CLAUDE_PLUGIN_ROOT}/rules/screens.md` (the `rules` folder sits beside the kit's `scripts` folder) and
+   follow it: the design brief, every state, accessibility, the browser tests and the UI checklist, then `${CLAUDE_PLUGIN_ROOT}/rules/craft.md`.
+   Skip both when nothing shows.
    Handle bad input and failed requests with a message a person can understand.
    Built for its size: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/scale-profile.mjs" --project .` and follow its Build and Skip lists
    (no servers, queues or caches in an app that runs on one person's computer; connection pools, background jobs and stateless

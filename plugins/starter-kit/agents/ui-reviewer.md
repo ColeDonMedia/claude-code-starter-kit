@@ -42,7 +42,7 @@ means CHANGES REQUESTED. If there is no DESIGN.md, say so: that is itself a find
 Check: visual consistency, spacing/typography, broken or overflowing layouts, responsive behavior,
 loading/error/empty states, user-flow dead ends.
 
-The UI checklist, three parts:
+The UI checklist, four parts:
 1. **Measured.** In the worktree run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --project .`. It judges what the builder's browser
    tests measured with `e2e/ui-checkpoint.js` at each state (text that wraps or is cut off, covered, off-screen, unnamed or duplicate
    controls, junk text such as "undefined", broken images, popups with no close or that Escape leaves open, long lists with no search
@@ -59,6 +59,10 @@ The UI checklist, three parts:
 3. **Icons and motion.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .`: a BLOCKING line (a set that needs
    a visible credit has none) is CHANGES REQUESTED, its Later lines are LATER. By eye: one icon set, one size and stroke, no emoji as
    icons, and with "reduce motion" on, animations stop or fade (the `screen.icons`, `screen.motion` and `screen.reduce-motion` items).
+4. **Craft.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/craft-check.mjs" --project .` and report its lines as LATER (taste, never a
+   block on its own). Then look at the screenshots, light and dark, against `${CLAUDE_PLUGIN_ROOT}/rules/craft.md`: alignment to a few
+   edges, spacing from the scale, hierarchy by size and weight, every control's states, a designed dark theme, and the "generic
+   tells" it lists, unless DESIGN.md chose them. Name the one change that would most lift the screen; it feeds the Quality bar score.
 `.claude/ui.json` `exceptions` are accepted decisions: do not raise them again. You may propose a new one in your report (check,
 where, why); the main conversation records it with who decided.
 

@@ -4,6 +4,48 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.0] — 2026-11-28
+Design craft: the owner asked for polished, premium-looking front ends. Researched first (WCAG 2.2, Vercel's Web Interface
+Guidelines, Radix Colors, Emil Kowalski on motion, Anthropic's frontend-design skill), then built on what the kit already had.
+- **`rules/craft.md`**: a new builder rule sheet, read after `screens.md`. Four passes:
+  1. Plan the screen from DESIGN.md.
+  2. Check the plan against the usual generated-looking defaults.
+  3. Build from tokens only.
+  4. Look at the screenshots in light and dark, then remove one decoration.
+
+  Rules from published guidance carry their source. The kit's own choices are labelled as choices, not standards. Also
+  covered: states for every control, and words.
+- **The builder now sees the design.** `context-pack.mjs` used to give it the first 30 lines of DESIGN.md, which were mostly the
+  Feel prose. The Quality bar was never included. It now gives the Quality bar, Colors, Type, Components and Spacing sections,
+  each capped, plus a pointer to the craft sheet. More words count as a screen feature: dialog, menu, card, theme, landing.
+- **`style-library.mjs --css`** now writes:
+  - A designed dark theme (`darkPalette`): a dark tinted background, lighter cards, softer text, the accent hue kept. All 194
+    palettes pass the same contrast checks in both themes. It is served by `prefers-color-scheme` and by `data-theme`.
+  - Hover and pressed accent colours.
+  - `--text-*`, `--leading-*` and `--tracking-*` type tokens.
+  - Radius and two-layer shadow scales.
+  - Motion durations and ease-out and ease-in-out curves.
+  - A `.tabular` helper.
+
+  Every old variable name is kept. DESIGN.md lists the dark colours, the nested-radius rule, the shadow rule and the six
+  states. `design-check.mjs` is unchanged.
+- **`scripts/craft-check.mjs --project .`**: ten checks for generic or unfinished spots:
+  - `transition: all`;
+  - the default indigo-to-violet gradient;
+  - fonts that differ from DESIGN.md, or only default fonts;
+  - more than four corner radii, or one radius everywhere;
+  - more than 12 hard-coded colours;
+  - one shadow everywhere;
+  - ALL-CAPS eyebrow labels;
+  - no dark theme;
+  - inputs under 16 px;
+  - focus outlines removed with no `:focus-visible`.
+
+  Every line is Later and the exit code is always 0. The UI reviewer (a new fourth part, "Craft"), `/starter-kit:design` and
+  the pre-ship scan run it.
+- Left out on purpose: APCA contrast (its license is not open), Fontshare fonts (unclear terms), and a scored screenshot
+  rubric (nothing yet to measure it against).
+
 ## [2.28.0] — 2026-11-28
 Icons and motion for the designer and the UI reviewer (owner: "Do all"). Nothing is bundled: apps install the one set they pick.
 - **`scripts/icon-sets.mjs`**: 32 free icon sets, animated icons and animation players (Lucide, Phosphor, Tabler, Heroicons,

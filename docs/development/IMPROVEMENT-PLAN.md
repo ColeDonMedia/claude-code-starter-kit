@@ -31,6 +31,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 5 | 2.29.1 | **Done** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 fixed, each a failing test first; N-7 not real or not run. Owner said yes to D15 ("Do all and push"). See "Open items added 2026-11-29". |
 | Trial check | 2.29.2 | **Done** (2026-11-29, the owner said "Fix all and push"): a trial project's flight log after a few days on 2.27.0. S-1 to S-3 fixed, each a failing test first. See "Trial findings 2026-11-29". |
 | Gap check | 2.29.3 | **Done** (2026-11-29, the owner said "Do all and push"): the kit against common complaints about AI-built apps. G3-1 to G3-4 built (advice only), each a failing test first; G3-5 and G3-6 planned. See "Gap check 2026-11-29". |
+| Owner request | 2.29.4 | **Done** (2026-11-29, the owner said "Yes build and push"): G3-5 as a milestone design pass (a step, not a gate) and G3-6 as other-project matches in `code-index --find`. The blocking gate and a shared library stay unbuilt. |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -714,10 +715,13 @@ conventions that are never written down). Most were covered already; the gaps, w
 - **[Done 2.29.3] G3-3. House rules** in setup's CLAUDE.md, followed by the builder and checked by the reviewer; no new setup
   question (setup still asks exactly one).
 - **[Done 2.29.3] G3-4. Three generic tells** added to `rules/craft.md`.
-- **G3-5. Planned: a blocking UI checkpoint before a milestone is offered.** Not built now: it changes the build loop, and a
-  checkpoint fix that needs a conductor could deadlock the flow. Belongs with DP-1, after T-1.
-- **G3-6. Planned: reuse across the owner's projects** (a shared, vetted snippet library). Needs a design: where it lives, who
-  approves an entry, and how a project opts in without breaking "nothing from a project's files runs without approval".
+- **[Done 2.29.4, small form] G3-5. A UI check before a milestone is offered.** Built as `accept.md` step 3c: design, icon and
+  craft checks over the whole app, BLOCKING lines fixed first, Later lines and screenshots shown to the owner. Still not built: a
+  blocking gate (it changes the build loop, and a fix that needs a conductor could deadlock the flow); with DP-1, after T-1.
+- **[Done 2.29.4, small form] G3-6. Reuse across the owner's projects.** `code-index --find` lists other indexed projects'
+  matches (pointers only); a project marks itself `"client": true` in `kit.json` to stay out. Still not built: a shared, vetted
+  library (where it lives, who approves an entry, keeping copies in step). Open: a client project's own kit.json is a file in
+  that project; if a client repo should never be read at all, that needs a per-computer list instead.
 - Not measured: whether the new checks are noisy on a real app (T-1).
 
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)

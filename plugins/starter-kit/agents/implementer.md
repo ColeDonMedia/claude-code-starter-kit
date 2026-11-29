@@ -55,7 +55,7 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    --base <MAIN> --red <RED COMMIT>`: fix every BLOCKING line, and fix or answer every CHECK line in your report.
    Before writing any new function, query, calculation, check or format, ask two questions. **Does it already exist?** Look at
    the shared numbers and rules (`node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --list`), then
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` and a key-word search. **Does it do what this feature needs?** Yes:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` (it also shows your other projects' matches: copy one that fits and name its source) and a key-word search. **Does it do what this feature needs?** Yes:
    call it. Almost: extend that one function (keep its old callers' tests, add one for the new use); never write a
    second version. No, because it means something different (income before refunds, say): give the new one its own
    clear name and add it to PROJECT.md's `## One source` list (`- What it is: path::name — its definition in plain words. Shown on:
@@ -65,7 +65,7 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    fix every DUPLICATE, NO TEST, NOT USED and STALE line, and answer every CHECK line (a file naming the same idea without the function).
    Never guess a library or framework API from memory: if unsure of a function, option or
    version behavior, look it up first, in this order: (1) the installed package itself, which matches the
-   pinned version exactly and costs nothing (its type definitions, README, CHANGELOG and docs folder in
+   pinned version (its type definitions, README, CHANGELOG and docs folder in
    `node_modules/<name>/`, site-packages or the vendored source); (2) if still unsure, do not guess (you have no web tools): name in your report the function or option you could not confirm. Read `.claude/rules/stack.md`
    and the `.claude/rules/stack-guides-<stack>.md` files first if the project has them: the stack's known mistakes, its most important do's and
    don'ts, and where its docs are.
@@ -89,12 +89,11 @@ does not ask for, which you will not build. If it needs a ninth line the item is
    after changing migrations or database rules, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` and fix every BLOCKING line.
    New dependencies: add only what you need. Before adding one you haven't used, confirm it exists and is
    established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo); a package guard also checks
-   automatically and will stop a name that doesn't exist. Never invent a package name; look up the real one in the
-   official docs. Commit the lockfile so versions are exact.
+   automatically and will stop a name that doesn't exist. Never invent a package name. Commit the lockfile so versions are exact.
    Document as you go: a new file's first comment also says how it connects to the rest; public functions get a one-line
    description; comment the WHY of anything non-obvious (a workaround, a security check, a surprising choice), never the
    obvious. If you add a folder, a data table, an external service, a setting or an environment variable,
-   say so in your report so `PROJECT.md` (the master document) can be updated.
+   say so in your report so `PROJECT.md` can be updated.
 6. Run the FULL test suite, plus typecheck and lint if the project has them. All must be green. Exception: in a project whose
    CLAUDE.md says `Size: large`, run the tests that `node "${CLAUDE_PLUGIN_ROOT}/scripts/scoped-tests.mjs" --project . --base <MAIN>` lists (all of
    them; when it prints FULL SUITE, run the full suite), and say in your report that the run was scoped and why. Before changing a

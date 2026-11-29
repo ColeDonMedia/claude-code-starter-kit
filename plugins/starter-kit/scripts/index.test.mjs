@@ -3,12 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { parseFile, buildIndex, impact, findSymbol, hubs, areas, indexPath, isTestFile } from "./code-index.mjs";
+import { fileURLToPath } from "node:url";
+import { parseFile, buildIndex, impact, findSymbol, findElsewhere, hubs, areas, indexPath, isTestFile } from "./code-index.mjs";
 import { selectTests } from "./scoped-tests.mjs";
 import { buildPack } from "./context-pack.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 function project(files, { git = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "idx-"));
@@ -220,6 +223,43 @@ test("the context pack names the files that define related code when an index ex
   } finally {
     p.done();
   }
+});
+
+// 2.29.4: reuse across the owner's projects. Each index file records its project's folder, so the index store is the list of
+// projects this computer has worked on. --find points to matches there; nothing in another project is run or copied.
+test("--find also names matches in this computer's other projects, leaving out client work and folders that are gone", () => {
+  const mine = project({ "src/app.js": "export const run = () => 1;\n" });
+  const store = mine.store;
+  const other = (files) => {
+    const p = project(files);
+    process.env.STARTER_KIT_INDEX_DIR = store;
+    buildIndex(p.dir);
+    return p;
+  };
+  const shop = other({ "src/money.js": "// Money.\nexport function formatMoney(cents) { return cents; }\n" });
+  const client = other({ "src/money.js": "export function formatMoney(c) { return c; }\n", ".claude/kit.json": '{ "client": true }' });
+  const gone = other({ "src/money.js": "export function formatMoney(c) { return c; }\n" });
+  rmSync(gone.dir, { recursive: true, force: true });
+  try {
+    process.env.STARTER_KIT_INDEX_DIR = store;
+    const hits = findElsewhere(mine.dir, "formatMoney");
+    assert.deepEqual(hits.map((h) => [h.project, h.file, h.line]), [[shop.dir, "src/money.js", 2]]);
+    assert.deepEqual(findElsewhere(shop.dir, "formatMoney"), [], "a project's own code is not 'elsewhere'");
+    const cli = spawnSync(process.execPath, [join(HERE, "code-index.mjs"), "--project", mine.dir, "--find", "formatMoney"], { encoding: "utf8", env: { ...process.env, STARTER_KIT_INDEX_DIR: store } });
+    assert.match(cli.stdout, /Not found in the index/);
+    assert.match(cli.stdout, /other projects/i);
+    assert.ok(cli.stdout.includes(join(shop.dir, "src/money.js").replace(/\\/g, "/")) || cli.stdout.includes(join(shop.dir, "src", "money.js")), cli.stdout);
+    assert.doesNotMatch(cli.stdout, new RegExp(client.dir.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")));
+  } finally {
+    for (const p of [mine, shop, client, gone]) p.done();
+  }
+});
+
+test("the builder looks in the other projects, and the milestone step runs the design checks", () => {
+  const read = (f) => readFileSync(join(HERE, "..", f), "utf8");
+  assert.match(read("agents/implementer.md"), /other projects/i);
+  const accept = read("commands/accept.md");
+  for (const s of ["design-check.mjs", "icon-check.mjs", "craft-check.mjs", ".claude/screens"]) assert.ok(accept.includes(s), s);
 });
 
 test("a 10,000-file codebase indexes in reasonable time, and re-indexing is fast", { timeout: 240000 }, () => {

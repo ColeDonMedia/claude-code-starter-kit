@@ -3,18 +3,18 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.3 (2026-11-29)
+## State at version 2.29.4 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   23 hook scripts (`gate.mjs` runs the rest), 81 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-- Decisions the owner delegated on 2026-11-27 are recorded as Claude's: D7, D8, D9, D11, D12 (see the plan).
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
-- 2.29.3 (gap check): files grown past 400 lines, token sprawl, font sizes, house rules, 3 tells. Unit-tested; noise unknown.
+- 2.29.4: milestone design pass (accept 3c, not a gate); `--find` shows other projects' matches. 2.29.3: long-file, token and
+  font-size checks, house rules, 3 tells. Both unit-tested only; noise and usefulness unknown until T-1.
 - 2.29.2 (a trial project's log; owner: "Fix all and push"): S-1 the kit no longer trusts a project path that isn't there
   (`project-root.mjs`, all 20 hooks); S-2 doctor ignores its canary; S-3 stall counts per item. Seen failing first; Windows only.
 - 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,

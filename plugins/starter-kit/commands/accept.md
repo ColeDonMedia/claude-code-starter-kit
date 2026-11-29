@@ -51,6 +51,12 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    and anything that would confuse a first-time user before asking the owner (unticked fixes under the milestone, built with
    `/starter-kit:feature`); the rest go to PROJECT.md `Harden before launch`. A deliberate difference goes into `.claude/ui.json`
    `exceptions` with the reason and who decided (`"by": "owner"` only when the owner said so in words, otherwise `"claude"`).
+3c. **Design pass** (anything with a screen), over the whole app: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .`,
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/craft-check.mjs" --project .`.
+   A BLOCKING line (an incomplete DESIGN.md, unreadable contrast, a missing icon credit) is an unticked fix under the milestone,
+   built with `/starter-kit:feature` before asking the owner. Every Later line goes to the owner in step 5 as "polish I would
+   do", with the milestone's screenshots from `.claude/screens/` (say so if there are none, or none in the dark theme). Taste
+   never blocks: the owner decides which polish to do.
 4. **Make it easy to try.** Start the app (the run command in CLAUDE.md) and give the user the way in (an address to open, a file, or something to click; never a command for them to type). If it can't be started here, say what is missing.
 5. **Say exactly what to try**, in plain words and in order, taken from the acceptance criteria of that milestone's features:
    "Create an account. Sign out and back in. Save a recipe and find it in your list." Five to eight steps at most, each one a thing a

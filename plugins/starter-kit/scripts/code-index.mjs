@@ -5,6 +5,7 @@
 // perfect: dynamic imports, reflection, generated code and some aliasing are missed. Treat "no dependents" as "none found".
 // Updates are incremental: unchanged files (same size and modification time) are not re-read.
 // The index is stored in the user's own folder, outside the project, so it never ends up in git.
+// --find also lists matches in this computer's other indexed projects (pointers only; see findElsewhere).
 // Run: node code-index.mjs --project <dir> [--build] [--find <name>] [--impact <file>...] [--hubs] [--areas] [--stats] [--json]
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -357,6 +358,37 @@ export function findSymbol(index, name, limit = 30) {
   return hits.sort((a, b) => b.exact - a.exact || a.name.length - b.name.length).slice(0, limit);
 }
 
+// The same search in this computer's other projects: every index file records its project's folder. Only pointers come back
+// (project, file, line, name); nothing there is run or copied. Left out: this project, folders that are gone, and any project
+// whose own .claude/kit.json says "client": true (client code is not the owner's to reuse elsewhere).
+export function findElsewhere(root, name, limit = 20) {
+  const here = resolve(root).toLowerCase();
+  const hits = [];
+  let names = [];
+  try {
+    names = readdirSync(indexDir()).filter((n) => n.endsWith(".json"));
+  } catch {
+    return hits;
+  }
+  for (const n of names) {
+    let index;
+    try {
+      index = JSON.parse(readFileSync(join(indexDir(), n), "utf8"));
+    } catch {
+      continue;
+    }
+    const project = index?.root;
+    if (typeof project !== "string" || resolve(project).toLowerCase() === here || !existsSync(project) || !index.files) continue;
+    try {
+      if (JSON.parse(readFileSync(join(project, ".claude", "kit.json"), "utf8"))?.client === true) continue;
+    } catch {
+      /* no kit.json, or not readable: not marked as client work */
+    }
+    for (const h of findSymbol(index, name, limit)) hits.push({ project, ...h });
+  }
+  return hits.sort((a, b) => b.exact - a.exact || a.name.length - b.name.length).slice(0, limit);
+}
+
 export function hubs(index, n = 15) {
   return [...dependents(index).entries()].map(([f, s]) => ({ file: f, dependents: s.size })).sort((a, b) => b.dependents - a.dependents).slice(0, n);
 }
@@ -387,7 +419,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const out = (x, text) => console.log(json ? JSON.stringify(x, null, 1) : text);
   if (get("--find")) {
     const h = findSymbol(index, get("--find"));
-    out(h, h.length ? h.map((x) => `${x.file}:${x.line}  ${x.kind} ${x.name}`).join("\n") : "Not found in the index.");
+    const away = json ? [] : findElsewhere(root, get("--find"));
+    out(h, (h.length ? h.map((x) => `${x.file}:${x.line}  ${x.kind} ${x.name}`).join("\n") : "Not found in the index.") +
+      (away.length ? `\nIn your other projects (read it there; copy only what fits, and name where it came from):\n` + away.map((x) => `  ${join(x.project, x.file)}:${x.line}  ${x.kind} ${x.name}`).join("\n") : ""));
   } else if (a.includes("--impact")) {
     const files = a.slice(a.indexOf("--impact") + 1).filter((x) => !x.startsWith("--")).map((f) => toPosix(relative(root, resolve(root, f))));
     const unknown = files.filter((f) => !index.files[f]);

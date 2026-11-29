@@ -4,6 +4,20 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.4] — 2026-11-29
+The two items 2.29.3 left as plans, in their small safe form (owner: "Yes build and push"). Each began as a failing test.
+- **A design pass before the owner sees a milestone** (`/starter-kit:accept` step 3c). Smaller than it sounds: the milestone
+  step already ran the whole-app UI sweep, and each feature's UI review already ran the icon and craft checks. New is running
+  `design-check`, `icon-check` and `craft-check` over the whole app at the milestone: BLOCKING lines become fixes before the
+  owner is asked, and every Later line is shown to the owner as polish, with the screenshots. It is a step, not a gate: taste
+  never blocks, and nothing here can stall the build.
+- **Reuse across your projects.** `code-index.mjs --find` also lists matches in this computer's other indexed projects (each
+  index records its project's folder). It returns pointers only (project, file, line, name); nothing there is run or copied by
+  the script. The builder may copy one that fits and must name where it came from; it is then reviewed and tested like new code.
+  Left out: projects whose folder is gone, and any project whose `.claude/kit.json` says `"client": true`.
+- Only projects the kit has indexed on this computer are searched (the builder indexes each project on its first `--find`).
+- The builder's instructions were shortened again to make room (no rule removed).
+
 ## [2.29.3] — 2026-11-29
 Gaps found by checking the kit against common complaints about AI-built apps (owner: "Do all and push"). Each check began as a
 failing test; all new findings are advice (CHECK or Later), never blocking.

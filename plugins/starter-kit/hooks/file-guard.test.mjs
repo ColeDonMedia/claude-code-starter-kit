@@ -94,7 +94,8 @@ test("file guard: a junction or symlink into a protected folder does not hide it
 });
 
 test("file guard: an 8.3 short name of a protected folder is refused", { skip: process.platform !== "win32" }, () => {
-  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${DATA}") do @echo %~sI`], { encoding: "utf8" }).stdout.trim();
+  // Verbatim: node would otherwise escape the quotes and cmd would hand back a mangled path.
+  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${DATA}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
   if (!short || short.toLowerCase() === DATA.toLowerCase() || !short.includes("~")) return; // short names are switched off on this volume
   writeFileSync(join(DATA, "trusted.json"), "{}");
   assert.equal(decide(`${short}\\trusted.json`), "deny", short);

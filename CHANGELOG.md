@@ -7,6 +7,10 @@ fails if this file has no entry for the current version.
 ## [2.27.1] — 2026-11-28
 Two audits of 2.27.0 (one by Claude, one by another AI) ran the real hooks and found ways around them. The owner said "Fix all".
 Every bypass became a failing test first (fuzz round 8 plus one test file per area). Nothing here adds a feature.
+- **Windows short names** (found by the first candidate run). A `KIT_DATA_DIR` inside the project was honoured when the path
+  was given as an 8.3 short name (`C:\Users\RUNNER~1\...`) and the folder did not exist yet: `trust-lib.mjs` now resolves
+  the nearest existing parent. The file guard's 8.3 test had quietly skipped on machines with short user names (node re-quoted
+  its `cmd` call); it now runs everywhere short names exist.
 - **Shell reader** (`scripts/shell-lib.mjs`). Reads `r\m`, `$'rm'`, `env -S "..."`, `bash -c -- "..."`, `$(...)` and backticks
   inside double quotes, known variables (`$HOME`, `$USERPROFILE`), wrappers (`timeout`, `setsid`, `busybox` ...), git
   `-c alias.x=push`, `Start-Process` and PowerShell groups. The database and package checks now use it too, so

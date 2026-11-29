@@ -51,6 +51,16 @@ test("KIT_DATA_DIR inside the project is ignored in a real session, honoured els
   assert.equal(ask(inside, { ...process.env, CLAUDE_PROJECT_DIR: proj, KIT_DATA_DIR: inside }), inside, "test runner: honoured");
 });
 
+test("KIT_DATA_DIR given as an 8.3 short name of a folder inside the project is still ignored", { skip: process.platform !== "win32" }, () => {
+  const proj = tmp("envdata-long-project-name-");
+  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${proj}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
+  if (!short.includes("~")) return; // short names are switched off on this volume
+  const ask = (env) =>
+    spawnSync(process.execPath, ["--input-type=module", "-e", `import { dataDir } from ${JSON.stringify(pathToFileURL(join(SCRIPTS, "trust-lib.mjs")).href)}; console.log(dataDir());`], { cwd: proj, encoding: "utf8", env }).stdout.trim();
+  const fallback = ask(realSession({ CLAUDE_PROJECT_DIR: proj, KIT_DATA_DIR: "" }));
+  assert.equal(ask(realSession({ CLAUDE_PROJECT_DIR: proj, KIT_DATA_DIR: join(short, "not-made-yet") })), fallback, short);
+});
+
 test("KIT_PRIVATE_TERMS and KIT_AUTOUPDATE_FORCE are test-only", () => {
   const d = tmp("envterms-");
   const terms = join(d, "terms.txt");

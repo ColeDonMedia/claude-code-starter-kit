@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 // Not imported from test-env.mjs: the safety guard loads this file, and its import list is audited (vet-scan.test.mjs).
 const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT);
 
@@ -16,13 +16,23 @@ const inTestRun = () => Boolean(process.env.NODE_TEST_CONTEXT);
 // variables, so a value that points inside the project (or the working folder) is ignored there: a project must not ship its
 // own trusted.json. Under node's test runner every value is honoured.
 const within = (child, parent) => {
+  // A folder that doesn't exist yet is resolved through its nearest existing parent, so an 8.3 short name (C:\Users\RUNNER~1)
+  // or a link above it compares equal to the long form the other side resolves to.
   const norm = (p) => {
-    let r = resolve(p);
-    try {
-      r = realpathSync.native(r);
-    } catch {
-      /* not created yet: use as given */
+    let head = resolve(p);
+    let tail = "";
+    for (;;) {
+      try {
+        head = realpathSync.native(head);
+        break;
+      } catch {
+        const up = dirname(head);
+        if (up === head) break;
+        tail = join(basename(head), tail);
+        head = up;
+      }
     }
+    const r = tail ? join(head, tail) : head;
     return (process.platform === "win32" ? r.toLowerCase() : r).replace(/[\\/]+$/, "");
   };
   const c = norm(child);

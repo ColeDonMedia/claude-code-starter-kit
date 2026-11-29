@@ -126,6 +126,21 @@ test("CHECK: a very long new file; files that were already long are left alone",
   assert.match(out.checks[0].text, /src\/big\.js/);
 });
 
+// The other way a file becomes a 2,000-line monster: one feature at a time, each adding to the same file.
+test("CHECK: a change that pushes an existing file past 400 lines, or grows a long one by 50+ lines", () => {
+  const vals = (n, from = 0) => Array.from({ length: n }, (_, i) => `export const v${from + i} = ${i};`).join("\n");
+  const r = repo({ "src/grow.js": `// Grows.\n${vals(380)}\n`, "src/huge.js": `// Huge.\n${vals(600)}\n`, "src/still.js": `// Still.\n${vals(600)}\n` });
+  r.put("src/grow.js", `// Grows.\n${vals(380)}\n${vals(30, 1000)}\n`);
+  r.put("src/huge.js", `// Huge.\n${vals(600)}\n${vals(60, 1000)}\n`);
+  r.put("src/still.js", `// Still.\n${vals(600)}\n${vals(10, 1000)}\n`);
+  r.put("src/app.js", 'import { total } from "./money.js";\nimport { v1 } from "./grow.js";\nimport { v2 } from "./huge.js";\nimport { v3 } from "./still.js";\nexport const run = () => total([v1, v2, v3]);\n');
+  const long = r.check().checks.filter((c) => c.kind === "LONG FILE");
+  assert.equal(long.length, 2, JSON.stringify(long));
+  assert.match(long.map((c) => c.text).join("\n"), /src\/grow\.js[^\n]*now 4\d\d lines/);
+  assert.match(long.map((c) => c.text).join("\n"), /src\/huge\.js[^\n]*\+60/);
+  assert.doesNotMatch(long.map((c) => c.text).join("\n"), /still\.js/, "a small addition to a long file is not this change's problem");
+});
+
 test("only what the change added is judged: old problems are not this change's", () => {
   const r = repo({ "src/legacy.js": 'import "./app.js";\nconsole.log("old");\n// TODO: old\ndebugger;\n' });
   r.put("src/legacy.js", 'import "./app.js";\nconsole.log("old");\n// TODO: old\ndebugger;\nexport const fresh = 1;\n');
@@ -158,6 +173,12 @@ test("the builder, the reviewer and the pre-ship scan all run it", () => {
   assert.match(read("agents/reviewer.md"), /CUT LIST/);
   assert.match(read("procedures/feature.md"), /CUT LIST/);
   assert.match(read("commands/full-scan.md"), /lean-check\.mjs" --project \. --base <last ship>/);
+  // 2.29.3: a project's own conventions, written down once by init, followed by the builder and checked by the reviewer.
+  assert.match(read("commands/init.md"), /^- House rules /m);
+  assert.match(read("agents/implementer.md"), /house rules/i);
+  assert.match(read("agents/implementer.md"), /second path/i, "fix the wrong code in place, not beside it");
+  assert.match(read("agents/reviewer.md"), /house rule/i);
+  for (const tell of [/pill badges/i, /cards inside cards/i, /50\/50/]) assert.match(read("rules/craft.md"), tell);
 });
 
 // The builder's instructions are loaded for every feature, so rules for one area live in sheets it reads only when needed.

@@ -41,28 +41,29 @@ does not ask for, which you will not build. If it needs a ninth line the item is
 4. Follow the workflow in CLAUDE.md (strict TDD unless it says otherwise): failing test first and confirm
    it fails for the right reason, then commit those failing tests alone (your RED COMMIT), then minimum code to pass, then
    refactor. Never delete or weaken a test to make it pass.
-5. Match the existing code style, structure and test patterns.
-   **Lean by default.** A senior programmer reading the diff should never have to ask "why is this here?":
+5. Match the existing style, structure and test patterns.
+   **Lean by default.** A reviewer should never have to ask "why is this here?":
    - One job per file and per function, said in its first-line comment; if the comment needs "and", split it.
    - The smallest change that meets the criteria. No option, parameter, setting, layer or helper for a need the brief does not
      state, and no wrapper that only passes a call along.
-   - Subtract before you add: delete the code, tests, text and packages your change makes unused, in the same change.
+   - Subtract before you add: in the same change, delete what it makes unused (code, tests, text, packages).
    - Names say what a thing is, in the project's own words: no abbreviations, no `data2`, `tmp` or `handleStuff`.
    - Shape the data so a wrong state cannot be written; check values at the edges (input, network, storage) and trust them inside.
+   - Fix wrong code in place, no second path beside it; follow CLAUDE.md's house rules.
    - Leave nothing behind: no debug output, commented-out code, TODOs, skipped or focused tests, or silenced checks.
    Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <MAIN>` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs" --project .
    --base <MAIN> --red <RED COMMIT>`: fix every BLOCKING line, and fix or answer every CHECK line in your report.
    Before writing any new function, query, calculation, check or format, ask two questions. **Does it already exist?** Look at
    the shared numbers and rules (`node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --list`), then
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` and a search for the key words. **Does it do what this feature needs?** Yes:
-   call it. Almost: extend that one function, keeping tests for its old callers and adding one for the new use; never write a
-   second version beside it. No, because it means something different (income before refunds, say): give the new one its own
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/code-index.mjs" --project . --find <likely name>` and a key-word search. **Does it do what this feature needs?** Yes:
+   call it. Almost: extend that one function (keep its old callers' tests, add one for the new use); never write a
+   second version. No, because it means something different (income before refunds, say): give the new one its own
    clear name and add it to PROJECT.md's `## One source` list (`- What it is: path::name — its definition in plain words. Shown on:
    <each file that displays or uses it>`); add every file you make show it to that line.
    Any number or rule shown or used in more than one place lives in one function, listed there, and every screen showing it
    calls that function, and a test calls the function itself. Before reporting, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project . --base <MAIN>`:
    fix every DUPLICATE, NO TEST, NOT USED and STALE line, and answer every CHECK line (a file naming the same idea without the function).
-   Never guess a library or framework API from memory: if you are not certain of a function, option or
+   Never guess a library or framework API from memory: if unsure of a function, option or
    version behavior, look it up first, in this order: (1) the installed package itself, which matches the
    pinned version exactly and costs nothing (its type definitions, README, CHANGELOG and docs folder in
    `node_modules/<name>/`, site-packages or the vendored source); (2) if still unsure, do not guess (you have no web tools): name in your report the function or option you could not confirm. Read `.claude/rules/stack.md`

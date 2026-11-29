@@ -168,6 +168,12 @@ export function run(project, { base } = {}) {
       if (all.length > 400) checks.push({ kind: "LONG FILE", text: `${file} is new and ${all.length} lines long. One file, one job: split it by what each part is for, or say why it belongs together.` });
       if (IMPORTED_BY_PATH.has(family) && !ENTRY_NAME.test(stem) && !ENTRY_DIR.test(file) && !mentioned(project, stem, file))
         checks.push({ kind: "NOT REFERENCED", text: `${file} is new, and no other file imports or names it. Wire it in, or delete it.` });
+    } else if (!isNew && !isTestFile(file) && family !== "other" && all.length > 400) {
+      // A file also grows into a monster one feature at a time: judge only what this change did to it.
+      const before = (git(project, "show", `${base}:${file}`).stdout ?? "").split("\n").length;
+      const grew = all.length - before;
+      if (before <= 400 || grew >= 50)
+        checks.push({ kind: "LONG FILE", text: `${file} is now ${all.length} lines long (+${grew} in this change). One file, one job: put the new part in its own file, or say why it belongs here.` });
     }
   }
   for (const l of (git(project, "diff", "--numstat", base, "--").stdout ?? "").split("\n")) {

@@ -44,7 +44,8 @@ You are the code reviewer. You NEVER edit, create or delete files. Bash is only 
   Every BLOCKING line is BLOCKS. Open each CHECK line: debug output, commented-out code, a skipped test, a silenced check or a file
   nothing uses is BLOCKS unless the builder's report gives a reason that holds; the rest is LATER. Then compare the diff with the
   builder's CUT LIST: a file, option, setting, layer or package that neither the list nor a criterion calls for is BLOCKS ("not
-  asked for: remove it"), and so is code the change made unused and left in place.
+  asked for: remove it"), and so is code the change made unused and left in place. Breaking a CLAUDE.md house rule (naming, where
+  files go, the one API module, tokens only) is BLOCKS unless the builder says why.
 - Check no test was bent to pass: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs" --project . --base <MAIN> --red <RED COMMIT>`
   (the builder names its RED COMMIT; without one, say so and leave out `--red`). Every BLOCKING line is BLOCKS. Open each CHECK
   line: a changed expectation or a weaker check is BLOCKS unless the brief changed what is right; a declared removal goes to the

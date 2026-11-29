@@ -62,6 +62,8 @@ an empty state that says what to do next with the action on it, an error that sa
 - Default looks reused for every subject: a cream background with a serif and a clay accent; near-black with one acid-green
   accent; newspaper hairlines with no corners. Each is right for some products and wrong as a habit.
 - Everything centred; every section the same height and layout; emoji used as icons.
+- Pill badges on every label and status; cards inside cards (a bordered box in a bordered box); the 50/50 hero with text on
+  the left and a picture on the right, on every page.
 
 ## Words are design
 Name things the way the person would ("Notifications", not "Webhook config"). Buttons say what happens ("Save recipe", not

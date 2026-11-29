@@ -11,7 +11,7 @@ const EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".js", ".
 const UI_EXT = new Set([".css", ".scss", ".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"]);
 const TESTFILE = /\.(test|spec)\.[^.]+$/i;
 
-export const CHECK_IDS = ["transition-all", "default-gradient", "fonts", "radii", "hard-coded-colours", "same-shadow", "eyebrow-labels", "no-dark-theme", "small-inputs", "outline-none"];
+export const CHECK_IDS = ["transition-all", "default-gradient", "fonts", "radii", "hard-coded-colours", "same-shadow", "eyebrow-labels", "no-dark-theme", "small-inputs", "outline-none", "token-sprawl", "type-scale"];
 const ONPURPOSE = "If DESIGN.md chose this on purpose, ignore it.";
 
 // The app's own source files (not dependencies, builds, tests or hidden folders), capped so a huge repo stays quick.
@@ -245,6 +245,44 @@ export function checkCraft(root) {
     if (h.length && !files.some((f) => /focus-visible/.test(f.text))) {
       add("outline-none", h, `The outline is removed in ${where(h)} and no :focus-visible style exists anywhere, so keyboard users lose the focus ring and cannot see where they are. Add a visible :focus-visible style (for example a 2 px outline in the accent colour).`);
     }
+  }
+
+  // 11. Colour tokens that sprawled: different names for the same colour, or too many to choose from
+  {
+    const rgb = (v) => {
+      let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
+      if (m) {
+        const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+        return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+      }
+      m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*1(?:\.0+)?\s*)?\)$/i.exec(v);
+      return m ? [m[1], m[2], m[3]].map(Number) : null;
+    };
+    // The first definition of each name: a dark theme redefining the same name is the right way to theme.
+    const tokens = new Map();
+    for (const x of hits(/(?<![\w-])(--[\w-]+)\s*:\s*([^;}\n]+)/g)) {
+      const c = rgb(x.m[2].replace(/!important/i, "").trim());
+      if (c && !tokens.has(x.m[1])) tokens.set(x.m[1], c);
+    }
+    const list = [...tokens.entries()];
+    const pairs = [];
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++)
+        if (list[i][1].every((v, k) => Math.abs(v - list[j][1][k]) <= 3)) pairs.push([list[i][0], list[j][0]]);
+    counts["token-sprawl"] = Math.max(pairs.length, list.length > 60 ? list.length : 0);
+    if (pairs.length >= 3) {
+      later.push(`${pairs.length} pairs of colour tokens with different names and the same colour (${pairs.slice(0, 3).map((p) => p.join(" = ")).join(", ")}...). Keep one name per colour and make the rest aliases (var(--...)) or delete them. ${ONPURPOSE}`);
+    }
+    if (list.length > 60) later.push(`${list.length} colour tokens: too many to choose from, so each new screen adds another. Keep a short palette (a scale per brand colour plus a few roles: background, text, accent, danger). ${ONPURPOSE}`);
+  }
+
+  // 12. Too many font sizes
+  {
+    const sizes = new Set();
+    for (const x of hits(/(?<![\w-])font-size\s*:\s*(\d*\.?\d+)(px|rem|em)\b/gi)) sizes.add(`${parseFloat(x.m[1])}${x.m[2].toLowerCase()}`);
+    for (const x of hits(/(?<![\w-])text-(xs|sm|base|lg|[2-9]?xl|\[\d*\.?\d+(?:px|rem|em)\])(?![\w-])/g)) sizes.add(`tw-${x.m[1]}`);
+    counts["type-scale"] = sizes.size;
+    if (sizes.size > 8) later.push(`${sizes.size} different font sizes (${[...sizes].slice(0, 8).join(", ")}...). Use a type scale of six to eight sizes, kept as tokens, so headings and text feel like one system. ${ONPURPOSE}`);
   }
 
   return { later, counts };

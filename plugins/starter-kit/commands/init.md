@@ -269,6 +269,9 @@ The starter-kit plugin decides which workflow to run for each request; nothing t
 # Conventions
 - Layout: <where source, tests and config live>
 - Patterns: <data access, error handling, naming — only what can't be seen from the code>
+- House rules (from what the code already does; every change follows them): <naming case of files and functions, where a new
+  screen, route and test go, the one module that talks to the API or database, colours and sizes only from the tokens, one job
+  per file and under 400 lines. In a new project, the stack's usual ones.>
 - Design: follow `DESIGN.md` when it exists.
 - One source: every number or rule used in more than one place lives in one function listed under `## One source` in PROJECT.md; reuse or extend it, never write a second version.
 - Never read or commit `.env*` files, keys or other secrets.

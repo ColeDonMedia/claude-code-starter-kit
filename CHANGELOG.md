@@ -4,6 +4,24 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.3] — 2026-11-29
+Gaps found by checking the kit against common complaints about AI-built apps (owner: "Do all and push"). Each check began as a
+failing test; all new findings are advice (CHECK or Later), never blocking.
+- **Files that grow one feature at a time.** `lean-check.mjs` already flagged a new file over 400 lines; it now also gives a
+  LONG FILE check when a change pushes an existing file past 400 lines, or adds 50 or more lines to one already over. A small
+  addition to a long file is still left alone: only what this change did is judged.
+- **Colour tokens that sprawl** (`craft-check.mjs`, check 11). Three or more pairs of tokens with different names and the same
+  colour (or within 3 per channel), or more than 60 colour tokens. Aliases (`var(--...)`), colour scales and a dark theme
+  redefining the same names are not counted.
+- **Too many font sizes** (check 12). More than 8 different sizes across CSS and Tailwind classes.
+- **House rules.** The CLAUDE.md that setup writes has a "House rules" line filled from what the code already does (naming,
+  where files go, the one module that talks to the API or database, tokens only, one job per file). The builder follows it and
+  fixes wrong code in place instead of adding a second path beside it; the reviewer blocks a change that breaks one.
+- **Three more generic tells** in `rules/craft.md`: pill badges everywhere, cards inside cards, the 50/50 hero on every page.
+- To keep the builder's instructions under their word limit, a few of its sentences were shortened (no rule removed).
+- Not built, planned instead: a blocking UI checkpoint before a milestone, and reuse of code across projects (plan, "Gap
+  check 2026-11-29").
+
 ## [2.29.2] — 2026-11-29
 A trial project's flight log, read after a few days, showed three faults (owner: "Fix all and push"). Each fix began as a
 failing test.

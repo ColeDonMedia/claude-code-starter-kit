@@ -30,8 +30,8 @@ const APP = "body { font-family: 'Fraunces', serif; color: var(--color-ink); }\n
 const CLEAN = { "src/tokens.css": TOKENS, "src/app.css": APP };
 
 test("the check ids are exported, one per check", () => {
-  assert.equal(CHECK_IDS.length, 10);
-  assert.equal(new Set(CHECK_IDS).size, 10);
+  assert.equal(CHECK_IDS.length, 12);
+  assert.equal(new Set(CHECK_IDS).size, 12);
   const r = checkCraft(project({}));
   for (const id of CHECK_IDS) assert.ok(id in r.counts, id);
 });
@@ -158,6 +158,43 @@ test("10: outline none with no focus-visible anywhere", () => {
   assert.ok(has(later(noRing), /focus/i), later(noRing).join("\n"));
   assert.ok(has(later({ "a.tsx": '<input className="outline-none dark:x" />' }), /focus/i));
   assert.ok(!has(later({ ...CLEAN, "src/b.css": "button { outline: none; }" }), /focus ring/i), "a :focus-visible rule elsewhere is fine");
+});
+
+// A token file that grew one feature at a time: --blue-primary, --primary-blue and --brand-blue, all the same colour.
+test("11: three or more colour tokens with different names and the same (or nearly the same) colour", () => {
+  const dupes = ":root { --blue-primary: #2563eb; --primary-blue: #2563EB; --brand-blue: #2463ea; --link: rgb(37, 99, 235); --ok: #16a34a; }\n";
+  const r = later({ ...CLEAN, "src/colors.css": dupes });
+  const line = r.find((l) => /same colou?r/i.test(l));
+  assert.ok(line, r.join("\n"));
+  assert.match(line, /--blue-primary/);
+  assert.match(line, /--primary-blue/);
+  const two = ":root { --blue-primary: #2563eb; --primary-blue: #2563eb; --ok: #16a34a; }\n";
+  assert.ok(!has(later({ ...CLEAN, "src/colors.css": two }), /same colou?r/i), "one pair is not sprawl");
+  const scale = ":root {" + ["#eff6ff", "#dbeafe", "#bfdbfe", "#93c5fd", "#60a5fa", "#3b82f6", "#2563eb", "#1d4ed8", "#1e40af", "#1e3a8a"].map((c, i) => ` --blue-${i + 1}00: ${c};`).join("") + " }\n";
+  assert.ok(!has(later({ ...CLEAN, "src/colors.css": scale }), /same colou?r/i), "a colour scale is not duplication");
+  const alias = ":root { --a: #2563eb; --b: var(--a); --c: var(--a); --d: var(--a); }\n";
+  assert.ok(!has(later({ ...CLEAN, "src/colors.css": alias }), /same colou?r/i), "an alias to one token is the right way to share it");
+  const themed = ":root { --bg: #fff; --ink: #111; }\n[data-theme=dark] { --bg: #111; --ink: #fff; }\n.x { --surface: #fefefe; }\n";
+  assert.ok(!has(later({ "src/app.css": APP, "src/colors.css": themed }), /same colou?r/i), "the same name redefined for a dark theme is fine");
+});
+
+test("11: more than 60 colour tokens", () => {
+  // CLEAN's token file has 3 more.
+  const many = ":root {" + Array.from({ length: 58 }, (_, i) => ` --c${i}: #${(0x100000 + i * 0x020406).toString(16)};`).join("") + " }\n";
+  assert.ok(has(later({ ...CLEAN, "src/colors.css": many }), /61 colou?r tokens/i), later({ ...CLEAN, "src/colors.css": many }).join("\n"));
+  const sixty = ":root {" + Array.from({ length: 57 }, (_, i) => ` --c${i}: #${(0x100000 + i * 0x020406).toString(16)};`).join("") + " }\n";
+  assert.ok(!has(later({ ...CLEAN, "src/colors.css": sixty }), /colou?r tokens/i));
+});
+
+test("12: more than 8 different font sizes, in CSS or Tailwind", () => {
+  const css = [11, 12, 13, 14, 15, 17, 18, 22, 28].map((n, i) => `.t${i} { font-size: ${n}px; }`).join("\n");
+  const r = later({ ...CLEAN, "src/type.css": css });
+  assert.ok(has(r, /different font sizes/i), r.join("\n"));
+  const eight = [12, 14, 18, 22, 28, 36, 48].map((n, i) => `.t${i} { font-size: ${n}px; }`).join("\n");
+  assert.ok(!has(later({ ...CLEAN, "src/type.css": eight }), /font sizes/i), "16px from APP plus 7 here is 8, the limit");
+  const tw = '<p className="text-xs" /><p className="text-sm" /><p className="text-base" /><p className="text-lg" /><p className="text-xl" /><p className="text-2xl" /><p className="text-3xl" /><p className="text-[13px]" />';
+  assert.ok(has(later({ ...CLEAN, "a.tsx": tw }), /different font sizes/i), "7 Tailwind sizes plus an odd one plus 16px");
+  assert.ok(!has(later({ ...CLEAN, "src/type.css": ".a { font-size: var(--text-sm); } .b { font-size: inherit; }" }), /font sizes/i));
 });
 
 test("test files, specs, e2e, build folders and hidden (tool) folders are not scanned", () => {

@@ -787,6 +787,9 @@ The owner asked to fix what 2.29.6 reported as not covered, and push. Each fix b
   before" is new. Reason: an accent already at the darkest has no darker state to move to.
 - **[Done] Speed benchmark.** Moved, unchanged, to `hooks/bench/gate-speed.bench.mjs` (a subfolder, so the scans of `hooks/*.mjs`
   for hook rules skip it) and run as its own CI step and release step. Not loosened.
+- **[Done] Found by CI on the first push:** Windows runners name the temp folder by its 8.3 short name; git writes a worktree's
+  link with the long name, so `findElsewhere` (2.29.6) showed a worktree its own project. It now compares by
+  `realpathSync.native`. `projectKey` itself is unchanged, so approval records keep their keys.
 - **Done outside the repo:** the installed copy's git folder had 10 index files with no pack. `git multi-pack-index write` and
   `git gc --prune=now` there: no garbage left, one pack, `fsck` clean, working tree unchanged.
 - Still open: a live run (T-1). Not covered: a folder set by a script file the command runs; `cd` into a variable set by an

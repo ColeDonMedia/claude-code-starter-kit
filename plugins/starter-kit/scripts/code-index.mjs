@@ -9,7 +9,7 @@
 // Run: node code-index.mjs --project <dir> [--build] [--find <name>] [--impact <file>...] [--hubs] [--areas] [--stats] [--json]
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEnv } from "./test-env.mjs";
@@ -393,8 +393,18 @@ function sharesCode(project) {
 // (see sharesCode). Left out as well: this project, folders that are gone, and every worktree, which is a second copy of a
 // project and has none of its git-ignored settings (a client project's worktree used to pass as "not client work", and a
 // builder in a worktree was shown its own project as another one).
+// A folder's key by its full name: the native call expands Windows 8.3 short names (C:\Users\RUNNER~1), which git never writes
+// in a worktree's link back to its project. Only for comparing folders here; approval records keep projectKey as it is.
+const folderKey = (dir) => {
+  try {
+    return projectKey(realpathSync.native(dir));
+  } catch {
+    return projectKey(dir); // gone or unreadable: compare as given
+  }
+};
+
 export function findElsewhere(root, name, limit = 20) {
-  const here = projectKey(mainCheckout(root));
+  const here = folderKey(mainCheckout(root));
   const hits = [];
   let names = [];
   try {
@@ -411,8 +421,8 @@ export function findElsewhere(root, name, limit = 20) {
     }
     const project = index?.root;
     if (typeof project !== "string" || !index.files || !existsSync(project)) continue;
-    const main = projectKey(mainCheckout(project));
-    if (main !== projectKey(project) || main === here || !sharesCode(project)) continue;
+    const main = folderKey(mainCheckout(project));
+    if (main !== folderKey(project) || main === here || !sharesCode(project)) continue;
     for (const h of findSymbol(index, name, limit)) hits.push({ project, ...h });
   }
   return hits.sort((a, b) => b.exact - a.exact || a.name.length - b.name.length).slice(0, limit);

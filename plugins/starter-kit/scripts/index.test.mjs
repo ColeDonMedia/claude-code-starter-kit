@@ -315,6 +315,32 @@ test("a worktree counts as its project: its index is not offered on its own, and
   }
 });
 
+// Seen on GitHub's Windows runners: the temp folder is an 8.3 short name (C:\Users\RUNNER~1\...), while git writes the
+// worktree's link back to its project with the long name, so the project looked like another one to its own worktree.
+test("a worktree counts as its project when the project's folder was given by its 8.3 short name", { skip: process.platform !== "win32" }, (t) => {
+  const base = mkdtempSync(join(tmpdir(), "idx-long-folder-name-"));
+  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${base}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, store: process.env.STARTER_KIT_INDEX_DIR };
+  try {
+    if (!short.includes("~") || short.toLowerCase() === base.toLowerCase()) return t.skip("short names are off on this drive");
+    process.env.TEMP = process.env.TMP = short;
+    const mine = project({ "src/app.js": "export const run = () => 1;\n" });
+    const shop = also(mine.store, { ...MONEY, ".gitignore": ".claude/\n" }, { shareCode: true });
+    const g = (...a) => spawnSync("git", ["-C", shop.dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" });
+    g("add", "-A");
+    g("commit", "-q", "-m", "x");
+    const wt = join(shop.dir, ".claude", "worktrees", "feat");
+    assert.equal(g("worktree", "add", "-q", "-b", "feat", wt).status, 0);
+    buildIndex(wt);
+    process.env.STARTER_KIT_INDEX_DIR = mine.store;
+    assert.deepEqual(findElsewhere(mine.dir, "formatMoney").map((h) => h.project), [shop.dir], "the project itself is still offered");
+    assert.deepEqual(findElsewhere(wt, "formatMoney"), [], "its own worktree is not shown the project as another one");
+  } finally {
+    for (const [k, v] of Object.entries({ TEMP: saved.TEMP, TMP: saved.TMP, STARTER_KIT_INDEX_DIR: saved.store })) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test("a name this project already has is not looked up in the other projects", () => {
   const mine = project({ "lib/money.js": "export function formatMoney(c) { return c; }\n" });
   const shop = also(mine.store, MONEY, { shareCode: true });

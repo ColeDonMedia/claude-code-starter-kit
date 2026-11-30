@@ -26,6 +26,9 @@ What 2.29.6 left open, each a failing test first.
   stays at 7:1 or more"; the 4.5:1 floor and a new "each state at least 12 steps from the one before" hold in all 194 palettes.
 - **The speed benchmark runs on its own** (`hooks/bench/gate-speed.bench.mjs`, its own CI step), because beside 800 other
   tests it failed on a loaded computer and passed alone. Its assertion is unchanged.
+- **Fixed on Windows (found by GitHub's tests before release):** a project whose folder is known by its 8.3 short name
+  (`C:\Users\RUNNER~1\...`) was shown to its own worktree as another project, because git writes the long name. The code
+  index now compares folders by their full name.
 
 ## [2.29.6] — 2026-11-29
 Fixes from an outside audit of 2.29.4 (audit 6). All five findings were re-run against the real hooks and seen failing before

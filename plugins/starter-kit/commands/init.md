@@ -62,8 +62,8 @@ Merge into the existing file if there is one; never drop existing entries. The k
      `Bash(git add:*)`, `Bash(git commit:*)`, `Bash(git switch:*)`, `Bash(git worktree:*)`, `Bash(git merge:*)`, `Bash(git branch:*)`,
      `Bash(git rev-parse:*)`, `Bash(git ls-files:*)`, plus the same for PowerShell where the user has it. Pushing, adding or updating a package
      (even a plain `npm install <name>`) and everything else still asks. The kit's guards still question every risky command even when it is allowed (deleting
-     code, hard resets, dropping a branch or stash, destructive SQL, pushes before the pre-ship scan), and a snapshot is saved first,
-     so a wrong "yes" can be undone. Tell the user that in one line.
+     code, hard resets, dropping a branch or stash, destructive SQL, pushes before the pre-ship scan), and a snapshot is saved first
+     (the question says so, and says plainly when it could not be), so a wrong "yes" can be undone. Tell the user that in one line.
   2. **"Only tests and builds"**: the project's install, test, typecheck, lint and build commands plus `git status`, `git diff`,
      `git log`.
   3. **"Ask me every time"**: no allow entries.

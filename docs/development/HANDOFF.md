@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.9 (2026-11-30)
+## State at version 2.29.10 (2026-11-30)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -13,13 +13,17 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.29.9 (owner: "It's on auto but I still get asked"): a guard's question waits for a click in every permission mode. A
-  PowerShell `foreach` header is no longer read as a command named by a variable (`shell-lib.mjs`, fuzz round 9); the list after
-  `in` is read as a command. The real stalled commands, replayed through the fixed guard: no such question left.
-- 2.29.8 (repo audit): Haiku note once per project; `ui-check.mjs --install`; weekly `recipes` runs the checkpoint in Chromium
-  (not yet on GitHub). 2.29.7: unreadable git folder refused; pushes judged against target remote and tags; bench runs alone.
-- 2.29.6: checks follow a command into worktrees, `cd`, `git -C`; code sharing opt-in (REVERSES 2.29.4, owner not yet asked).
+- 2.29.10 (RA-8): the snapshot hook runs BEFORE the safety guard and leaves a receipt per command (`receipts/` in the project's
+  state folder, fresh one minute); the guard says "saved first" only from it, else "NOT saved first (<why>)". One reader for
+  git risks (`gitRisk`, `shell-lib.mjs`); saves where git really runs (`-C`, `cd`, the worktree removed); a snapshot name can
+  no longer end in a dot (so `git checkout -- .` is saved at last). Gate order in `gate.test.mjs` changed on purpose.
+- 2.29.9: a PowerShell `foreach` header is no longer read as a command named by a variable (a guard's question waits for a
+  click in every permission mode; the owner: "It's on auto but I still get asked").
+- 2.29.8: Haiku note once per project; `ui-check.mjs --install`; weekly `recipes` runs the checkpoint in Chromium (not yet on
+  GitHub). 2.29.6: checks follow `cd`, `git -C`, worktrees; code sharing opt-in (REVERSES 2.29.4, owner not yet asked).
 ## Not verified (be honest about this)
+- 2.29.10: no live run. Not snapshotted (the question says so): copy or move onto a code file, `xargs rm -r`, some
+  `Set-Content` types. The guard trusts the receipt without checking the ref exists. A refused command is snapshotted too.
 - 2.29.9: no live run. Still asks: `foreach` with its `(` on the next line, and `in(` with no space. Whether auto mode's own
   classifier also asked in those projects; why `version-seen` reads 2.27.0 on a computer that runs 2.29.4.
 - 2.29.7: not caught: a folder set inside a script the command runs, or by an earlier separate command. No live run.
@@ -35,15 +39,16 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   quiet-lib's lists, fetch guard, code and injection warnings, cards' trigger words, dup-check's CHECK lines, riskOf.
 
 ## Known risks
-- RA-8 (open): the guard's question says "saved first", but the snapshot hook saves nothing for `git checkout <ref> -- <file>`
-  or `git -C . reset --hard`, and never the folder `cd` or `-C` leads to. Keep those two rule ids out of `guardAllow` until fixed.
+- A snapshot never holds: files git ignores, a submodule's inside, content staged then changed, a database outside the project.
+  The same state saved twice uses two of the newest-20 places (no dedupe yet; wanted before `hands-off`).
 - The repo is code that auto-runs on every computer: keep two-factor on. `main`, `stable` and `candidate` had no branch rules on
   2026-11-28 (a force-push to main would reach every computer); see the plan, G-1.
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. RA-8, test-first in `delete-guard.test.mjs`. Then the owner's answers: D20 (guard questions at `hands-off`), RA-2, RA-7.
+0. The owner said yes (2026-11-30) to RA-2 and RA-7 (prompt fixes), then D20/RA-6 (`hands-off`: a command with a proven
+   snapshot runs without a click, every other guard question is refused with its reason). Close RA-8's open gaps with RA-6.
    Run `recipes` once by hand (workflow_dispatch) for the Chromium step. Planned only: DP-1 to DP-7, the dial (D16), teams (D18).
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. First weekly `recipes` run. 3. `...@stable` follows. 4. V9/V10.

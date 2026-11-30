@@ -4,6 +4,28 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.10] — 2026-11-30
+The safety guard's question promised a snapshot that was not always saved (RA-8, from the same run audit). Failing tests first.
+- **"Saved first" is said only when it is true.** The snapshot hook now runs before the safety guard and leaves a short note
+  of what it really saved; the guard words its question from that note. With no proof it says "What this removes is NOT
+  saved first", with the reason: not a git project, the folder could not be read from the command, snapshots are switched
+  off, git could not save one, or what the command removes lies outside the project that was saved.
+- **Commands that were never snapshotted now are.** `git checkout <ref> -- <file>`; any git command with an option before
+  the subcommand (`git -C . reset --hard`, `git --no-pager reset --hard`, `git -c a=b clean -fd`); and any command whose
+  text ended in a dot, held `..` or ended in `.lock`. That last one covers `git checkout -- .`, `git checkout .` and
+  `git restore .`, the commonest ways to throw work away: git refused the snapshot's name and nobody checked the answer.
+- **The snapshot is saved where the command really runs:** the folder `git -C` or an earlier `cd` leads to, once per
+  repository. `git worktree remove --force` saves that worktree's unsaved work first.
+- **A branch about to be moved keeps its old tip** (`git branch -f`, `git switch -C`, `git checkout -B`), and
+  `git branch -D` keeps every branch it names.
+- **One reader for git's risky commands** (`gitRisk` in `shell-lib.mjs`), shared by both hooks, so they cannot disagree again.
+- **Honest about what a snapshot cannot hold.** For `git clean -x` the question says the files git ignores are deleted and
+  are not in the snapshot. For a database it says a copy was kept only when one was made, and says plainly when none was.
+- **The gate's order changed on purpose** (the order `gate.test.mjs` asserts was updated with it): snapshots first, then the
+  safety guard. The cost: a command the guard goes on to refuse has been snapshotted too. Snapshots stay harmless.
+- **Still not snapshotted** (the question now says so instead of promising): copying or moving onto an existing code file,
+  `xargs rm -r`, and some file types written with `Set-Content`. See the plan, RA-8.
+
 ## [2.29.9] — 2026-11-30
 One false alarm in the safety guard, found by replaying what two real projects ran over three days. A failing test first.
 - **A PowerShell `foreach` loop no longer asks.** `foreach ($item in $list) { … }` names a variable. The guard read

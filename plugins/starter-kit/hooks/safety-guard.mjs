@@ -19,14 +19,16 @@
 // file that holds code asks first; so do moving code out of the project and overwriting an existing code file (`>`,
 // Set-Content, Out-File, a move onto it). `cd` earlier in the same command is followed. Rebuildable folders (node_modules, dist, build ...), folders with no code and paths that
 // don't exist pass. This guard only reads; the snapshot hook (snapshot-guard.mjs) saves the way back before risky commands.
+// Since 2.29.10 that hook runs first and leaves a receipt of what it really saved; the question says "saved first" only when
+// the receipt proves it, and "NOT saved first" (with the reason) when it does not.
 // Any parse problem or unknown input allows the command: this hook must never get in the way by accident.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
-import { entriesOf, switchedOff, approvedAllows } from "../scripts/trust-lib.mjs";
-import { commandWord, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
+import { entriesOf, switchedOff, approvedAllows, readReceipt } from "../scripts/trust-lib.mjs";
+import { commandWord, gitRisk, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
@@ -142,6 +144,9 @@ function checkOutside(raw) {
 const WIDE = /^(\*|\.|\.\/|\.\/\*|\.\.|\.\.\/|\.\*|\.\\|\.\\\*)$/;
 const PROTECTED_BRANCH = /^(main|master|trunk|develop|production|prod|release\/.+)$/;
 
+// The places a delete, a move or an overwrite takes files from (null: not known until it runs). The closing sentence says
+// they are saved only when each is inside a project the snapshot hook really saved (RA-8, 2.29.10).
+const lose = [];
 const findings = [];
 const add = (level, id, reason) => {
   if (NEVER_ALLOWED.has(id)) findings.push({ level, id, reason });
@@ -159,8 +164,10 @@ function checkRm(cmd, args) {
   for (const raw of targets) {
     const t = normTarget(raw);
     if (ROOTY.some((re) => re.test(t))) add("deny", "rm-root", `\`${cmd} -r\` on "${raw}" would wipe a system, home or drive folder`);
-    else if (WIDE.test(t)) add("ask", "rm-wide", `\`${cmd} -r\` on "${raw}" deletes everything in the current folder`);
-    else {
+    else if (WIDE.test(t)) {
+      add("ask", "rm-wide", `\`${cmd} -r\` on "${raw}" deletes everything in the current folder`);
+      lose.push(here);
+    } else {
       const leaf = basename(t.replace(/[\\/]+\*?$/, "").replace(/\\/g, "/"));
       if (leaf === ".git") add("ask", "rm-git", `DELETES THE GIT HISTORY: "${raw}" holds every commit of this project`);
       if (unresolvable(t) && !REBUILDABLE.has(leaf) && !CACHE_DIRS.has(leaf.toLowerCase())) add("ask", "rm-unknown", `\`${cmd} -r\` on "${raw}": what that names is not known until it runs, so it can't be checked`);
@@ -204,6 +211,7 @@ function checkCodeDelete(raw, namePattern) {
   if (!abs) return;
   const files = codeFilesAt(abs).filter((f) => !glob || glob.test(basename(f)));
   if (files.length) add("ask", "rm-code", `DELETES CODE: "${raw}" holds ${files.length >= 50 ? "50 or more" : files.length} code file${files.length === 1 ? "" : "s"} (${files.slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""})`);
+  if (files.length) lose.push(abs);
 }
 
 // Moving code out of the project (it leaves git's view), or onto an existing code file (that file is replaced).
@@ -220,16 +228,25 @@ function checkMove(cmd, args) {
     if (/[*?]/.test(src)) continue;
     const srcAbs = absPath(src);
     if (!srcAbs) continue;
-    if (!outside && isCodeFile(destAbs) && existsSync(srcAbs)) add("ask", "rm-code", `OVERWRITES CODE: moving "${src}" onto "${dest}" replaces that file`);
+    if (!outside && isCodeFile(destAbs) && existsSync(srcAbs)) {
+      add("ask", "rm-code", `OVERWRITES CODE: moving "${src}" onto "${dest}" replaces that file`);
+      lose.push(destAbs);
+    }
     const files = codeFilesAt(srcAbs);
-    if (files.length && outside) add("ask", "rm-code", `MOVES CODE out of the project: "${src}" (${files.slice(0, 3).join(", ")}) to "${dest}"`);
+    if (files.length && outside) {
+      add("ask", "rm-code", `MOVES CODE out of the project: "${src}" (${files.slice(0, 3).join(", ")}) to "${dest}"`);
+      lose.push(srcAbs);
+    }
   }
 }
 // `> file`, Set-Content, Out-File, Clear-Content, a copy onto it: replaces a whole existing code file.
 function checkOverwrite(target, how) {
   if (!target || /[*?]|^\/dev\/|^nul$/i.test(target)) return;
   const abs = absPath(target);
-  if (abs && isCodeFile(abs)) add("ask", "rm-code", `OVERWRITES CODE: ${how} replaces all of "${target}"`);
+  if (abs && isCodeFile(abs)) {
+    add("ask", "rm-code", `OVERWRITES CODE: ${how} replaces all of "${target}"`);
+    lose.push(abs);
+  }
 }
 // cp / Copy-Item onto an existing code file.
 function checkCopy(cmd, args) {
@@ -315,15 +332,13 @@ function readsSecret(cmd, args) {
   return touchesSecretFile(args, cmd) || isSecretFile(cmd);
 }
 
+// What the snapshot cannot hold, to say next to "saved first": `git clean -x` deletes files git ignores.
+let cleansIgnored = false;
 function checkGit(args) {
-  const { sub, rest, config } = gitSubcommand(args);
+  const { sub, rest } = gitSubcommand(args);
   const flags = rest.filter((a) => a.startsWith("-"));
   const plain = rest.filter((a) => !a.startsWith("-"));
   const hasShort = (ch) => flags.some((f) => /^-[a-zA-Z]+$/.test(f) && f.includes(ch));
-  // git takes any unambiguous start of a long option: `--har` is `--hard`
-  const longOpt = (name, min) => flags.some((f) => f.length >= min && name.startsWith(f.split("=")[0]));
-  // how recent a prune or expiry reaches: `now`, `all` and anything under two weeks removes objects a recovery could still need
-  const tooRecent = (v) => /^(now|all)$/i.test(v) || /\.(seconds?|minutes?|hours?)\.ago$/i.test(v) || /^(\d+\.)?days?\.ago$/i.test(v) && Number.parseInt(v, 10) < 14;
   if (sub === "push") {
     const lease = flags.some((f) => f.startsWith("--force-with-lease") || f.startsWith("--force-if-includes"));
     const force = flags.includes("--force") || hasShort("f") || plain.some((r) => r.startsWith("+"));
@@ -335,19 +350,13 @@ function checkGit(args) {
     // pushes the current one, which may be main.
     else if (lease && plain.length < 2) add("ask", "force-push", "git push --force-with-lease with no branch named force-pushes the current branch");
     if (flags.includes("--delete") || flags.includes("--mirror") || plain.some((r) => r.startsWith(":"))) add("ask", "push-delete", "git push that deletes or mirrors remote branches");
-  } else if (sub === "reset" && longOpt("--hard", 4)) add("ask", "reset-hard", "git reset --hard throws away uncommitted work");
-  else if (sub === "clean" && (hasShort("f") || flags.includes("--force") || config["clean.requireforce"] === "false") && !flags.includes("--dry-run") && !hasShort("n")) add("ask", "clean", "git clean -f permanently deletes untracked files");
-  else if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) add("ask", "discard-changes", "git checkout can discard uncommitted changes");
-  else if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) add("ask", "rewrite-history", "git update-ref -d deletes a branch or snapshot ref");
-  else if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) add("ask", "rewrite-history", "permanently removes recoverable git history");
-  else if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) add("ask", "discard-changes", "git restore discards uncommitted changes in those files");
-  else if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) add("ask", "branch-D", "git branch -D deletes a branch even if it is unmerged");
-  else if (sub === "stash" && ["drop", "clear"].includes(plain[0])) add("ask", "stash-drop", "dropping stashes loses saved work");
-  else if (sub === "switch" && (hasShort("f") || flags.includes("--force") || flags.includes("--discard-changes"))) add("ask", "discard-changes", "git switch --force discards uncommitted changes");
-  else if ((sub === "switch" && (hasShort("C") || flags.includes("--force-create"))) || (sub === "checkout" && hasShort("B")) || (sub === "branch" && (hasShort("f") || flags.includes("--force")))) add("ask", "branch-reset", "moves an existing branch to another commit; commits only on that branch can be lost");
-  else if (sub === "worktree" && plain[0] === "remove" && (hasShort("f") || flags.includes("--force"))) add("ask", "worktree-force", "git worktree remove --force throws away that worktree's uncommitted work");
-  else if (["filter-branch", "filter-repo"].includes(sub)) add("ask", "rewrite-history", "rewrites the whole git history");
-  else if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => /^--prune=/.test(f) && tooRecent(f.slice(8))))) add("ask", "rewrite-history", "permanently removes recoverable git history");
+    return;
+  }
+  // Everything git can destroy on this computer is read by the one reader the snapshot hook uses too (shell-lib.mjs, gitRisk).
+  const risk = gitRisk(args);
+  if (!risk) return;
+  add("ask", risk.id, risk.why);
+  if (risk.ignored) cleansIgnored = true;
 }
 
 // Code passed inline to python, node, perl, ruby, php: only what it deletes or hands to a shell matters. Printing
@@ -680,7 +689,10 @@ function analyze(text, depth = 0) {
       let i = 0;
       while (i < args.length && args[i].startsWith("-")) i += ["-n", "-I", "-P", "-s", "-L", "-d", "-E", "-a", "-i"].includes(args[i]) ? 2 : 1;
       const sub = commandWord(args.slice(i));
-      if (["rm", "rmdir", "remove-item"].includes(sub.cmd) && sub.args.some((a) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) || a === "--recursive")) add("ask", "rm-wide", "`xargs rm -r` deletes whatever is piped into it");
+      if (["rm", "rmdir", "remove-item"].includes(sub.cmd) && sub.args.some((a) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) || a === "--recursive")) {
+        add("ask", "rm-wide", "`xargs rm -r` deletes whatever is piped into it");
+        lose.push(null);
+      }
     }
     if (cmd === "powershell" || cmd === "pwsh") checkPowerShellHost(args, depth);
     else if (SHELLS.has(cmd)) {
@@ -765,11 +777,37 @@ const deny = findings.filter((f) => f.level === "deny");
 const chosen = deny.length ? deny : findings;
 const level = deny.length ? "deny" : "ask";
 const why = chosen.map((f) => `${f.reason} [${f.id}]`).join("; ");
-// The snapshot hook runs on the same command and keeps the way back; say so, so the person knows a wrong "yes" can be undone.
-const SNAP = new Set(["rm-code", "rm-wide", "reset-hard", "clean", "discard-changes", "stash-drop", "branch-D", "sql-drop", "db-reset", "rewrite-history"]);
-const saved = level === "ask" && chosen.some((f) => SNAP.has(f.id))
-  ? " In a git project the work as it is now (and a copy or dump of any local database) is saved first, so it can be brought back (the kit's snapshot.mjs --list)."
-  : "";
+// The snapshot hook has already run on this command and left a receipt of what it really saved (scripts/snapshot-lib.mjs).
+// The question says the work can be brought back only when that receipt proves it, and says plainly when it cannot (until
+// 2.29.10 it promised a snapshot for every command below, whether or not the snapshot hook had saved one).
+const SNAP = new Set(["rm-code", "rm-wide", "reset-hard", "clean", "discard-changes", "stash-drop", "branch-D", "branch-reset", "worktree-force", "sql-drop", "db-reset", "rewrite-history"]);
+const DB = new Set(["sql-drop", "db-reset"]);
+let saved = "";
+if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
+  const r = readReceipt(root, input.cwd, command);
+  const outside = Boolean(r) && lose.some((p) => !p || !r.saved.some((s) => insideFolder(p, s.dir)));
+  const whyNot = !r
+    ? "the kit's snapshot step did not run for this command, or snapshots are switched off"
+    : r.unknown
+      ? "the folder it runs in could not be read from the command, so no snapshot is sure to hold it"
+      : r.missed.length
+        ? r.missed[0]
+        : !r.saved.length
+          ? "this is not a git project"
+          : outside
+            ? "what it removes is outside the project that was saved"
+            : "";
+  const wantsDb = chosen.some((f) => DB.has(f.id));
+  const dbKept = Boolean(r && r.db > 0);
+  const onlyDb = chosen.filter((f) => SNAP.has(f.id)).every((f) => DB.has(f.id));
+  const parts = [];
+  if (!whyNot) parts.push(`The work as it is now${wantsDb && dbKept ? " (and a copy or dump of any local database)" : ""} is saved first, so it can be brought back (the kit's snapshot.mjs --list).`);
+  else if (!onlyDb) parts.push(`What this removes is NOT saved first (${whyNot}), so a wrong yes cannot be undone.`);
+  if (wantsDb && !dbKept) parts.push("The database was NOT copied (no local database file was found and no dump could be made), so its data cannot be brought back.");
+  else if (wantsDb && whyNot) parts.push("A copy or dump of the local database was kept first (.claude/backups).");
+  if (!whyNot && cleansIgnored) parts.push("Files git ignores are NOT in the snapshot, and this command deletes them.");
+  saved = ` ${parts.join(" ")}`;
+}
 const reason =
   level === "deny"
     ? `Blocked by the starter-kit safety guard: ${why}. Choose a safer way. If the user truly wants this exact command, they must run it themselves or allow the rule id in .claude/kit.json ("guardAllow") — never edit that file on your own.`

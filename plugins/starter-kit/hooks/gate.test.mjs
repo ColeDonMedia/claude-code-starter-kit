@@ -100,7 +100,7 @@ test("no hook calls process.exit or done() inside a try that has a catch (the me
 
 // ---- which hooks run when ----
 test("pipeline: which hooks run for which events", () => {
-  assert.deepEqual(pipeline("pre", { tool_name: "Bash", tool_input: { command: "ls" } }), ["flight-recorder", "safety-guard", "snapshot-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"]);
+  assert.deepEqual(pipeline("pre", { tool_name: "Bash", tool_input: { command: "ls" } }), ["flight-recorder", "snapshot-guard", "safety-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"]);
   assert.deepEqual(pipeline("pre", { tool_name: "Edit", tool_input: { file_path: "a" } }), ["flight-recorder", "file-guard", "plan-gate"]);
   assert.deepEqual(pipeline("pre", { tool_name: "Read", tool_input: { file_path: "a" } }), ["flight-recorder"]);
   assert.deepEqual(pipeline("post", { tool_name: "Write", tool_input: { file_path: "a" } }), ["flight-recorder", "code-warn", "test-related"]);

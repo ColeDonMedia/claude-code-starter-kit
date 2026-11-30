@@ -39,6 +39,41 @@ function readDir(t) {
 // `$env:GIT_DIR = 'x'`, cmd's `set GIT_DIR=x`).
 const GIT_ENV = /(^|[\s;&|(])(\$env:)?GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)\s*=/i;
 
+// The folders a command line moves through, for every caller that must know where a command really runs: the push gate, the
+// secret guard and, since 2.29.10, the snapshot hook. `step(cmd, args)` is true for a command that only changes the folder
+// (and remembers it). `runs(given, elsewhere)` is asked at a command that matters, with that command's own folders (git's -C):
+// `lists` holds every list of folders to step through from the session's own folder (the reader flattens `( ... )` groups and
+// inner shells, so where a `cd` stops applying is not known: every run of the last four folder changes is listed, and none),
+// and `unknown` is true when a folder or repository could not be read (GIT_DIR=, --git-dir, `cd $UNSET`, `cd -`, popd).
+export function folderTrail(command) {
+  const moves = [];
+  let lost = GIT_ENV.test(String(command));
+  return {
+    step(cmd, args) {
+      if (CD.has(cmd)) {
+        const to = cdTarget(args);
+        const d = to === null ? "" : readDir(to);
+        if (d === null) lost = true;
+        else if (d) moves.push(d);
+        return true;
+      }
+      if (POP.has(cmd)) lost = true;
+      return POP.has(cmd);
+    },
+    runs(given = [], elsewhere = false) {
+      const own = [];
+      for (const d of given.map(readDir)) {
+        if (d === null) lost = true;
+        else if (d) own.push(d);
+      }
+      const last = moves.slice(-4);
+      const runs = [[]];
+      for (let i = 0; i < last.length; i++) for (let j = i + 1; j <= last.length; j++) runs.push(last.slice(i, j));
+      return { lists: runs.map((run) => [...run, ...own]), unknown: lost || elsewhere };
+    },
+  };
+}
+
 // What `git push` names: the remote (the first plain word, or --repo), the local side of each refspec (`feat`, `+feat:main`),
 // whether it sends every branch, and whether it sends every tag.
 const PUSH_VALUE_OPTS = new Set(["-o", "--push-option", "--receive-pack", "--exec"]);
@@ -75,38 +110,19 @@ function pushNames(rest) {
 export function shipActions(command, ps = false) {
   const a = { push: false, pr: false, gist: false, deploy: false, commit: false, commitAll: false, adds: [], broadAdd: false, gistFiles: [], pushRefs: [], pushAll: false, pushHead: false, pushTags: false, pushTo: [], dirs: [], unknownDir: false };
   if (typeof command !== "string") return a;
-  const moves = [];
+  const trail = folderTrail(command);
   const listed = new Set();
-  let lost = GIT_ENV.test(command);
   const at = (given = [], elsewhere = false) => {
-    const own = [];
-    for (const d of given.map(readDir)) {
-      if (d === null) lost = true;
-      else if (d) own.push(d);
-    }
-    if (lost || elsewhere) a.unknownDir = true;
-    const last = moves.slice(-4);
-    const runs = [[]];
-    for (let i = 0; i < last.length; i++) for (let j = i + 1; j <= last.length; j++) runs.push(last.slice(i, j));
-    for (const run of runs) {
-      const steps = [...run, ...own];
+    const where = trail.runs(given, elsewhere);
+    if (where.unknown) a.unknownDir = true;
+    for (const steps of where.lists) {
       const key = JSON.stringify(steps);
       if (!listed.has(key)) a.dirs.push(steps);
       listed.add(key);
     }
   };
   for (let { cmd, args } of commandsIn(command, ps)) {
-    if (CD.has(cmd)) {
-      const to = cdTarget(args);
-      const d = to === null ? "" : readDir(to);
-      if (d === null) lost = true;
-      else if (d) moves.push(d);
-      continue;
-    }
-    if (POP.has(cmd)) {
-      lost = true;
-      continue;
-    }
+    if (trail.step(cmd, args)) continue;
     if (RUNNERS.has(cmd) && args.length) [cmd, ...args] = [args[0].toLowerCase(), ...args.slice(1)];
     if (PKG.has(cmd) && ["dlx", "exec", "x"].includes(args[0]) && args[1]) [cmd, ...args] = [args[1].toLowerCase(), ...args.slice(2)];
     const dry = args.includes("--dry-run") || (cmd === "git" && args.includes("-n") && gitSubcommand(args).sub === "push");

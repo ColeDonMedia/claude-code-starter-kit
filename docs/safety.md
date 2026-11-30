@@ -30,8 +30,11 @@ escapes, script blocks, `$( )` inside strings, here-strings, `-EncodedCommand`),
   search).
 
 ### A way back after a wrong "yes"
-The guard itself only reads. A separate snapshot hook runs on the same command, never blocks and prints nothing. Before a risky command (deleting code, a hard reset, `git clean`, discarding changes, dropping a stash or
-branch, rewriting history, destructive SQL, a database reset), it saves:
+The guard itself only reads. A separate snapshot hook runs on the same command just before it, never blocks and prints nothing.
+It saves in the folder the command really runs in (`git -C`, a `cd` first, the worktree about to be removed) and leaves a note
+of what it saved. The guard's question then says "saved first" only when that note proves it, and "NOT saved first", with the
+reason, when it does not. Before a risky command (deleting code, a hard reset, `git clean`, discarding changes, dropping a stash or
+branch, moving a branch, removing a worktree, rewriting history, destructive SQL, a database reset), it saves:
 - **A snapshot of the work as it is**, unsaved and new files included, under `refs/kit-snapshots/` in the project's own git. It is
   built separately, so your branch, staged files and working copy are untouched. Ignored files (`.env`, packages, build output) are
   never in it, and these refs are never pushed. A branch about to be deleted and every stash entry are kept with it.
@@ -43,8 +46,11 @@ branch, rewriting history, destructive SQL, a database reset), it saves:
 The newest 20 snapshots and 10 database copies are kept. Claude lists and restores them with `scripts/snapshot.mjs` (`--list`,
 `--restore <id> [--path <file or folder>]`). A restore first saves the state it replaces, and it deletes nothing.
 
-What this doesn't cover: a database on another computer (the database guard never lets Claude touch one), files outside a git
-project, and anything you run yourself. Off-computer backups of a live app are set up at launch.
+What this doesn't cover: a database on another computer (the database guard never lets Claude touch one), a database file
+outside the project folder, files outside a git project, files git ignores (`git clean -x` deletes them, and the question says
+so), the inside of a submodule, a version of a file that was staged and then changed again, and anything you run yourself. A
+few rarer overwrites the guard asks about (copying or moving onto an existing code file, `xargs rm -r`) are not snapshotted
+yet; the question then says "NOT saved first". Off-computer backups of a live app are set up at launch.
 - Allow one rule per project with `{ "guardAllow": ["reset-hard"] }` (rule ids are listed at the top of `hooks/safety-guard.mjs`),
   or turn the guard off with `{ "guard": false }`. Both need your approval on this computer before they count (see below).
 

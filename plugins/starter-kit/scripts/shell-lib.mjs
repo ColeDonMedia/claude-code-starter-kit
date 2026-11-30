@@ -348,6 +348,47 @@ export function gitSubcommand(args, depth = 0) {
   return { sub, rest, config, dirs, elsewhere };
 }
 
+// What a git command could destroy on this computer, read ONCE for the safety guard (which asks) and the snapshot hook (which
+// saves the way back first), so the two cannot disagree about which commands count (RA-8, 2.29.10: the guard asked about
+// `git checkout <ref> -- <file>` and `git -C . reset --hard`, and the snapshot hook's own quick look had saved nothing).
+// null when it destroys nothing here; else { id, why }: the guard's rule id and its words, plus what a snapshot must keep:
+// `branches` (names whose tip the command drops or moves), `stashes` (true: every stash entry), `worktree` (the folder of a
+// worktree it removes), `ignored` (true: it deletes files git ignores, which no snapshot holds). The order is the guard's: the
+// first rule that fits wins. Pushes are not here (they change another computer; the guard and the push gate judge those).
+export function gitRisk(args) {
+  const { sub, rest, config } = gitSubcommand(args);
+  const flags = rest.filter((a) => a.startsWith("-"));
+  const plain = rest.filter((a) => !a.startsWith("-"));
+  const hasShort = (ch) => flags.some((f) => /^-[a-zA-Z]+$/.test(f) && f.includes(ch));
+  // git takes any unambiguous start of a long option: `--har` is `--hard`
+  const longOpt = (name, min) => flags.some((f) => f.length >= min && name.startsWith(f.split("=")[0]));
+  // how recent a prune or expiry reaches: `now`, `all` and anything under two weeks removes objects a recovery could still need
+  const tooRecent = (v) => /^(now|all)$/i.test(v) || /\.(seconds?|minutes?|hours?)\.ago$/i.test(v) || /^(\d+\.)?days?\.ago$/i.test(v) && Number.parseInt(v, 10) < 14;
+  // the branch an option names: `checkout -B name`, `switch -C name`, `switch --force-create name`
+  const named = (ch, long) => {
+    const i = rest.findIndex((a) => (/^-[a-zA-Z]+$/.test(a) && a.includes(ch)) || a === long);
+    return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith("-") ? [rest[i + 1]] : [];
+  };
+  if (sub === "push") return null;
+  if (sub === "reset" && longOpt("--hard", 4)) return { id: "reset-hard", why: "git reset --hard throws away uncommitted work" };
+  if (sub === "clean" && (hasShort("f") || flags.includes("--force") || config["clean.requireforce"] === "false") && !flags.includes("--dry-run") && !hasShort("n")) return { id: "clean", why: "git clean -f permanently deletes untracked files", ignored: hasShort("x") || hasShort("X") };
+  if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) return { id: "discard-changes", why: "git checkout can discard uncommitted changes" };
+  if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) return { id: "rewrite-history", why: "git update-ref -d deletes a branch or snapshot ref" };
+  if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) return { id: "rewrite-history", why: "permanently removes recoverable git history" };
+  if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) return { id: "discard-changes", why: "git restore discards uncommitted changes in those files" };
+  if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) return { id: "branch-D", why: "git branch -D deletes a branch even if it is unmerged", branches: plain };
+  if (sub === "stash" && ["drop", "clear"].includes(plain[0])) return { id: "stash-drop", why: "dropping stashes loses saved work", stashes: true };
+  if (sub === "switch" && (hasShort("f") || flags.includes("--force") || flags.includes("--discard-changes"))) return { id: "discard-changes", why: "git switch --force discards uncommitted changes" };
+  if ((sub === "switch" && (hasShort("C") || flags.includes("--force-create"))) || (sub === "checkout" && hasShort("B")) || (sub === "branch" && (hasShort("f") || flags.includes("--force")))) {
+    const branches = sub === "switch" ? named("C", "--force-create") : sub === "checkout" ? named("B", "") : plain.slice(0, 1);
+    return { id: "branch-reset", why: "moves an existing branch to another commit; commits only on that branch can be lost", branches };
+  }
+  if (sub === "worktree" && plain[0] === "remove" && (hasShort("f") || flags.includes("--force"))) return { id: "worktree-force", why: "git worktree remove --force throws away that worktree's uncommitted work", worktree: plain[1] ?? null };
+  if (["filter-branch", "filter-repo"].includes(sub)) return { id: "rewrite-history", why: "rewrites the whole git history" };
+  if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => /^--prune=/.test(f) && tooRecent(f.slice(8))))) return { id: "rewrite-history", why: "permanently removes recoverable git history" };
+  return null;
+}
+
 // Git Bash writes drive C: as /c/ and WSL as /mnt/c/; the same folder, in the spelling the rest of the kit understands (c:/...).
 export function nativePath(p) {
   const m = String(p).match(/^\/(?:mnt\/)?([a-z])(\/.*)?$/i);

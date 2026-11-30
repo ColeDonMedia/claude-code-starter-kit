@@ -70,6 +70,24 @@ export const newProjectMarker = (project) => join(dataDir(), "new-projects", cre
 // folder, keyed by project like the markers above, never in the project, where a project file (or Claude) could forge them.
 export const projectStateFile = (project, name) => join(dataDir(), "projects", createHash("sha1").update(projectKey(project)).digest("hex").slice(0, 12), name);
 
+// The snapshot hook's receipt for one command (2.29.10): what was really saved before it. The snapshot hook writes it
+// (scripts/snapshot-lib.mjs) and the safety guard, which may only read, words its question from it, so the question never
+// promises a way back that is not there. `key` ties a receipt to one command line in one folder; after a minute it is nobody's.
+export const commandKey = (cwd, command) => hash(`${cwd ?? ""}\n${command}`);
+export const receiptFile = (project, key) => projectStateFile(project, join("receipts", `${String(key).slice(0, 24)}.json`));
+// { saved: [{ dir, id }], missed: [why], unknown, db } or null when there is none for this command.
+export function readReceipt(project, cwd, command, maxAgeMs = 60_000) {
+  try {
+    const key = commandKey(cwd, command);
+    const r = JSON.parse(readFileSync(receiptFile(project, key), "utf8"));
+    if (!r || r.key !== key || !(Math.abs(Date.now() - Date.parse(r.at)) < maxAgeMs)) return null;
+    const list = (v) => (Array.isArray(v) ? v : []);
+    return { saved: list(r.saved).filter((s) => s && typeof s.dir === "string"), missed: list(r.missed).map(String), unknown: Boolean(r.unknown), db: Number(r.db) || 0 };
+  } catch {
+    return null;
+  }
+}
+
 function load() {
   try {
     const j = JSON.parse(readFileSync(trustFile(), "utf8"));

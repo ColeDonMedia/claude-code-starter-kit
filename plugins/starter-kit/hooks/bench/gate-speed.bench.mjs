@@ -37,7 +37,7 @@ test("speed: one merged process answers a shell command faster than the hooks st
   try {
     const input = JSON.stringify({ ...bash("git status"), cwd: s.dir, session_id: "s" });
     const env = { CLAUDE_PROJECT_DIR: s.dir, STARTER_KIT_FLIGHT_DIR: s.logs };
-    const names = ["flight-recorder", "safety-guard", "snapshot-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"];
+    const names = ["flight-recorder", "snapshot-guard", "safety-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"];
     const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
     const merged = [];
     const separate = [];

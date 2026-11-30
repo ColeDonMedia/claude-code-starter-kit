@@ -36,7 +36,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
 | Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
-| Run audit | 2.29.9 | **Done**: RA-1, the `foreach` false alarm (CHANGELOG). Open: RA-8 (a snapshot promised but not saved; fix next), and the owner's RA-2 to RA-7 and D20 ("Run audit 2026-11-30" below). |
+| Run audit | 2.29.10 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (CHANGELOG). Owner said yes on 2026-11-30 to RA-2, RA-7 and D20 (RA-6): build next, in that order. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -749,14 +749,16 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
 - **RA-7. Smaller prompt causes from the same audit, not built:** the kit's allow rule names a version folder and stops
   matching after an update; agents `cd` instead of `git -C` and full paths; two builds at once in one folder; scratch worktrees
   left behind; flight logs named only by a hash.
-- **RA-8. The question promises a snapshot that is not always saved (found 2026-11-30, NOT fixed).** The guard's question for
-  discard-changes, reset-hard and clean ends "the work as it is now is saved first". The snapshot hook's quick look
-  (`riskOf` in `delete-lib.mjs`) misses `git checkout <ref> -- <file>` and every git command with an option before the
-  subcommand (`git -C . reset --hard`, `git --no-pager reset --hard`, `git -c a=b clean -fd`): `riskOf` answers false, so
-  nothing is saved. Also: the snapshot is of the session's folder, not of the folder `-C` or a `cd` leads to, and
-  `git worktree remove --force` saves nothing of that worktree. Fix test-first (`delete-guard.test.mjs`): read the command
-  with `shell-lib.mjs` (`gitSubcommand` gives the subcommand and the `-C` folders), save in the folder git really runs in,
-  and say "saved first" only when it was. Until then do not put `discard-changes` or `reset-hard` in `guardAllow`.
+- **[Done] RA-8. The question promised a snapshot that was not always saved** (2.29.10). The snapshot hook now runs before
+  the safety guard, reads git commands with the guard's own reader (`gitRisk` in `shell-lib.mjs`), saves in the folder git
+  really runs in (`-C`, a `cd` first, the worktree being removed) and leaves a receipt per command (`receipts/` in the
+  project's state folder, fresh for one minute). The guard says "saved first" only from that receipt, else "NOT saved
+  first" with the reason. Found on the way: a snapshot name ending in a dot, holding `..` or ending in `.lock` was refused
+  by git unnoticed, so `git checkout -- .` had never been snapshotted. **Left open, wanted before or with RA-6:**
+  (a) the guard asks about copying or moving onto an existing code file, `xargs rm -r` and some `Set-Content` file types,
+  but the snapshot hook's quick look (`riskOf`) does not see them: the question says "NOT saved first"; (b) the same state
+  saved twice uses two of the newest-20 places (no dedupe); (c) the guard trusts the receipt and does not check that the
+  snapshot ref it names exists. Not in any snapshot: files git ignores, a submodule's inside, content staged then changed.
 - Not verified: whether the auto-mode classifier itself also asked for anything; why `version-seen` reads 2.27.0 on a
   computer that runs 2.29.4.
 
@@ -916,7 +918,7 @@ What a team hits today (from the code; no second clone was run):
 | D17 | May the UI review run on the stronger model (Opus, about twice Sonnet's usage) at design-system setup and at each milestone sweep only? | Yes for those two moments; everyday UI reviews stay on Sonnet. Revisit with the trial's numbers. |
 | D18 | Agencies with several programmers on one repository: a separate plugin, or a team mode in this one? | **Claude's choice, not yet the owner's:** team mode in this plugin (`"team": true`). Write `docs/teams.md` now; build TM-1 to TM-3 after the control dial; call it done only after two clones have tried it. |
 | D19 | At `hands-off`, may the kit choose the design direction itself and show it at the first milestone, instead of asking you to pick from three? | Yes at `hands-off` only; `guided` keeps the choice. |
-| D20 | A guard's question stops a build until someone clicks, in every permission mode (two projects waited about 51 hours in three days). At `hands-off`, may a risky command the kit has already saved a way back from run without the click, and every other one be refused with its reason instead of waiting? | **Claude's choice, not yet the owner's:** yes at `hands-off` only, switched on per computer; `guided` keeps the questions (RA-6). |
+| D20 | A guard's question stops a build until someone clicks, in every permission mode (two projects waited about 51 hours in three days). At `hands-off`, may a risky command the kit has already saved a way back from run without the click, and every other one be refused with its reason instead of waiting? | **Owner, 2026-11-30: yes, build it** (after RA-8): at `hands-off` only, switched on per computer; `guided` keeps the questions (RA-6). This is the one exception to CL-5. |
 
 ## Definition of done for the whole plan
 

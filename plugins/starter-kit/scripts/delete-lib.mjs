@@ -73,5 +73,6 @@ export function riskOf(command) {
     const parts = m[1].split(/\s+/).filter((a) => a && !a.startsWith("-"));
     if (parts.length >= 2 && /^["']?(\/|~|\.\.|[a-z]:|\$env:temp|\$tmpdir|%temp%)/i.test(parts[parts.length - 1])) del = true;
   }
-  return { risky: del || git || db || stashes || branches.length > 0, db, branches, stashes };
+  // `del` (since 2.29.10): files are deleted, replaced or moved away, which only a snapshot of that folder's project can undo
+  return { risky: del || git || db || stashes || branches.length > 0, db, branches, stashes, del };
 }

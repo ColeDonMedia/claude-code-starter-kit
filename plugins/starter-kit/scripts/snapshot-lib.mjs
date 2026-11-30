@@ -6,10 +6,17 @@
 //  - the tip of a branch about to be deleted, and every stash entry, under the same prefix.
 //  - for database commands, a copy of each local SQLite database file in .claude/backups/<time>/ (a folder that ignores itself).
 // The newest 20 snapshots and 10 database copies are kept. Everything here stays on this computer.
+// Since 2.29.10 the command is read with the guards' own reader (shell-lib.mjs, gitRisk), the snapshot is saved in the folder
+// git really runs in (`git -C`, a `cd` first, a worktree about to be removed), and a receipt says what was really saved.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { riskOf } from "./delete-lib.mjs";
+import { workDir, workDirs } from "./project-root.mjs";
+import { commandsIn, gitRisk, gitSubcommand } from "./shell-lib.mjs";
+import { folderTrail } from "./ship-detect.mjs";
+import { receiptFile } from "./trust-lib.mjs";
 
 const PREFIX = "refs/kit-snapshots/";
 const KEEP = 20;
@@ -32,7 +39,15 @@ export function repoRoot(dir) {
 // Sorting by name, not by git's creation date, which only counts whole seconds.
 let seq = 0;
 const stamp = () => `${new Date().toISOString().replace(/[-:]/g, "").replace(".", "").replace("T", "-")}${String(seq++ % 1000).padStart(3, "0")}`;
-const slug = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "snapshot";
+// Git refuses a ref name that holds "..", ends in a dot or ends in ".lock", so a name made from a command never does (until
+// 2.29.10 it could, the refusal went unnoticed, and `git checkout -- .` was never snapshotted).
+const slug = (s) =>
+  String(s)
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .slice(0, 40)
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .replace(/\.lock$/i, "-lock") || "snapshot";
 
 // Save the working copy. Returns { id, ref, commit } or null when this is not a git project or git refuses.
 // Kept to a handful of git calls: the guard runs this while the person waits for its question.
@@ -54,13 +69,22 @@ export function saveSnapshot(dir, reason, { branches = [], stashes = false } = {
     const commit = git(root, args);
     if (!commit.ok) return null;
     const id = `${stamp()}-${randomBytes(2).toString("hex")}-${slug(reason)}`;
-    const updates = [`create ${PREFIX}${id} ${commit.out}`];
+    // One line per ref: git refuses the whole update when a ref is named twice (the same branch from two readings of the
+    // command, or two branch names that shorten alike), and a name that is not a branch must not cost the others their tips.
+    const refs = new Map([[`${PREFIX}${id}`, commit.out]]);
     if (branches.length) {
-      const tips = git(root, ["rev-parse", ...branches.map((b) => `refs/heads/${b}`)]);
-      tips.out.split(/\r?\n/).forEach((sha, i) => /^[0-9a-f]{40,64}$/.test(sha) && updates.push(`create ${PREFIX}${id}-branch-${slug(branches[i])} ${sha}`));
+      const heads = new Map(git(root, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"]).out.split(/\r?\n/).map((l) => l.split(" ")));
+      for (const b of branches) {
+        const sha = heads.get(`refs/heads/${b}`);
+        let ref = `${PREFIX}${id}-branch-${slug(b)}`;
+        for (let n = 2; sha && refs.has(ref) && refs.get(ref) !== sha; n++) ref = `${PREFIX}${id}-branch-${slug(b)}-${n}`;
+        if (sha) refs.set(ref, sha);
+      }
     }
-    if (stashes) git(root, ["stash", "list", "--format=%H"]).out.split(/\r?\n/).filter(Boolean).forEach((h, i) => updates.push(`create ${PREFIX}${id}-stash-${i} ${h}`));
-    git(root, ["update-ref", "--stdin"], undefined, `${updates.join("\n")}\n`);
+    if (stashes) git(root, ["stash", "list", "--format=%H"]).out.split(/\r?\n/).filter(Boolean).forEach((h, i) => refs.set(`${PREFIX}${id}-stash-${i}`, h));
+    // All of it, or at least the working copy. The caller is told a snapshot exists only when its ref really does.
+    const all = [...refs].map(([ref, sha]) => `create ${ref} ${sha}`).join("\n");
+    if (!git(root, ["update-ref", "--stdin"], undefined, `${all}\n`).ok && !git(root, ["update-ref", `${PREFIX}${id}`, commit.out]).ok) return null;
     prune(root);
     return { id, ref: `${PREFIX}${id}`, commit: commit.out };
   } finally {
@@ -118,8 +142,132 @@ export function restoreSnapshot(dir, id, path = ".") {
   return ref;
 }
 
+// ---------- what to save before a command (the snapshot hook) ----------
+// Every place a command line could destroy work: { risky, db, del, unknown, saves: [{ lists, branches, stashes, worktree,
+// strict }] }. Git commands are read with the guards' own reader, in the shell the command runs in and in the other one too
+// (a snapshot too many is harmless, one too few is not). `lists` are the folders to step through from the session's folder to
+// where that command may run (ship-detect.mjs, folderTrail). `unknown` is true when, read in the command's own shell, a folder
+// could not be read from it (cd $X, popd, GIT_DIR=, --git-dir). The older quick look (delete-lib.mjs, riskOf) stays as a
+// second trigger: it knows deletes, overwrites and SQL, which may run after any `cd` on the line. `strict` marks a save that
+// only a git project can hold (files deleted or replaced): a folder that is not one is then a place nothing was saved.
+export function snapshotPlan(command, ps = false) {
+  const quick = riskOf(command);
+  const plan = { risky: quick.risky, db: Boolean(quick.db), del: Boolean(quick.del), unknown: false, saves: [] };
+  for (const mode of [ps, !ps]) {
+    const trail = folderTrail(command);
+    for (const { cmd, args } of commandsIn(command, mode)) {
+      if (trail.step(cmd, args) || cmd !== "git") continue;
+      const risk = gitRisk(args);
+      if (!risk) continue;
+      const { dirs, elsewhere } = gitSubcommand(args);
+      const where = trail.runs(dirs, elsewhere);
+      plan.risky = true;
+      if (where.unknown && mode === ps) plan.unknown = true;
+      plan.saves.push({ lists: where.lists, branches: risk.branches ?? [], stashes: Boolean(risk.stashes), worktree: risk.worktree ?? null, strict: false });
+    }
+    if (quick.risky) {
+      const where = trail.runs();
+      if (where.unknown && mode === ps) plan.unknown = true;
+      plan.saves.push({ lists: where.lists, branches: quick.branches, stashes: quick.stashes, worktree: null, strict: plan.del });
+    }
+  }
+  return plan;
+}
+
+// The folder of the worktree that `git worktree remove <name>` means when run in `dir`: a path, or the end of one worktree's
+// path. "" when that folder is already gone (nothing left to lose), null when it cannot be found.
+function worktreeDir(dir, name) {
+  const direct = workDir(dir, null, [name]);
+  if (direct) return direct;
+  const want = String(name).replace(/\\/g, "/").replace(/\/+$/, "");
+  const known = git(dir, ["worktree", "list", "--porcelain"]).out.split(/\r?\n/).filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
+  const hit = known.filter((p) => p.replace(/\\/g, "/").endsWith(`/${want}`));
+  if (hit.length !== 1) return null;
+  return existsSync(hit[0]) ? resolve(hit[0]) : "";
+}
+
+// The receipt the safety guard reads (trust-lib.mjs, readReceipt). One small file per command in the kit's data folder;
+// ones older than ten minutes are cleared away as new ones are written.
+function writeReceipt(root, receipt) {
+  const file = receiptFile(root, receipt.key);
+  const folder = dirname(file);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(file, JSON.stringify({ ...receipt, at: new Date().toISOString() }));
+  for (const name of readdirSync(folder)) {
+    const f = join(folder, name);
+    try {
+      if (f !== file && Date.now() - statSync(f).mtimeMs > 600_000) rmSync(f, { force: true });
+    } catch {
+      /* another command cleared it first */
+    }
+  }
+}
+export function clearReceipt(root, key) {
+  rmSync(receiptFile(root, key), { force: true });
+}
+
+// Before a command runs: save everything it could destroy, once per repository, in the folders it may really run in, and
+// leave a receipt of what was saved. `key` names the command (trust-lib.mjs, commandKey). Returns the receipt, or null for a
+// command that puts nothing at risk. { key, saved: [{ dir, id }], missed: [why], unknown, db }: `db` counts the database files
+// copied or dumped. A receipt that says nothing was saved is written before the saving starts, so a crash is never read as a save.
+export function saveBefore({ command, cwd, root, key, ps = false }) {
+  const receipt = { key, saved: [], missed: [], unknown: false, db: 0 };
+  let plan;
+  try {
+    plan = snapshotPlan(command, ps);
+  } catch {
+    receipt.missed.push("the command could not be read");
+    writeReceipt(root, receipt);
+    return receipt;
+  }
+  if (!plan.risky) return null;
+  writeReceipt(root, receipt);
+  receipt.unknown = plan.unknown;
+  const id = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const tops = new Map(); // folder -> the top of its repository, or null
+  const topOf = (d) => {
+    if (!tops.has(id(d))) tops.set(id(d), repoRoot(d));
+    return tops.get(id(d));
+  };
+  const missed = new Set();
+  const targets = new Map(); // repository -> what to keep there
+  const places = new Map(); // where database files are looked for: each repository, or the folder itself outside one
+  for (const s of plan.saves) {
+    for (const d of workDirs(cwd, root, s.lists)) {
+      if (plan.db && !s.worktree) places.set(id(topOf(d) ?? d), topOf(d) ?? d);
+      const at = s.worktree ? worktreeDir(d, s.worktree) : d;
+      if (at === "") continue;
+      const top = at && topOf(at);
+      if (!top) {
+        // git destroys nothing in a folder that is not a repository; a delete does
+        if (s.worktree && topOf(d)) missed.add("the worktree it removes could not be found");
+        else if (s.strict) missed.add("a folder it may run in is not a git project");
+        continue;
+      }
+      const t = targets.get(id(top)) ?? { top, branches: new Set(), stashes: false };
+      for (const b of s.branches) t.branches.add(b);
+      if (s.stashes) t.stashes = true;
+      targets.set(id(top), t);
+    }
+  }
+  const reason = command.replace(/\s+/g, " ").slice(0, 60);
+  for (const t of targets.values()) {
+    const snap = saveSnapshot(t.top, reason, { branches: [...t.branches], stashes: t.stashes });
+    if (snap) receipt.saved.push({ dir: t.top, id: snap.id });
+    else missed.add("git could not save a snapshot");
+  }
+  if (plan.db) {
+    const words = command.split(/\s+/).map((a) => a.replace(/^["']|["']$/g, ""));
+    for (const p of places.values()) receipt.db += backupDatabases(p, words).length;
+    receipt.db += dumpLocalDatabases(cwd, command).length; // a database server is dumped once, whatever folder the command names
+  }
+  receipt.missed = [...missed];
+  writeReceipt(root, receipt);
+  return receipt;
+}
+
 // ---------- database dumps (Postgres, MySQL on this computer) ----------
-const LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
+const LOCAL =/^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
 // A database name becomes a file name: no folders, no leading dots (`psql -d ../../../foo` must not write outside the backups).
 const dbSlug = (s) => slug(s).replace(/\.{2,}/g, "-").replace(/^[.-]+/, "") || "db";
 const safeDecode = (s) => {

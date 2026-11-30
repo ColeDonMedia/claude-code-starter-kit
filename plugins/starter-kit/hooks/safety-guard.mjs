@@ -785,7 +785,32 @@ const DB = new Set(["sql-drop", "db-reset"]);
 let saved = "";
 if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
   const r = readReceipt(root, input.cwd, command);
-  const outside = Boolean(r) && lose.some((p) => !p || !r.saved.some((s) => insideFolder(p, s.dir)));
+  // What a snapshot never holds, from the receipt (2.29.11): a git repository inside the project (only a pointer to it is
+  // saved) and files git ignores. Each place the command takes files from is looked up in the innermost project saved.
+  let outside = false;
+  let repoLost = "";
+  let allIgnored = "";
+  let maybeIgnored = false;
+  const ignoredLost = [];
+  for (const p of r ? lose : []) {
+    const holders = p ? r.saved.filter((s) => insideFolder(p, s.dir)) : [];
+    if (!holders.length) {
+      outside = true;
+      continue;
+    }
+    const s = holders.reduce((a, b) => (b.dir.length > a.dir.length ? b : a));
+    const touches = (g) => insideFolder(resolve(s.dir, g), p) || insideFolder(p, resolve(s.dir, g));
+    repoLost ||= s.repos.find(touches) ?? "";
+    allIgnored ||= s.ignored.find((g) => insideFolder(p, resolve(s.dir, g))) ?? "";
+    const some = s.ignored.filter(touches);
+    ignoredLost.push(...some);
+    if (!some.length && s.more) maybeIgnored = true;
+  }
+  // a worktree the command removes goes whole, with every ignored file and repository in it
+  for (const s of r ? r.saved.filter((x) => x.whole) : []) {
+    repoLost ||= s.repos[0] ?? "";
+    ignoredLost.push(...s.ignored);
+  }
   const whyNot = !r
     ? "the kit's snapshot step did not run for this command, or snapshots are switched off"
     : r.unknown
@@ -796,16 +821,24 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
           ? "this is not a git project"
           : outside
             ? "what it removes is outside the project that was saved"
-            : "";
+            : repoLost
+              ? `"${repoLost}" is a git repository of its own, and a snapshot does not hold what is inside one`
+              : allIgnored
+                ? `git ignores "${allIgnored}", so it is in no snapshot`
+                : "";
   const wantsDb = chosen.some((f) => DB.has(f.id));
-  const dbKept = Boolean(r && r.db > 0);
+  // A database on a server is kept only by a dump of that database: a copy of some database file in the project is not it.
+  const dbKept = Boolean(r && (r.db > 0 || r.dumps > 0) && !r.dbMissed);
+  const dbWhat = !dbKept ? "" : r.dumps > 0 ? (r.db > 0 ? "a dump of the database it names and a copy of each local database file found" : "a dump of the database it names") : "a copy of each local database file found";
   const onlyDb = chosen.filter((f) => SNAP.has(f.id)).every((f) => DB.has(f.id));
   const parts = [];
-  if (!whyNot) parts.push(`The work as it is now${wantsDb && dbKept ? " (and a copy or dump of any local database)" : ""} is saved first, so it can be brought back (the kit's snapshot.mjs --list).`);
+  if (!whyNot) parts.push(`The work as it is now${wantsDb && dbKept ? ` (and ${dbWhat})` : ""} is saved first, so it can be brought back (the kit's snapshot.mjs --list).`);
   else if (!onlyDb) parts.push(`What this removes is NOT saved first (${whyNot}), so a wrong yes cannot be undone.`);
-  if (wantsDb && !dbKept) parts.push("The database was NOT copied (no local database file was found and no dump could be made), so its data cannot be brought back.");
-  else if (wantsDb && whyNot) parts.push("A copy or dump of the local database was kept first (.claude/backups).");
+  if (wantsDb && !dbKept) parts.push(`The database was NOT copied (${r?.dbMissed ? "it is on a database server, and no dump of it could be made" : "no local database file was found and no dump could be made"}), so its data cannot be brought back.`);
+  else if (wantsDb && whyNot) parts.push(`${dbWhat[0].toUpperCase()}${dbWhat.slice(1)} was kept first (.claude/backups).`);
   if (!whyNot && cleansIgnored) parts.push("Files git ignores are NOT in the snapshot, and this command deletes them.");
+  else if (!whyNot && ignoredLost.length) parts.push(`Files git ignores are NOT in the snapshot, and this removes some (${ignoredLost[0]}${ignoredLost.length > 1 ? ` and ${ignoredLost.length - 1} more` : ""}).`);
+  else if (!whyNot && maybeIgnored) parts.push("Files git ignores are NOT in the snapshot, and this may remove some.");
   saved = ` ${parts.join(" ")}`;
 }
 const reason =

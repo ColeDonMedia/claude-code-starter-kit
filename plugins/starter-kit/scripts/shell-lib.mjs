@@ -352,10 +352,23 @@ export function gitSubcommand(args, depth = 0) {
 // saves the way back first), so the two cannot disagree about which commands count (RA-8, 2.29.10: the guard asked about
 // `git checkout <ref> -- <file>` and `git -C . reset --hard`, and the snapshot hook's own quick look had saved nothing).
 // null when it destroys nothing here; else { id, why }: the guard's rule id and its words, plus what a snapshot must keep:
-// `branches` (names whose tip the command drops or moves), `stashes` (true: every stash entry), `worktree` (the folder of a
-// worktree it removes), `ignored` (true: it deletes files git ignores, which no snapshot holds). The order is the guard's: the
-// first rule that fits wins. Pushes are not here (they change another computer; the guard and the push gate judge those).
+// `branches` (names whose tip the command drops or moves), `refs` (the same, as full ref names: `update-ref -d`, a
+// remote-tracking branch), `stashes` (true: every stash entry), `worktree` (the folder of a worktree it removes), `ignored`
+// (true: it deletes files git ignores, which no snapshot holds), `history` (true: it removes old commits no branch points to,
+// which no snapshot holds either), `nested` (true: it also reaches into git repositories inside this one). The order is the
+// guard's: the first rule that fits wins. Pushes are not here (they change another computer; the guard and the push gate judge those).
 export function gitRisk(args) {
+  const risk = riskInGit(args);
+  if (!risk) return null;
+  const { rest, config } = gitSubcommand(args);
+  const flags = rest.filter((a) => a.startsWith("-"));
+  // `git clean -ff` deletes untracked repositories too; --recurse-submodules resets or switches the ones git tracks
+  const forced = flags.reduce((n, f) => n + (/^-[a-zA-Z]+$/.test(f) ? f.split("f").length - 1 : f === "--force" ? 1 : 0), 0);
+  const intoSubmodules = flags.some((f) => /^--recurse-submodules($|=(?!no$|false$|off$|0$))/i.test(f)) || /^(true|yes|on|1)$/i.test(config["submodule.recurse"] ?? "");
+  if ((risk.id === "clean" && forced >= 2) || intoSubmodules) risk.nested = true;
+  return risk;
+}
+function riskInGit(args) {
   const { sub, rest, config } = gitSubcommand(args);
   const flags = rest.filter((a) => a.startsWith("-"));
   const plain = rest.filter((a) => !a.startsWith("-"));
@@ -373,19 +386,25 @@ export function gitRisk(args) {
   if (sub === "reset" && longOpt("--hard", 4)) return { id: "reset-hard", why: "git reset --hard throws away uncommitted work" };
   if (sub === "clean" && (hasShort("f") || flags.includes("--force") || config["clean.requireforce"] === "false") && !flags.includes("--dry-run") && !hasShort("n")) return { id: "clean", why: "git clean -f permanently deletes untracked files", ignored: hasShort("x") || hasShort("X") };
   if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) return { id: "discard-changes", why: "git checkout can discard uncommitted changes" };
-  if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) return { id: "rewrite-history", why: "git update-ref -d deletes a branch or snapshot ref" };
-  if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) return { id: "rewrite-history", why: "permanently removes recoverable git history" };
+  if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) return { id: "rewrite-history", why: "git update-ref -d deletes a branch or snapshot ref", refs: plain.slice(0, 1) };
+  if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) return { id: "rewrite-history", why: "permanently removes recoverable git history", history: true };
   if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) return { id: "discard-changes", why: "git restore discards uncommitted changes in those files" };
-  if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) return { id: "branch-D", why: "git branch -D deletes a branch even if it is unmerged", branches: plain };
+  if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) {
+    // `-r` deletes remote-tracking branches: the names are under refs/remotes, not refs/heads
+    const remote = hasShort("r") || flags.includes("--remotes");
+    return { id: "branch-D", why: "git branch -D deletes a branch even if it is unmerged", ...(remote ? { refs: plain.map((p) => `refs/remotes/${p}`) } : { branches: plain }) };
+  }
   if (sub === "stash" && ["drop", "clear"].includes(plain[0])) return { id: "stash-drop", why: "dropping stashes loses saved work", stashes: true };
   if (sub === "switch" && (hasShort("f") || flags.includes("--force") || flags.includes("--discard-changes"))) return { id: "discard-changes", why: "git switch --force discards uncommitted changes" };
   if ((sub === "switch" && (hasShort("C") || flags.includes("--force-create"))) || (sub === "checkout" && hasShort("B")) || (sub === "branch" && (hasShort("f") || flags.includes("--force")))) {
-    const branches = sub === "switch" ? named("C", "--force-create") : sub === "checkout" ? named("B", "") : plain.slice(0, 1);
+    // `git branch -f -m old new` and `-c -f old new` overwrite the LAST name; `git branch -f name <commit>` moves the first
+    const renames = ["m", "M", "c", "C"].some(hasShort) || flags.some((f) => /^--(move|copy)$/.test(f));
+    const branches = sub === "switch" ? named("C", "--force-create") : sub === "checkout" ? named("B", "") : renames ? plain.slice(-1) : plain.slice(0, 1);
     return { id: "branch-reset", why: "moves an existing branch to another commit; commits only on that branch can be lost", branches };
   }
   if (sub === "worktree" && plain[0] === "remove" && (hasShort("f") || flags.includes("--force"))) return { id: "worktree-force", why: "git worktree remove --force throws away that worktree's uncommitted work", worktree: plain[1] ?? null };
-  if (["filter-branch", "filter-repo"].includes(sub)) return { id: "rewrite-history", why: "rewrites the whole git history" };
-  if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => /^--prune=/.test(f) && tooRecent(f.slice(8))))) return { id: "rewrite-history", why: "permanently removes recoverable git history" };
+  if (["filter-branch", "filter-repo"].includes(sub)) return { id: "rewrite-history", why: "rewrites the whole git history", history: true };
+  if ((sub === "reflog" && flags.some((f) => f.startsWith("--expire"))) || (sub === "gc" && flags.some((f) => /^--prune=/.test(f) && tooRecent(f.slice(8))))) return { id: "rewrite-history", why: "permanently removes recoverable git history", history: true };
   return null;
 }
 

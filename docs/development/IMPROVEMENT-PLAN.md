@@ -36,7 +36,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
 | Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
-| Run audit | 2.29.10 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (CHANGELOG). Owner said yes on 2026-11-30 to RA-2, RA-7 and D20 (RA-6): build next, in that order. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
+| Run audit | 2.29.11 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review) (CHANGELOG). Owner said yes on 2026-11-30 to RA-2, RA-7 and D20 (RA-6): build next, in that order. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -759,6 +759,20 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
   but the snapshot hook's quick look (`riskOf`) does not see them: the question says "NOT saved first"; (b) the same state
   saved twice uses two of the newest-20 places (no dedupe); (c) the guard trusts the receipt and does not check that the
   snapshot ref it names exists. Not in any snapshot: files git ignores, a submodule's inside, content staged then changed.
+  **2.29.11, after an independent review of 2.29.10 (six gaps, a failing test first for each):** the tip dropped by
+  `git update-ref -d`, `git branch -f -m`, `git branch -c -f`, `git branch -D -r` or a name like `@{-1}` is kept, or the
+  question says it was not; a batch git refuses is retried one ref at a time; a database on a server counts as kept only
+  when it was dumped; removing old history (`gc --prune`, `reflog expire`, `prune`, `filter-branch`, `filter-repo`) is
+  never called saved; a git repository inside the project and the ignored files under a removed path are named; every
+  order-keeping choice of the last eight folder changes is saved, and more than eight says "NOT saved"; the receipt is
+  cleared before each command, so one planted for a command the hook saves nothing for is not believed. Found on the way: a
+  snapshot taken before `git branch -D` or `git stash drop` was hidden from `--list` and never pruned.
+  **Still open after 2.29.11:** (a) to (c) above, and (d) `git branch -M` or `-C` onto an existing branch is not asked
+  about and its tip is not kept (asking would add a click to `git branch -M main` in every new project); (e)
+  `git update-ref --stdin` is not read; (f) a delete inside a nested repository is not snapshotted there, and a nested
+  repository with no commit makes every snapshot of the outer project fail (the question says "NOT saved"); (g) a script
+  that can write files can still forge a receipt (settle with RA-6); (h) a path ending in `/mysql` or `/psql` beside
+  destructive SQL words makes the question say the database was not copied (over-cautious).
 - Not verified: whether the auto-mode classifier itself also asked for anything; why `version-seen` reads 2.27.0 on a
   computer that runs 2.29.4.
 

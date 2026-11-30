@@ -4,6 +4,30 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.11] — 2026-11-30
+An independent review of 2.29.10 found six cases where the guard's question still said "saved first" about something the
+snapshot did not hold. A failing test first for each (`delete-guard.test.mjs`).
+- **Branch and other ref tips.** `git update-ref -d`, `git branch -f -m`, `git branch -c -f`, `git branch -D -r` and names
+  only git can resolve (`@{-1}`) are kept too. When git refuses a batch of tips, each is tried alone. A tip that could not
+  be kept makes the question say so.
+- **A database on a server counts as kept only when it was dumped.** A copy of a local database file no longer stands in
+  for a `DROP` sent to a server. The question says what was done ("a copy of each local database file found", "a dump of
+  the database it names"). The older test asserted the words "copy or dump of any local database"; they overclaimed, so
+  that assertion was moved to the new words on purpose.
+- **Removing old history is never called saved** (`git gc --prune`, `git reflog expire`, `git prune`, `filter-branch`,
+  `filter-repo`). A snapshot holds files and tips, not the history these remove.
+- **What a snapshot leaves out is named.** A git repository inside the project, or a path git ignores entirely, makes the
+  question say "NOT saved first". Ignored files under a saved path are named beside "saved first". Ignored files a tool
+  rebuilds are left out of that list, so it names only what a person would miss.
+- **Folder changes.** Every order-keeping choice of the last eight `cd`s is saved (four before); more than eight says
+  "NOT saved first".
+- **A planted note is not believed.** The snapshot hook clears any note for the command before it does anything else.
+- **Found on the way:** a snapshot taken before `git branch -D` or `git stash drop` was hidden from the snapshot list and
+  never pruned.
+- **No guard decision changed** (what is asked, refused or let through), only what is saved and the question's words, so
+  no fuzz entries were added.
+- **Still open:** the plan, RA-8, "Still open after 2.29.11", (a) to (h).
+
 ## [2.29.10] — 2026-11-30
 The safety guard's question promised a snapshot that was not always saved (RA-8, from the same run audit). Failing tests first.
 - **"Saved first" is said only when it is true.** The snapshot hook now runs before the safety guard and leaves a short note

@@ -37,7 +37,8 @@ reason, when it does not. Before a risky command (deleting code, a hard reset, `
 branch, moving a branch, removing a worktree, rewriting history, destructive SQL, a database reset), it saves:
 - **A snapshot of the work as it is**, unsaved and new files included, under `refs/kit-snapshots/` in the project's own git. It is
   built separately, so your branch, staged files and working copy are untouched. Ignored files (`.env`, packages, build output) are
-  never in it, and these refs are never pushed. A branch about to be deleted and every stash entry are kept with it.
+  never in it, and these refs are never pushed. A branch (or other ref) about to be deleted or moved and every stash entry are
+  kept with it; when one could not be kept, the question says so.
 - **A copy of each local SQLite database file**, in `.claude/backups/<time>/` (a folder that keeps itself out of git), and a dump
   of a local Postgres or MySQL database the command names, when `pg_dump` or `mysqldump` is installed. Anything else gets the
   advice to make a dump first.
@@ -46,11 +47,13 @@ branch, moving a branch, removing a worktree, rewriting history, destructive SQL
 The newest 20 snapshots and 10 database copies are kept. Claude lists and restores them with `scripts/snapshot.mjs` (`--list`,
 `--restore <id> [--path <file or folder>]`). A restore first saves the state it replaces, and it deletes nothing.
 
-What this doesn't cover: a database on another computer (the database guard never lets Claude touch one), a database file
-outside the project folder, files outside a git project, files git ignores (`git clean -x` deletes them, and the question says
-so), the inside of a submodule, a version of a file that was staged and then changed again, and anything you run yourself. A
-few rarer overwrites the guard asks about (copying or moving onto an existing code file, `xargs rm -r`) are not snapshotted
-yet; the question then says "NOT saved first". Off-computer backups of a live app are set up at launch.
+What this doesn't cover: a database on another computer (the database guard never lets Claude touch one), a database on a
+server that could not be dumped, a database file outside the project folder, files outside a git project, files git ignores
+(the question names the ones a command removes, such as `.env`), a git repository inside the project (a submodule or a
+clone), old history that `git gc --prune`, `git reflog expire` or a history rewrite removes, a version of a file that was
+staged and then changed again, and anything you run yourself. A few rarer overwrites the guard asks about (copying or moving
+onto an existing code file, `xargs rm -r`) are not snapshotted yet. For each of these the question says "NOT saved first"
+or names what is left out. Off-computer backups of a live app are set up at launch.
 - Allow one rule per project with `{ "guardAllow": ["reset-hard"] }` (rule ids are listed at the top of `hooks/safety-guard.mjs`),
   or turn the guard off with `{ "guard": false }`. Both need your approval on this computer before they count (see below).
 

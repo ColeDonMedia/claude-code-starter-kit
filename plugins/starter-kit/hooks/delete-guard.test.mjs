@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hookPath } from "../scripts/test-via-gate.mjs";
 import { backupDatabases, listSnapshots, restoreSnapshot, saveSnapshot } from "../scripts/snapshot-lib.mjs";
+import { commandKey, receiptFile } from "../scripts/trust-lib.mjs";
+import { shipActions } from "../scripts/ship-detect.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GUARD = hookPath(HERE, "safety-guard.mjs");
@@ -162,7 +164,8 @@ test("before destructive SQL or a database reset, the local database file is cop
     assert.equal(readFileSync(join(backups, runs[0], "data", "app.db"), "utf8"), "SQLITE FAKE CONTENT");
     assert.equal(readFileSync(join(backups, ".gitignore"), "utf8").trim(), "*", "the backups folder ignores itself");
     const r = decide(dir, "npx prisma migrate reset", "Bash", { snapshots: true });
-    assert.match(r.reason, /copy or dump of any local database\) is saved first/);
+    // the words claim what was done and no more (2.29.11: "any local database" promised a server's data too)
+    assert.match(r.reason, /copy of each local database file found\) is saved first/);
     assert.equal(readdirSync(backups).filter((f) => f !== ".gitignore").length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -415,7 +418,7 @@ test("the question says the work is saved first only when a snapshot really was 
     rmSync(join(dir, "data", "app.db"));
     const db = decide(dir, "psql -h db.example.com -d shop -c 'DROP TABLE orders'", "Bash", { snapshots: true });
     assert.equal(db.d, "ask");
-    assert.doesNotMatch(db.reason, /copy or dump of any local database\) is saved first/);
+    assert.doesNotMatch(db.reason, /database[^)]*\) is saved first/);
     assert.match(db.reason, /database was NOT copied/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -464,5 +467,222 @@ test("through the whole gate, the snapshot is saved before the guard words its q
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(data, { recursive: true, force: true });
+  }
+});
+
+// ---- Review of 2.29.10 (2026-11-30): six ways the question still said "saved first" with nothing to bring it back ----
+const commitIn = (dir) => {
+  const g = (...a) => execFileSync("git", ["-C", dir, ...a], { stdio: "pipe", encoding: "utf8" });
+  g("init", "-q");
+  g("add", "-A");
+  g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+  return g;
+};
+
+test("a branch or ref the command drops keeps its tip however it is named; a name that cannot be read is not called saved", () => {
+  const { dir, git } = makeRepo();
+  try {
+    const tips = {};
+    for (const name of ["one", "two", "three", "four", "five"]) {
+      git("checkout", "-q", "-b", name);
+      writeFileSync(join(dir, "src", `${name}.js`), name);
+      git("add", "-A");
+      git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", name);
+      tips[name] = git("rev-parse", name).trim();
+      git("checkout", "-q", "-");
+    }
+    // `five` was the branch left last, so it is @{-1}; a remote-tracking branch points at `two`, which nothing else here drops
+    git("update-ref", "refs/remotes/origin/gone", tips.two);
+    const cases = { "git update-ref -d refs/heads/one": "one", "git branch -f -m two three": "three", "git branch -c -f two four": "four", "git branch -D @{-1}": "five", "git branch -D -r origin/gone": "two" };
+    const lost = [];
+    for (const [c, name] of Object.entries(cases)) {
+      const r = decide(dir, c, "Bash", { snapshots: true });
+      assert.equal(r.d, "ask", c);
+      const refs = git("for-each-ref", "--format=%(objectname) %(refname)", "refs/kit-snapshots/");
+      if (!refs.includes(tips[name])) lost.push(`${c} (the tip of ${name})`);
+      else assert.match(r.reason, /is saved first/, c);
+    }
+    assert.deepEqual(lost, [], `said to be saved, but the tip is in no snapshot: ${lost.join(" | ")}`);
+    for (const [c, tool] of [["git branch -D $KIT_NO_SUCH_BRANCH_VAR", "Bash"], ["git branch -D $kitNoSuchBranch", "PowerShell"]]) {
+      const r = decide(dir, c, tool, { snapshots: true });
+      assert.equal(r.d, "ask", c);
+      assert.doesNotMatch(r.reason, /is saved first/, c);
+      assert.match(r.reason, /NOT saved/, c);
+    }
+    // a branch that is simply not there loses nothing
+    assert.match(decide(dir, "git branch -D no-such-branch", "Bash", { snapshots: true }).reason, /is saved first/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("when git refuses the snapshot's refs in one go, each is tried alone, and a tip that still cannot be kept is reported", () => {
+  const { dir, git } = makeRepo();
+  try {
+    git("branch", "exp");
+    const real = (d, args, env, input) => {
+      const r = spawnSync("git", ["-C", d, ...args], { encoding: "utf8", input, env: env ? { ...process.env, ...env } : process.env });
+      return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
+    };
+    const refused = { ok: false, out: "", err: "refused" };
+    const batch = (args, input) => args[0] === "update-ref" && args[1] === "--stdin" && /^create /m.test(input ?? "");
+    const first = saveSnapshot(dir, "batch refused", { branches: ["exp"], run: (d, args, env, input) => (batch(args, input) ? refused : real(d, args, env, input)) });
+    assert.ok(first, "the working copy is saved");
+    assert.deepEqual(first.lost, []);
+    assert.match(git("for-each-ref", "--format=%(refname)", "refs/kit-snapshots/"), /-branch-exp/, "the branch tip is kept by the one-by-one try");
+    const second = saveSnapshot(dir, "one tip refused", { branches: ["exp"], run: (d, args, env, input) => (batch(args, input) || (args[0] === "update-ref" && /-branch-/.test(args[1] ?? "")) ? refused : real(d, args, env, input)) });
+    assert.ok(second, "the working copy is still saved");
+    assert.deepEqual(second.lost, ["exp"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a snapshot saved before a branch or stash is dropped is in the list, and is counted when old ones are cleared", () => {
+  const { dir, git } = makeRepo();
+  try {
+    git("branch", "exp");
+    // the snapshot is named after the command, so its own name holds "-branch-" or "-stash-": it is still a snapshot
+    for (const reason of ["git branch -D exp", "git stash drop", "git stash-branch-x"]) {
+      const snap = saveSnapshot(dir, reason, { branches: ["exp"] });
+      assert.ok(listSnapshots(dir).some((s) => s.id === snap.id), `not in the list: the snapshot saved before \`${reason}\``);
+    }
+    assert.equal(listSnapshots(dir).length, 3, "a kept branch tip is not a snapshot of its own");
+    for (let i = 0; i < 18; i++) saveSnapshot(dir, "git branch -D exp", { branches: ["exp"] });
+    assert.equal(listSnapshots(dir).length, 20, "the newest 20 are kept, whatever the command was");
+    const kept = git("for-each-ref", "--format=%(refname)", "refs/kit-snapshots/").split(/\r?\n/).filter(Boolean);
+    assert.equal(kept.length, 40, "each snapshot kept has its branch tip, and a cleared one leaves none behind");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a database on a server is never called copied because some other database file was", () => {
+  const { dir } = makeRepo(); // data/app.db is there, and has nothing to do with the server the commands name
+  try {
+    for (const c of ["psql -d kit_no_such_database_for_this_test -c 'DROP TABLE orders'", "psql -h db.example.com -d shop -c 'DROP TABLE orders'"]) {
+      const r = decide(dir, c, "Bash", { snapshots: true });
+      assert.equal(r.d, "ask", c);
+      assert.doesNotMatch(r.reason, /database[^)]*\) is saved first/, c);
+      assert.match(r.reason, /database was NOT copied/, c);
+    }
+    // a database file the command itself names: copied, and said so in words that claim no more than that
+    assert.match(decide(dir, "sqlite3 data/app.db 'DROP TABLE users'", "Bash", { snapshots: true }).reason, /copy of each local database file found\) is saved first/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("removing old git history is never called saved: no snapshot holds what no branch points to", () => {
+  const { dir } = makeRepo();
+  try {
+    for (const c of ["git reflog expire --expire=now --all", "git gc --prune=now", "git prune --expire=now", "git filter-branch --tree-filter true HEAD", "git filter-repo --path src"]) {
+      const r = decide(dir, c, "Bash", { snapshots: true });
+      assert.equal(r.d, "ask", c);
+      assert.doesNotMatch(r.reason, /is saved first/, c);
+      assert.match(r.reason, /NOT saved/, c);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a git repository inside the project, and files git ignores, are not called saved when a command takes them", () => {
+  const { dir } = makeRepo();
+  try {
+    const plain = decide(dir, "rm -rf src", "Bash", { snapshots: true });
+    assert.match(plain.reason, /is saved first/);
+    assert.doesNotMatch(plain.reason, /NOT/);
+    // a repository of its own inside the project: the snapshot holds a pointer to it, never its files or its history
+    const lib = join(dir, "pkgs", "lib");
+    mkdirSync(lib, { recursive: true });
+    writeFileSync(join(lib, "index.js"), "export const lib = 1;\n");
+    commitIn(lib);
+    writeFileSync(join(lib, "index.js"), "export const lib = 2; // unsaved\n");
+    for (const c of ["rm -rf pkgs/lib", "rm -rf pkgs", "rm -rf pkgs/lib/index.js", "git clean -ffd", "git clean -f -f -d"]) {
+      const r = decide(dir, c, "Bash", { snapshots: true });
+      assert.equal(r.d, "ask", c);
+      assert.doesNotMatch(r.reason, /is saved first/, c);
+      assert.match(r.reason, /NOT saved/, c);
+    }
+    // one -f leaves a repository inside alone, and a delete somewhere else is still saved
+    assert.match(decide(dir, "git clean -fd", "Bash", { snapshots: true }).reason, /is saved first/);
+    assert.match(decide(dir, "rm -rf src", "Bash", { snapshots: true }).reason, /is saved first/);
+    // a file git ignores inside the folder being deleted is in no snapshot, and the question names it
+    writeFileSync(join(dir, "src", "local.db"), "x");
+    const ignored = decide(dir, "rm -rf src", "Bash", { snapshots: true });
+    assert.match(ignored.reason, /is saved first/);
+    assert.match(ignored.reason, /ignores? are NOT in the snapshot[^.]*src\/local\.db/);
+    assert.doesNotMatch(decide(dir, "rm -rf docs", "Bash", { snapshots: true }).reason, /ignores? are NOT in/, "nothing ignored is inside docs");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("git worktree remove --force: a file git ignores in that worktree is named as not in the snapshot", () => {
+  const { dir, git } = makeRepo();
+  const wt = realpathSync(mkdtempSync(join(tmpdir(), "kit-del-wt-")));
+  try {
+    rmSync(wt, { recursive: true, force: true });
+    git("worktree", "add", "-q", wt, "-b", "side");
+    const command = `git worktree remove --force "${fwd(wt)}"`;
+    assert.doesNotMatch(decide(dir, command, "Bash", { snapshots: true }).reason, /ignores? are NOT in/, "nothing ignored is in the worktree yet");
+    writeFileSync(join(wt, "local.db"), "x");
+    const r = decide(dir, command, "Bash", { snapshots: true });
+    assert.match(r.reason, /is saved first/);
+    assert.match(r.reason, /ignores? are NOT in the snapshot/);
+  } finally {
+    rmSync(wt, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the snapshot follows every folder change on the line, and the question says so when there are too many to follow", () => {
+  const { dir } = makeRepo();
+  try {
+    const deep = join(dir, "a", "b", "c", "d", "e");
+    mkdirSync(deep, { recursive: true });
+    mkdirSync(join(dir, "a", "x"));
+    writeFileSync(join(deep, "main.js"), "export const deep = 1;\n");
+    commitIn(deep);
+    const edit = "export const deep = 2; // unsaved edit\n";
+    writeFileSync(join(deep, "main.js"), edit);
+    for (const c of ["cd a && cd b && cd c && cd d && cd e && git reset --hard", "cd a/b && (cd ../x && ls) && cd c/d/e && git reset --hard"]) {
+      const before = listSnapshots(deep).length;
+      assert.equal(decide(dir, c, "Bash", { snapshots: true }).d, "ask", c);
+      const snaps = listSnapshots(deep);
+      assert.equal(snaps.length, before + 1, `no snapshot in the folder git really runs in for: ${c}`);
+      assert.equal(snapText(deep, snaps[0].ref, "main.js"), edit);
+    }
+    const many = decide(dir, `${"cd a && cd .. && ".repeat(4)}cd a && git reset --hard`, "Bash", { snapshots: true });
+    assert.equal(many.d, "ask");
+    assert.doesNotMatch(many.reason, /is saved first/);
+    assert.match(many.reason, /NOT saved/);
+    // the push gate and the secret guard follow folder changes with the same trail: the whole chain is one of the places they check
+    assert.ok(shipActions("cd a && cd b && cd c && cd d && cd e && git push").dirs.some((steps) => steps.join("/") === "a/b/c/d/e"), "a push after five folder changes is not checked in the folder it runs in");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a receipt left for a command the snapshot hook saves nothing for is not believed", () => {
+  const { dir } = makeRepo();
+  const before = process.env.KIT_DATA_DIR;
+  try {
+    writeFileSync(join(dir, "other.js"), "export const o = 1;\n");
+    const command = "cp other.js src/app.js";
+    process.env.KIT_DATA_DIR = dir; // where decide() points the hooks
+    const key = commandKey(dir, command);
+    const file = receiptFile(dir, key);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ key, saved: [{ dir, id: "planted" }], missed: [], unknown: false, db: 0, at: new Date().toISOString() }));
+    const r = decide(dir, command, "Bash", { snapshots: true });
+    assert.equal(r.d, "ask");
+    assert.doesNotMatch(r.reason, /is saved first/);
+    assert.match(r.reason, /NOT saved/);
+  } finally {
+    if (before === undefined) delete process.env.KIT_DATA_DIR;
+    else process.env.KIT_DATA_DIR = before;
+    rmSync(dir, { recursive: true, force: true });
   }
 });

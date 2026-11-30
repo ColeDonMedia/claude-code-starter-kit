@@ -43,8 +43,11 @@ const GIT_ENV = /(^|[\s;&|(])(\$env:)?GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|O
 // secret guard and, since 2.29.10, the snapshot hook. `step(cmd, args)` is true for a command that only changes the folder
 // (and remembers it). `runs(given, elsewhere)` is asked at a command that matters, with that command's own folders (git's -C):
 // `lists` holds every list of folders to step through from the session's own folder (the reader flattens `( ... )` groups and
-// inner shells, so where a `cd` stops applying is not known: every run of the last four folder changes is listed, and none),
-// and `unknown` is true when a folder or repository could not be read (GIT_DIR=, --git-dir, `cd $UNSET`, `cd -`, popd).
+// inner shells, so where a `cd` stops applying is not known: every run of the last four folder changes is listed, the whole
+// chain when it is longer, and none), and `unknown` is true when a folder or repository could not be read (GIT_DIR=,
+// --git-dir, `cd $UNSET`, `cd -`, popd). With `every` (the snapshot hook, where a folder too many costs one snapshot and a
+// folder too few costs the way back) the lists are every choice of the last eight folder changes, in order: `cd a && (cd x)
+// && cd b` really runs in a/b, which no unbroken run gives. `many` is then true when there were more than eight.
 export function folderTrail(command) {
   const moves = [];
   let lost = GIT_ENV.test(String(command));
@@ -60,16 +63,22 @@ export function folderTrail(command) {
       if (POP.has(cmd)) lost = true;
       return POP.has(cmd);
     },
-    runs(given = [], elsewhere = false) {
+    runs(given = [], elsewhere = false, every = false) {
       const own = [];
       for (const d of given.map(readDir)) {
         if (d === null) lost = true;
         else if (d) own.push(d);
       }
-      const last = moves.slice(-4);
       const runs = [[]];
-      for (let i = 0; i < last.length; i++) for (let j = i + 1; j <= last.length; j++) runs.push(last.slice(i, j));
-      return { lists: runs.map((run) => [...run, ...own]), unknown: lost || elsewhere };
+      if (every) {
+        const last = moves.slice(-8);
+        for (let pick = 1; pick < 1 << last.length; pick++) runs.push(last.filter((_, i) => pick & (1 << i)));
+      } else {
+        const last = moves.slice(-4);
+        for (let i = 0; i < last.length; i++) for (let j = i + 1; j <= last.length; j++) runs.push(last.slice(i, j));
+        if (moves.length > 4) runs.push([...moves]);
+      }
+      return { lists: runs.map((run) => [...run, ...own]), unknown: lost || elsewhere, many: every && moves.length > 8 };
     },
   };
 }

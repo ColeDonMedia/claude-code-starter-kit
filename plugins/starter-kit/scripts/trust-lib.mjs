@@ -75,14 +75,21 @@ export const projectStateFile = (project, name) => join(dataDir(), "projects", c
 // promises a way back that is not there. `key` ties a receipt to one command line in one folder; after a minute it is nobody's.
 export const commandKey = (cwd, command) => hash(`${cwd ?? ""}\n${command}`);
 export const receiptFile = (project, key) => projectStateFile(project, join("receipts", `${String(key).slice(0, 24)}.json`));
-// { saved: [{ dir, id }], missed: [why], unknown, db } or null when there is none for this command.
+// { saved: [{ dir, id, repos, ignored, more, whole }], missed: [why], unknown, db, dumps, dbMissed } or null when there is none
+// for this command. Since 2.29.11 each saved project lists what its snapshot does NOT hold, as paths inside it: `repos` (git
+// repositories of their own: only a pointer is saved) and `ignored` (files and folders git ignores that are not rebuildable;
+// `more` when the list was cut short). `whole` marks a worktree the command removes, so everything in it goes. `db` counts
+// the database files copied, `dumps` the databases dumped, `dbMissed` is true when the command names a database on a server
+// and no dump of it was made.
 export function readReceipt(project, cwd, command, maxAgeMs = 60_000) {
   try {
     const key = commandKey(cwd, command);
     const r = JSON.parse(readFileSync(receiptFile(project, key), "utf8"));
     if (!r || r.key !== key || !(Math.abs(Date.now() - Date.parse(r.at)) < maxAgeMs)) return null;
     const list = (v) => (Array.isArray(v) ? v : []);
-    return { saved: list(r.saved).filter((s) => s && typeof s.dir === "string"), missed: list(r.missed).map(String), unknown: Boolean(r.unknown), db: Number(r.db) || 0 };
+    const paths = (v) => list(v).filter((p) => typeof p === "string" && p);
+    const saved = list(r.saved).filter((s) => s && typeof s.dir === "string").map((s) => ({ dir: s.dir, id: s.id, repos: paths(s.repos), ignored: paths(s.ignored), more: Boolean(s.more), whole: Boolean(s.whole) }));
+    return { saved, missed: list(r.missed).map(String), unknown: Boolean(r.unknown), db: Number(r.db) || 0, dumps: Number(r.dumps) || 0, dbMissed: Boolean(r.dbMissed) };
   } catch {
     return null;
   }

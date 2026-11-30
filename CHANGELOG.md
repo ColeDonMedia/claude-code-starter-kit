@@ -4,6 +4,21 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.8] — 2026-11-29
+Gaps and token savings from a repo audit that cost no quality, each a failing test first.
+- **The Haiku note is said once per project**, like the Fable note, instead of at every session start and after every
+  compaction. Both use the same once-only marker.
+- **The session note is shorter** (499 to 474 words; its test limit drops from 520 to 480). Three lines repeated what setup's
+  CLAUDE.md already says (commit verified work and never push unasked; keep the records true; read HANDOFF.md and PROJECT.md
+  first). A test checks that each one is still in the CLAUDE.md template and gone from the note.
+- **`ui-check.mjs --install --project .` copies the browser checkpoint** (`e2e/ui-checkpoint.js`) byte for byte, and replaces
+  an older copy. Setup and the screens sheet used to ask Claude to copy the file by hand, which spent its whole text in the
+  conversation and could change it.
+- **The weekly `recipes` run now runs the UI checkpoint in a real browser** (Chromium through Playwright, in a folder outside
+  the checkout). Every other run still skips it.
+- **The improvement plan is shorter.** The finished 2.29.1 to 2.29.7 sections moved, unchanged, to `PLAN-DONE.md`; their open
+  items stay in the plan.
+
 ## [2.29.7] — 2026-11-29
 What 2.29.6 left open, each a failing test first.
 - **The secret scan and the pre-ship gate refuse a command that points git somewhere they cannot read.** `GIT_DIR=`,

@@ -1,6 +1,6 @@
 # Improvement plan — implementation handoff
 
-Finished and merged items (40) are in [PLAN-DONE.md](PLAN-DONE.md).
+Finished and merged items (40, and the 2.29.1 to 2.29.7 findings) are in [PLAN-DONE.md](PLAN-DONE.md).
 
 Written 2026-11-25 against version 2.12.0, after a full audit of the plugin; extended the same day after a second audit
 against 2.14.0 (one-click shipping, Phase OC), again with Phase M (which model does which job, and Haiku delegation), and again
@@ -14,27 +14,28 @@ then stop and report. Do not start the next phase in the same release.
 
 | Phase | Release | State |
 |---|---|---|
-| 0 — safety and correctness | 2.12.1 | **Done** (P0-1 to P0-9). D1 decided: keep the merged runner, with the canary, self-check and fail-closed net. |
-| Owner requests | 2.12.2–2.14.0 | **Done**: payment keys (2.12.2); sizing an app to its users (2.13.0); design library and WCAG 2.2 AA testing (2.14.0). |
-| Audit 2 | — | **Done** (2026-11-25, against 2.14.0): findings F1–F11 below, and the new one-click phase (OC). |
+| 0 — safety and correctness | 2.12.1 | **Done** (P0-1 to P0-9). D1: keep the merged runner. |
+| Owner requests | 2.12.2–2.14.0 | **Done**: payment keys, sizing to users, design library and WCAG 2.2 AA (CHANGELOG). |
+| Audit 2 | — | **Done** (2026-11-25): F1–F11 below, and Phase OC. |
 | M — models and delegation | 2.14.1 (part A), 2.15.0 (part B) | **Done** except M-14 (needs a trial). D11 and D12 were Claude's choices, not the owner's (corrected 2026-11-26: the owner's "do all" approved the work, not these model choices); they stay open for the owner. Absorbed P3-6. Built before the first trial, so there is no before-and-after comparison. |
 | S — savings and a small main conversation | 2.16.0 (part A), 2.17.0 (part B) | **Done** except S-12 (needs a trial). The owner said "do all" (2026-11-25): D13 yes; D14 build now, with the old flow as the automatic fallback. Not run live. |
 | 1 — verifiable | 2.18.0 | P1-1 and P1-2 written (2026-11-26, owner said "Implement": D2 yes), not yet run on GitHub. P1-3 to P1-5 and P1-7 open. When P2-4 moves rule blocks into references, the WCAG list in `scripts/wcag.mjs` is the source for the accessibility reference. |
-| Owner request | 2.19.0 | **Done** (2026-11-27, the owner said "Add all"): the UI checklist, the measuring checkpoint, the screen list in the plan, stress data, the milestone sweep and the launch polish list (see CHANGELOG). Proven on fixture pages in a real browser, not yet in a live build. |
-| Owner request | 2.24.0 | **Done** (2026-11-27): the running-cost check in planning (every price quoted from the provider's page and checked, the arithmetic by `cost-model.mjs`), re-run at launch and in maintenance. Unit-tested only; never run against real pricing pages in a live plan (T-1). |
-| Review 3 | 2.25.0 | **Done** (2026-11-28, the owner said "do all"): twelve guard holes found by running the real hooks, each a failing test first (see CHANGELOG). E8 is half done: `scripts/ship-mark.mjs` writes the pass marker after re-checking what a script can prove, and the guards refuse any other way; the security review's APPROVE is still the scan's word (OC-5). Open: G-1 below. |
-| Owner request | 2.26.0 | **Done** (2026-11-28): lean code. The builder's cut list, six lean rules, `lean-check.mjs`, the reviewer's check against the cut list, and the first step of OC-11 (the builder's area rules moved into `rules/` sheets read on demand; `implementer.md` 2,329 to about 1,880 words, capped by a test). Unit-tested; unmeasured in a live build (T-1). |
-| Owner request | 2.27.0 | **Done** (2026-11-28, the owner said "Yes, build them" to ranks 1-5 of the research report "Vibe coding gaps and safeguards"): setup's deny rules for key files in every project folder, `bundle-scan.mjs`, `test-guard.mjs` (with the builder's RED COMMIT), `access-check.mjs`, all re-run by `ship-mark.mjs`; G-2 closed. Unit-tested; unmeasured in a live build (T-1). The report's other findings are R-1 to R-9 below. |
-| Audit 4 | 2.27.1 | **Done** (2026-11-28, the owner said "Fix all"): two audits of 2.27.0 that ran the real hooks; every bypass a failing test first (see CHANGELOG). Not closable in code: G-1 (branch rules, the owner's GitHub settings). Open: protected paths built in code (`path.join`) are not read by the shell guard. Unit-tested on Windows; macOS and Linux on GitHub. |
-| Owner request | 2.29.0 | **Done** (2026-11-28, the owner asked for "super polished" front ends): design craft. `rules/craft.md` (sourced rules apart from the kit's choices), the design sections in the builder's context pack, a dark theme and craft tokens from `style-library.mjs --css`, `craft-check.mjs` (Later only). Unit-tested; not yet tried on a real app (T-1). Next: a screenshot rubric once a trial gives screens to measure. |
-| Owner request | 2.28.0 | **Done** (2026-11-28, the owner said "Do all"): icon sets and motion. `icon-sets.mjs`, `icon-check.mjs` (UI reviewer and pre-ship scan), an Icons section in DESIGN.md, four checklist items. Unit-tested; not yet tried on a real app (T-1). |
-| Audit 5 | 2.29.1 | **Done** (2026-11-29): an outside audit of 2.29.0, every finding re-run. N-1 to N-6 fixed, each a failing test first; N-7 not real or not run. Owner said yes to D15 ("Do all and push"). See "Open items added 2026-11-29". |
-| Trial check | 2.29.2 | **Done** (2026-11-29, the owner said "Fix all and push"): a trial project's flight log after a few days on 2.27.0. S-1 to S-3 fixed, each a failing test first. See "Trial findings 2026-11-29". |
-| Gap check | 2.29.3 | **Done** (2026-11-29, the owner said "Do all and push"): the kit against common complaints about AI-built apps. G3-1 to G3-4 built (advice only), each a failing test first; G3-5 and G3-6 planned. See "Gap check 2026-11-29". |
-| Owner request | 2.29.4 | **Done** (2026-11-29, the owner said "Yes build and push"): G3-5 as a milestone design pass (a step, not a gate) and G3-6 as other-project matches in `code-index --find`. The blocking gate and a shared library stay unbuilt. |
-| Owner request | 2.29.5 | **Done** (2026-11-29, the owner said "Figure out a solution to this"): the builder's instructions were full. Moment-of-use rules moved into script output and the security sheet, `builder-check.mjs` is the one pre-report command, the limit dropped from 1,900 to 1,750 words, and `CLAUDE.md` has a BUILDER RULE for where new builder rules go. No rule removed. Open: T-1 should note which builder rules were skipped, so the file is cut by evidence. |
-| Audit 6 | 2.29.6 | **Done** (2026-11-29): an outside audit of 2.29.4, all five findings re-run and fixed, each a failing test first. The secret scan and pre-ship gate follow the command into worktrees, `cd` and `git -C`; sharing code between projects is now opt-in with approval (this reverses 2.29.4's default); the craft check stops flagging the kit's own palettes. See "Audit 6 of 2.29.4". |
-| Owner request | 2.29.7 | **Done** (2026-11-29, the owner said "Fix these and push"): what 2.29.6 left open. Commands that point git somewhere unreadable are refused; a push is judged against the remote it goes to, `--tags` included; an unstaged `mv` is a rename; hover and pressed accents differ in every palette (a test rule changed on purpose); the speed benchmark runs alone. See "Follow-up to audit 6 — release 2.29.7". |
+| Owner request | 2.19.0 | **Done** (owner: "Add all"): UI checklist and measuring checkpoint (CHANGELOG). Not yet in a live build. |
+| Owner request | 2.24.0 | **Done**: the running-cost check (CHANGELOG). Never run against real pricing pages (T-1). |
+| Review 3 | 2.25.0 | **Done** (owner: "do all"): twelve guard holes (CHANGELOG). Open: E8's APPROVE is still the scan's word (OC-5); G-1. |
+| Owner request | 2.26.0 | **Done**: lean code, first step of OC-11 (CHANGELOG). Unmeasured live (T-1). |
+| Owner request | 2.27.0 | **Done** (owner: "Yes, build them"): ranks 1-5 of "Vibe coding gaps and safeguards" (CHANGELOG); G-2 closed. Unmeasured live (T-1); the rest are R-1 to R-9. |
+| Audit 4 | 2.27.1 | **Done** (owner: "Fix all"; CHANGELOG). Open: G-1 (owner's GitHub settings); protected paths built with `path.join` are not read by the shell guard. |
+| Owner request | 2.29.0 | **Done**: design craft (CHANGELOG). Not tried on a real app (T-1); a screenshot rubric after a trial. |
+| Owner request | 2.28.0 | **Done** (owner: "Do all"): icon sets and motion (CHANGELOG). Not tried on a real app (T-1). |
+| Audit 5 | 2.29.1 | **Done**: N-1 to N-6 (CHANGELOG, PLAN-DONE). D15 yes ("Do all and push"). |
+| Trial check | 2.29.2 | **Done** (owner: "Fix all and push"): S-1 to S-3 (CHANGELOG, PLAN-DONE). |
+| Gap check | 2.29.3 | **Done** (owner: "Do all and push"): G3-1 to G3-4 (CHANGELOG, PLAN-DONE). |
+| Owner request | 2.29.4 | **Done** (owner: "Yes build and push"): G3-5 and G3-6 in small form (CHANGELOG). The blocking gate and a shared library stay unbuilt. |
+| Owner request | 2.29.5 | **Done** (owner: "Figure out a solution to this"): builder instructions under 1,750 words, no rule removed (CHANGELOG). Open: T-1 notes which builder rules were skipped. |
+| Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
+| Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
+| Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -145,7 +146,7 @@ statusline read verbatim; model-config and settings-reference partly from a summ
    narrow the rule.
 5. **Every release:** bump `plugin.json`, add a `CHANGELOG.md` entry, rewrite `HANDOFF.md`, run all tests normally AND with
    `KIT_VIA_GATE=1` for the hook tests, run `claude plugin validate plugins/starter-kit`, then push.
-6. **Keep the session note under its word limit** (test limit 520; it is at 517 now; P2-9 brings it down).
+6. **Keep the session note under its word limit** (test limit 480 since 2.29.8).
 7. **Public repository:** no names, emails, personal paths, or project details in any file.
 8. **Plain words.** The owner is not a programmer. Report what now works, what was not verified, and what you need.
 9. Tasks marked **OWNER DECISION** need a yes/no from the owner before you build them. Ask once, with your recommendation.
@@ -691,146 +692,38 @@ in 2.27.0. Most prevalence figures in it come from companies that sell a fix, an
   (keep only "size the ceremony to the task"). Too weakly evidenced to build: load-testing tools, a third-party security scanner,
   heavier specs, a duplication gate.
 
-## Trial findings 2026-11-29 — release 2.29.2
+## Releases 2.29.2 to 2.29.7 (moved)
 
-A project that had run on 2.27.0 for a few days was checked from its records and flight log, and its hooks were handed test
-input by hand. Kit faults, all **[Done 2.29.2]**:
-- **S-1. High. A stale `CLAUDE_PROJECT_DIR`.** The session began in the desktop app's temporary folder, moved to the project,
-  and kept the first path after that folder was removed. Every hook read it: the push gate, verify gate, docs gate and session
-  note found no project and stayed silent; the flight log went under another id. The safety and package guards still worked.
-  Fix: `scripts/project-root.mjs`, one rule for all 20 hooks, and a line in the session note naming both folders.
-- **S-2. The doctor counted its own canary** as "hook activity". Its events (id `doctor`) are now left out.
-- **S-3. A false stall.** Four builder launches in one session read as "not converging" when each built a different item under
-  its own conductor. Only launches since the latest conductor count now.
+The trial findings (2.29.2), the gap check (2.29.3), audit 6 (2.29.6) and its follow-up (2.29.7) are in
+[PLAN-DONE.md](PLAN-DONE.md), with their decisions. Still open from them:
+- G3-5: a blocking UI gate before a milestone (with DP-1, after T-1). G3-6: a shared, vetted library; a per-computer list if
+  a client repo must never be read at all.
+- Not measured: whether the new checks are noisy on a real app (T-1). A project's own colour role names (`--bg`, `--surface`)
+  can still be flagged at three pairs.
+- Not covered: a folder set by a script file the command runs; `cd` into a variable set by an earlier, separate command; a
+  gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
 
-Not kit faults, left to the owner in that project (nothing there was changed): 10 of the 31 key-file deny rules are missing
-(setup again adds them); its check commands were never approved on this computer; HANDOFF.md is stale; milestone 1 waits for
-the owner's start-at-login step; many commits are unpushed. Its running session keeps the stale path until a new chat is
-started from the project folder. Old flight-log entries under the wrong id are not moved.
+## Repo audit 2026-11-29 — release 2.29.8
 
-## Gap check 2026-11-29 — release 2.29.3
-
-The owner shared common complaints about AI-built apps (giant files, rewrites that leave the old code, a design that drifts,
-conventions that are never written down). Most were covered already; the gaps, with Claude's verdicts:
-- **[Done 2.29.3] G3-1. Files that grow past 400 lines one change at a time.** `lean-check.mjs` CHECK for an existing file the
-  change pushes over 400 lines or grows by 50+ when already over.
-- **[Done 2.29.3] G3-2. Token sprawl and too many font sizes.** `craft-check.mjs` checks 11 and 12 (Later only).
-- **[Done 2.29.3] G3-3. House rules** in setup's CLAUDE.md, followed by the builder and checked by the reviewer; no new setup
-  question (setup still asks exactly one).
-- **[Done 2.29.3] G3-4. Three generic tells** added to `rules/craft.md`.
-- **[Done 2.29.4, small form] G3-5. A UI check before a milestone is offered.** Built as `accept.md` step 3c: design, icon and
-  craft checks over the whole app, BLOCKING lines fixed first, Later lines and screenshots shown to the owner. Still not built: a
-  blocking gate (it changes the build loop, and a fix that needs a conductor could deadlock the flow); with DP-1, after T-1.
-- **[Done 2.29.4, small form] G3-6. Reuse across the owner's projects.** `code-index --find` lists other indexed projects'
-  matches (pointers only); a project marks itself `"client": true` in `kit.json` to stay out. Still not built: a shared, vetted
-  library (where it lives, who approves an entry, keeping copies in step). Open: a client project's own kit.json is a file in
-  that project; if a client repo should never be read at all, that needs a per-computer list instead.
-- Not measured: whether the new checks are noisy on a real app (T-1).
-
-## Audit 6 of 2.29.4 — release 2.29.6
-
-An outside audit of 2.29.4 arrived on 2026-11-29. All five findings reproduced on `1735c00` and were fixed, each a failing
-test first. Verdicts and decisions are Claude's; the owner has not yet reviewed them.
-- **[Done] F1. The secret scan and the pre-ship gate read git in the project root only**, so a builder's worktree, `cd <folder>
-  &&` and `git -C <folder>` were judged against the wrong folder. "Introduced in 2.29.2" is only partly right. Decisions:
-  `projectRoot()` stays for settings, approvals and records; git and relative paths use every folder the command names (`cd`
-  targets, `-C`, the session folder; a missing one is dropped; over-checking is the safe side). The secret guard's off switch
-  comes from the session's project only. What must equal the scan record: the checked-out commit for a push that names nothing,
-  a pull request, a deploy, or a name that cannot be read; each named branch or commit; under `--all`, `--mirror` or
-  `--branches` each local branch a remote lacks; a named tag unless a remote has its commit. The gate's settings: same
-  repository, or a folder inside the project, uses the session's project; another repository outside uses its own set-up (not
-  set up with the kit means not gated). Two more gaps fixed: the branch named on the push line; a key in a brand-new folder
-  under `git add .`.
-- **[Done] F2. Other projects' code was shared by default.** Now opt-in: `"shareCode": true` plus the owner's approval (entry
-  `share:code`); `"client": true` always wins; worktrees are never offered and count as their project; the index folder
-  variable is test-only. This reverses 2.29.4's default, which the owner chose; the reason is that this is a public plugin, the
-  `"client"` flag was documented nowhere a user reads, and a project file alone must not switch something on.
-- **[Done] F3. The craft check flagged about a quarter of the kit's 194 palettes.** The check learned the kit's 14 role names; a test keeps
-  the two lists in step. Not taken: `var()` aliases in the palette file (tests and apps read its hex values). A project's own
-  role names (`--bg`, `--surface`, `--card`) can still be flagged at three pairs.
-- **[Done] F4. Project root.** Paths compared by real name; `CLAUDE_PROJECT_DIR` read in Git Bash spelling. Not taken: mapping
-  a worktree given as `CLAUDE_PROJECT_DIR` to its main checkout (pinned by a test; fails safe as it is). `vet-scan.test.mjs`'s
-  pinned import of `project-root.mjs` gained `realpathSync` on purpose (name resolution only; still no file reads).
-- **[Done] F5.** Craft check: fixture folders, one size counted once, Tailwind small inputs (native tags and plain classes
-  only). Lean check: a rename is the old file. Settings guard: an edit is judged by the file it leaves (counted against the
-  file before, so a switch the owner wrote does not refuse every edit).
-- Not covered here (all but the last two fixed in 2.29.7): `--git-dir`, `--work-tree`, `GIT_DIR=`; `cd` to a variable; a
-  second remote; `git push --tags` with tags on commits not checked out; a plain `mv` that is not yet staged; a gist from a
-  non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
-- **Found in passing: hover and pressed accents that barely differ.** Fixed in 2.29.7.
-- Decisions from 2.29.3 to 2.29.5 recorded here for the first time: one pre-report command (`builder-check.mjs`); scripts
-  state their own rules at the moment of use; the access check lives in the security sheet; no "always read" sheet; the
-  builder's limit is 1,750 words with a swap rule and 7 named scripts; G3-5 is a milestone step, not a gate.
-
-## Follow-up to audit 6 — release 2.29.7
-
-The owner asked to fix what 2.29.6 reported as not covered, and push. Each fix began as a failing test. Decisions:
-- **[Done] Folders git is pointed at.** `ship-detect.mjs` fills in variables this process has (`$X`, `${X}`, `$env:X`, `%X%`;
-  `$HOME` falls back to the home folder) and treats `cd "$(git rev-parse --show-toplevel)"` as no step (same git state).
-  Anything left unread sets `unknownDir`: a variable it lacks, `cd -`, popd, `--git-dir`/`--work-tree` (`gitSubcommand` now
-  reports `elsewhere`), or `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE`/`GIT_COMMON_DIR`/object-directory variables set on the
-  line (a raw match, so `echo GIT_DIR=x` also counts: over-refusing is the safe side). The gate blocks (exit 2) when the
-  session's project is gated; the secret guard denies commit, add, push and pull request. Both say to write the folder out.
-  Such a folder is never guessed or put in `dirs`. The kit's own scripts set `GIT_INDEX_FILE` only inside their own processes.
-- **[Done] Which remote.** `scripts/push-target.mjs`: the remote named on the line, else branch pushRemote, `remote.pushDefault`,
-  branch remote, `origin`; a URL, a path or an unknown name gives none, and then nothing is left out. Several pushes on one line
-  to different remotes also give none. `--remotes` became `--remotes=<target>` in the gate and in every secret-guard range; the
-  guard's main range changed from `@{u}..HEAD` (else `origin/HEAD..HEAD`) to `HEAD --not --remotes=<target>`.
-- **[Done] Tags.** `--tags` and `--mirror` set `pushTags`. The gate checks each tag's peeled commit the target lacks; the guard
-  adds `--tags --not --remotes=<target>`. The checked-out commit is still judged too (over-checking).
-- **[Done] Lean check.** With untracked files, renames are read from a copy of the index (temporary folder, `GIT_INDEX_FILE`,
-  `git add -N`); the real index is untouched (a test compares `git status` before and after).
-- **[Done] Hover and pressed accents.** Some light or dark pairs were under 12 per channel (near-black or white accents with high
-  contrast). There both states move toward the label by 13 steps on the widest channel (hover) and twice that (pressed).
-  Fixed steps of 14% and 26%, then 8% and 16%, each failed one palette (52, then 102) at 7:1. THE TEST RULE CHANGED ON PURPOSE:
-  "contrast never drops" is now "never drops, or stays at 7:1 or more"; 4.5:1 stays, and "each state 12 or more from the one
-  before" is new. Reason: an accent already at the darkest has no darker state to move to.
-- **[Done] Speed benchmark.** Moved, unchanged, to `hooks/bench/gate-speed.bench.mjs` (a subfolder, so the scans of `hooks/*.mjs`
-  for hook rules skip it) and run as its own CI step and release step. Not loosened.
-- **[Done] Found by CI on the first push:** Windows runners name the temp folder by its 8.3 short name; git writes a worktree's
-  link with the long name, so `findElsewhere` (2.29.6) showed a worktree its own project. It now compares by
-  `realpathSync.native`. `projectKey` itself is unchanged, so approval records keep their keys.
-- **Done outside the repo:** the installed copy's git folder had 10 index files with no pack. `git multi-pack-index write` and
-  `git gc --prune=now` there: no garbage left, one pack, `fsck` clean, working tree unchanged.
-- Still open: a live run (T-1). Not covered: a folder set by a script file the command runs; `cd` into a variable set by an
-  earlier, separate command; a gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
+The owner asked for gaps and token savings, then said "Do all" to the ones that cost no quality. Decisions are Claude's:
+- **[Done]** Gap 2: the weekly `recipes` run proves `ui-checkpoint.js` in Chromium (Playwright pinned to the version the other
+  step uses, in `runner.temp`). Not yet seen running on GitHub. Gap 4: `ui-check.mjs --install`. Gap 6: the Haiku note once
+  per project. Saving 1: this plan's finished sections moved. Saving 5: three note lines that CLAUDE.md carries; the CLAUDE.md
+  template keeps them, because it is the fallback when hooks do not run.
+- Not taken (they trade quality or need evidence): S-12's cut of review rounds, Scope blocks, caps on `builder-check` output,
+  and the note's model routing lines. Owner only: approving this repo's off switch (`trust.mjs`), and G-1.
 
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
 
 An outside audit of 2.29.0 arrived with a pitch for two more design releases. Every finding below was re-run against the real
 hooks and scripts on 2026-11-29 (command text handed to the hooks; nothing was executed). Verdicts are Claude's.
 
-### Audit 5 findings — release 2.29.1 (fixes only; every one a failing test first)
+### Audit 5 findings — release 2.29.1 (moved)
 
-**Done in 2.29.1 (2026-11-29): N-1 to N-6.** Not covered: a kit run from a plain clone (`--plugin-dir`) still honours test
-switches when a project sets NODE_TEST_CONTEXT, since only the cache and marketplace folders mark an installed copy.
-
-- **[Done 2.29.1] N-1. High, real (a 2.27.1 regression). The plan gate does not see shell tools when the hooks run merged.** `gate.mjs`'s
-  pre-tool list runs `plan-gate` for file edits only; the guard alone refuses the same command. Fix: add it to the shell list.
-  The test must go through `gate.mjs pre` with no test switch set, for Bash and PowerShell.
-- **[Done 2.29.1] N-2. High, real (2.27.1's fix was not enough). Test-only switches can be reached from a project's own settings.** The check
-  for "is this a test run" trusts one environment value that a project file can set, and the settings-file guard only asks (not
-  refuses) for it and for an escaped spelling of the hooks off-switch. The data-folder override has the same weakness. Fix: an
-  installed copy never honours a test switch, decided by where the script file sits on disk (under the plugin cache or
-  marketplace folders), not by another environment value as the audit proposed; the settings guard parses the JSON before
-  matching and refuses the test value and the forced-subagent-model value in `env`.
-- **[Done 2.29.1] N-3. Real (a 2.29.0 bug). `craft-check.mjs` skips a whole file that uses one colour token**, so 23 hard-coded colours next to
-  one `var(--color-text)` count as 0. Fix: skip only files that define tokens, or strip the definition lines.
-- **[Done 2.29.1] N-4. Real, and wider than reported. Hover and pressed accent colours are never contrast-checked.** Text on the accent falls
-  under 4.5:1 in light hover 27, light pressed 69, dark hover 20 and dark pressed 23 of 194 palettes (worst 3.07). The audit blamed
-  the colour maths; the cause is the missing check. Also real: `match()` returns one palette for all three options, the preview
-  loads one font weight and shows light only, and dark-theme shadows are too faint to see. Fix: every state passes the same
-  contrast gate as the base colour (step the mix until it does), three options with three palettes, shadows that read on dark.
-- **[Done 2.29.1] N-5. Half real. Backtick spellings in PowerShell pass the database guard and the package guard** (and so the whole gate).
-  `-EncodedCommand` is overstated: through the gate the safety guard already asks for every encoded command. Fix: both guards
-  read PowerShell commands through `shell-lib.mjs`'s PowerShell mode; decode an encoded command once there.
-- **[Done 2.29.1] N-6. Real. `icon-check.mjs` accepts a credit that no user can see** (only in the README, only in a code comment, or only in
-  a hidden folder) and reads only the top `package.json`, so `apps/web/package.json` finds no icon set. Fix: count a credit only
-  in files that ship to users; read every workspace's `package.json`.
-- **N-7. Not real, or not run.** "Agents have no turn limit" is false (conductor 200, builder 150). "Fixtures are scanned" and
-  "Tailwind `text-xs` on inputs is missed" match the code by reading but were not run; write a failing test before believing either.
-- **Found while checking:** `templates/ui-checkpoint.js` takes no dark screenshot and proves no font loaded, so 2.29.0's "look at
-  it light and dark" depends on the reviewer making its own. Goes into DP-1.
+N-1 to N-7 are in [PLAN-DONE.md](PLAN-DONE.md). Still open: N-7's two claims that were read but never run (fixtures scanned,
+Tailwind `text-xs` on inputs missed; write a failing test before believing either); a kit run from a plain clone
+(`--plugin-dir`) still honours test switches when a project sets NODE_TEST_CONTEXT; the checkpoint's missing dark screenshot
+and font proof go into DP-1.
 
 ### The design pitch — what to build, and in which order
 

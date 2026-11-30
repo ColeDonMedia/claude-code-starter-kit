@@ -1,7 +1,8 @@
 # Weekly check of the kit's stack recipes (plugins/starter-kit/presets/): lists pinned tools and packages that have newer
 # releases, then sets every recipe up from scratch, runs its own checks, and builds its container (Docker is on GitHub's Linux
 # machines, not on every owner's computer). Free for a public repository, no tokens, no secrets. Network: the npm registry and
-# Docker Hub's official Node image only. A failure here means a recipe needs attention before the next release, nothing more.
+# Docker Hub's official Node image, and Playwright's own Chromium download for the UI checkpoint test. A failure here means a
+# recipe or the checkpoint needs attention before the next release, nothing more.
 name: recipes
 on:
   schedule:
@@ -25,6 +26,15 @@ jobs:
         run: node plugins/starter-kit/scripts/presets.mjs --versions
       - name: system libraries the browser tests need
         run: npx --yes playwright@1.65.1 install-deps chromium
+      # The real-browser proof of templates/ui-checkpoint.js. The kit installs no Playwright of its own, so this one lives in a
+      # throwaway folder outside the checkout; every other run skips the test.
+      - name: Playwright and Chromium for the UI checkpoint test
+        working-directory: ${{ runner.temp }}
+        run: mkdir pw && cd pw && npm init -y > /dev/null && npm install --no-audit --no-fund @playwright/test@1.65.1 && npx playwright install chromium
+      - name: the UI checkpoint in a real browser
+        run: node --test plugins/starter-kit/scripts/ui-e2e.test.mjs
+        env:
+          KIT_PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
       - name: every recipe set up from scratch, its own checks, and its container built
         run: node --test --test-timeout=4200000 --test-name-pattern="sets up for real" plugins/starter-kit/scripts/presets.test.mjs
         env:

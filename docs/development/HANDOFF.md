@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.7 (2026-11-29)
+## State at version 2.29.8 (2026-11-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -13,17 +13,17 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
 
 ## Recent work, and how far it is verified
+- 2.29.8 ("Do all", repo audit): Haiku note once per project; note 474 words (limit 480); `ui-check.mjs --install`; weekly
+  `recipes` runs the checkpoint in Chromium (passed locally, not yet on GitHub); plan's finished 2.29.x sections in PLAN-DONE.
 - 2.29.7 ("Fix these and push"): a git folder the hooks can't read is refused; pushes judged against their target remote and
   tags; unstaged `mv` is a rename; hover/pressed accents differ (contrast test rule changed on purpose); speed bench runs alone.
-- 2.29.6 (audit 6 of 2.29.4, plan section of that name): secret scan and pre-ship gate follow a command into worktrees, `cd`
-  and `git -C`; code sharing between projects is opt-in (`shareCode` + approval; REVERSES 2.29.4, owner not yet asked); craft
-  check knows the kit's palettes. 2.29.5: builder instructions 1,732 words (limit 1,750), `builder-check.mjs`, BUILDER RULE. 2.29.4: milestone design pass. 2.29.3: long-file, token and font-size checks, house rules. Unit-tested only; unknown until T-1.
-- 2.29.2: S-1 a project path that isn't there is not trusted (`project-root.mjs`); S-2 doctor skips its canary; S-3 stalls per item.
-- 2.29.0 ("super polished" front ends): `rules/craft.md`, design sections in the context pack, dark theme and craft tokens,
-  `craft-check.mjs`. 2.28.0: icon sets and motion (`icon-sets.mjs`, `icon-check.mjs`, Icons section). Unit-tested; untried live.
-- 2.29.1 audit 5 (N-1 to N-6); 2.27.1 audit fixes; 2.27.0 vibe-coding checks; 2.26.0 lean code; 2.25.0 `shell-lib.mjs`; 2.24.0 cost check; 2.17.0 conductor.
+- 2.29.6 (audit 6): checks follow a command into worktrees, `cd`, `git -C`; code sharing opt-in (REVERSES 2.29.4, owner not
+  yet asked). 2.29.5 builder 1,732 words, `builder-check.mjs`; 2.29.4 design pass; 2.29.3 size checks. Untried until T-1.
+- 2.29.2 S-1 to S-3 (stale project path, doctor canary, stalls per item); 2.29.1 audit 5; 2.29.0 craft (`rules/craft.md`,
+  `craft-check.mjs`); 2.28.0 icons; 2.27.x audits and vibe-coding checks; 2.26.0 lean code; 2.24.0 cost; 2.17.0 conductor.
 ## Not verified (be honest about this)
 - 2.29.7: not caught: a folder set inside a script the command runs, or by an earlier separate command. No live run.
+  2.29.8: the Chromium step on GitHub; whether Claude still reads PROJECT.md first without the note's reminder (T-1).
 - 2.29.2: why Claude Code kept the old path (not traced); nothing under the old path moves (an affected project re-asks once).
 - 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
   project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
@@ -43,12 +43,12 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. Audit 5 is fixed in 2.29.1. Still planned only (plan, 2026-11-29 section): the design releases DP-1 to DP-7 (after T-1), the
-   control dial (D16) and team mode (D18). `templates/ui-checkpoint.js` has no dark screenshot or font proof (DP-1).
+0. After the 2.29.8 push, run `recipes` once by hand (workflow_dispatch) to see the Chromium step pass. Planned only: DP-1 to
+   DP-7 (after T-1; DP-1 adds the checkpoint's dark screenshot and font proof), the control dial (D16), team mode (D18).
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. First weekly `recipes` run. 3. `...@stable` follows. 4. V9/V10.
 ## Rules that must not regress
 - Nothing from a project's own files may run or take effect without the user's approval on this computer (see `CLAUDE.md`).
 - Every guard covers every shell tool (Bash, PowerShell, Monitor, run_in_terminal) and reads commands with `shell-lib.mjs`.
-- MODEL and HAIKU rules; only the conductor starts agents. Session note under 520 words. Every file has a Scope block.
+- MODEL and HAIKU rules; only the conductor starts agents. Session note under 480 words. Every file has a Scope block.
 - Every release: bump `plugin.json`, add a `CHANGELOG.md` entry, update this file and the plan, run all tests both ways, validate.

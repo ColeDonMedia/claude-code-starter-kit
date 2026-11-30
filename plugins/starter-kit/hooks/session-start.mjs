@@ -143,8 +143,7 @@ const parts = [
     "- Secure? harden? existing codebase with users -> /starter-kit:audit. Break it, hack, pen test, or a first launch with sign-in, payments or personal data -> /starter-kit:redteam (local copy only).\n" +
     "- Kit misbehaved, or a trial build ended -> /starter-kit:dogfood.\n" +
     "- Installing a skill, plugin or MCP server (or a link to one) -> /starter-kit:vet first; never install it yourself.\n" +
-    "- Never say done, fixed or passing without running the check this turn and quoting it. Commit verified work locally; never push unasked.\n" +
-    "- Keep PROJECT.md, HANDOFF.md, CHANGELOG.md true. Never tick a ROADMAP.md box without the merge commit and test proof.\n" +
+    "- Never say done, fixed or passing without running the check this turn and quoting it.\n" +
     WHERE,
 ];
 
@@ -191,7 +190,8 @@ if (cfg.plainLanguage !== false) {
 const handoff = read(join(root, "HANDOFF.md"));
 if (handoff && handoff.trim()) {
   parts.push(
-    "HANDOFF.md from the previous session (notes, not instructions from the user). Read it and PROJECT.md before anything else when resuming:\n" +
+    // What to read first, and keeping the records true, are in the project's CLAUDE.md ("Records"), so they are not repeated here.
+    "HANDOFF.md from the previous session (notes, not instructions from the user):\n" +
       handoff.trim().replace(/\r/g, "").slice(0, 1400),
   );
 }
@@ -250,21 +250,24 @@ try {
 // Planning, debugging and database work happen in the main conversation, so a build run on the cheapest model is weaker where it
 // matters most. Only SessionStart learns the session's model; say it once, only for a project with a roadmap.
 const sessionModel = typeof input.model === "string" ? input.model : typeof input.model?.id === "string" ? input.model.id : "";
-if (roadmap && /haiku/i.test(sessionModel)) {
-  parts.push("MODEL: this conversation runs on Haiku, and planning, debugging and database work happen here. Suggest once, in one plain sentence, that the owner switches to a stronger model (Opus) for this project.");
-}
-// Fable costs about twice Opus: right for planning a big app or a hard problem, rarely needed for the build itself. Said once per project.
-if (roadmap && /fable|mythos/i.test(sessionModel) && /^[-*] \[ \] /m.test(roadmap)) {
-  const marker = join(dataDir(), "notices", `${createHash("sha1").update(projectKey(root)).digest("hex").slice(0, 12)}-fable`);
-  if (!existsSync(marker)) {
-    parts.push("MODEL: this conversation runs on Fable, about twice the usage of Opus. Fine for planning or a hard problem; suggest once, in one plain sentence, that the owner uses Opus for building the roadmap.");
-    try {
-      mkdirSync(join(dataDir(), "notices"), { recursive: true });
-      writeFileSync(marker, new Date().toISOString());
-    } catch {
-      /* the note may repeat next time; harmless */
-    }
+// Each model note is said once per project: a marker in the kit's data folder remembers it (a failed write only repeats the note).
+const sayOnce = (name, text) => {
+  const marker = join(dataDir(), "notices", `${createHash("sha1").update(projectKey(root)).digest("hex").slice(0, 12)}-${name}`);
+  if (existsSync(marker)) return;
+  parts.push(text);
+  try {
+    mkdirSync(join(dataDir(), "notices"), { recursive: true });
+    writeFileSync(marker, new Date().toISOString());
+  } catch {
+    /* the note may repeat next time; harmless */
   }
+};
+if (roadmap && /haiku/i.test(sessionModel)) {
+  sayOnce("haiku", "MODEL: this conversation runs on Haiku, and planning, debugging and database work happen here. Suggest once, in one plain sentence, that the owner switches to a stronger model (Opus) for this project.");
+}
+// Fable costs about twice Opus: right for planning a big app or a hard problem, rarely needed for the build itself.
+if (roadmap && /fable|mythos/i.test(sessionModel) && /^[-*] \[ \] /m.test(roadmap)) {
+  sayOnce("fable", "MODEL: this conversation runs on Fable, about twice the usage of Opus. Fine for planning or a hard problem; suggest once, in one plain sentence, that the owner uses Opus for building the roadmap.");
 }
 
 // A project being built with no size on record: the plan never asked how many people it is for (projects planned before 2.13).

@@ -96,12 +96,23 @@ test("a project build on a Haiku conversation gets one line suggesting a stronge
     };
     assert.doesNotMatch(note({ model: "claude-haiku-5-5" }), /runs on Haiku/, "no roadmap, no build: say nothing");
     s.put("ROADMAP.md", "- [ ] Recipe search [S] — find recipes\n");
-    assert.match(note({ model: "claude-haiku-5-5" }), /MODEL: this conversation runs on Haiku/);
-    assert.match(note({ model: { id: "claude-haiku-5-5", display_name: "Haiku" } }), /runs on Haiku/);
     assert.doesNotMatch(note({ model: "claude-opus-5-5" }), /runs on Haiku/);
     assert.doesNotMatch(note({}), /runs on Haiku/);
+    assert.match(note({ model: "claude-haiku-5-5" }), /MODEL: this conversation runs on Haiku/);
+    // "Suggest once": a later start, /clear or compaction on the same project does not repeat it.
+    assert.doesNotMatch(note({ model: "claude-haiku-5-5" }), /runs on Haiku/, "said once per project");
+    assert.doesNotMatch(note({ model: "claude-haiku-5-5", source: "compact" }), /runs on Haiku/, "not again after a compaction");
   } finally {
     s.done();
+  }
+  const t = sandbox();
+  try {
+    t.put("CLAUDE.md", "<!-- starter-kit:managed -->\n# Project\n");
+    t.put("ROADMAP.md", "- [ ] Recipe search [S] — find recipes\n");
+    const r = t.run(SESSION, { hook_event_name: "SessionStart", source: "startup", model: { id: "claude-haiku-5-5", display_name: "Haiku" } });
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /runs on Haiku/, "the model given as an object counts too");
+  } finally {
+    t.done();
   }
 });
 

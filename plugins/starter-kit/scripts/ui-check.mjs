@@ -7,7 +7,8 @@
 // Run: node ui-check.mjs --project <dir> [--sweep | --launch] [--json]      judge (exit 0 ok, 1 blocking, 2 never measured)
 //      node ui-check.mjs --manual [--parts list,form,dialog | --kind list | --path /invoices --project <dir>]
 //      node ui-check.mjs --parts                                               list the parts
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+//      node ui-check.mjs --install --project <dir>     copy the kit's checkpoint to e2e/ when missing or older
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAUNCH, PARTS, PARTS_FOR_KIND, SWEEP } from "./ui-checklist.mjs";
@@ -139,7 +140,7 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
   if (states.length && !states.some((r) => r.data === "stress")) add("no-stress-run", "B", null, "no state was measured with stress data (UI_DATA=stress: long names, an unbroken long word, 0, 1 and 300 items, a huge number)");
   const sizes = new Set(states.map((r) => r.size));
   if (states.length && sizes.size < 2) add("one-size", "L", null, `only measured at one size (${[...sizes][0]}): run the phone and desktop projects`);
-  if (projectTemplate !== null && versionOf(projectTemplate) < versionOf(read(KIT_TEMPLATE))) add("old-checkpoint", "L", null, "e2e/ui-checkpoint.js is older than the kit's copy: replace it with the kit's templates/ui-checkpoint.js");
+  if (projectTemplate !== null && versionOf(projectTemplate) < versionOf(read(KIT_TEMPLATE))) add("old-checkpoint", "L", null, "e2e/ui-checkpoint.js is older than the kit's copy: replace it with `ui-check.mjs --install --project .`");
 
   if (mode === "sweep" || mode === "launch") {
     const names = new Set(states.flatMap((r) => r.buttonNames ?? []).map((n) => n.toLowerCase().trim()));
@@ -223,7 +224,18 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const a = process.argv.slice(2);
   const val = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
   const root = resolve(val("--project") ?? ".");
-  if (a.includes("--manual")) {
+  if (a.includes("--install")) {
+    // Copied here, byte for byte, so the template never has to be read and rewritten by a model.
+    const target = join(root, "e2e", "ui-checkpoint.js");
+    const current = read(target);
+    const kit = readFileSync(KIT_TEMPLATE, "utf8");
+    if (current !== null && versionOf(current) >= versionOf(kit)) console.log("e2e/ui-checkpoint.js is already current.");
+    else {
+      mkdirSync(join(root, "e2e"), { recursive: true });
+      copyFileSync(KIT_TEMPLATE, target);
+      console.log(`${current === null ? "Copied" : "Replaced an older"} e2e/ui-checkpoint.js (ui-checkpoint v${versionOf(kit)}).`);
+    }
+  } else if (a.includes("--manual")) {
     let parts = val("--parts")?.split(",").map((s) => s.trim()).filter(Boolean);
     if (!parts && val("--kind")) parts = PARTS_FOR_KIND[val("--kind")];
     if (!parts && val("--path")) {

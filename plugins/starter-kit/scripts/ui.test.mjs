@@ -130,6 +130,34 @@ test("an old copy of the checkpoint is noted", () => {
   assert.deepEqual(judgeUi(ok(), undefined, { projectTemplate: TEMPLATE }).later, []);
 });
 
+// The template is about 24,000 characters: copied by the script, it never passes through a model (which could also change it).
+test("--install copies the checkpoint unchanged when it is missing or older, and leaves a current copy alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ui-install-"));
+  try {
+    const run = () => spawnSync(process.execPath, [CLI, "--install", "--project", dir], { encoding: "utf8" });
+    const copy = join(dir, "e2e", "ui-checkpoint.js");
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(readFileSync(copy, "utf8"), TEMPLATE, "an exact copy, in a new e2e folder");
+    assert.match(first.stdout, /Copied .*e2e\/ui-checkpoint\.js/);
+    assert.ok(first.stdout.length < 200, "one short line, not the file");
+    const again = run();
+    assert.equal(again.status, 0);
+    assert.match(again.stdout, /already current/);
+    writeFileSync(copy, "// ui-checkpoint v0\n");
+    assert.match(run().stdout, /Replaced an older/);
+    assert.equal(readFileSync(copy, "utf8"), TEMPLATE);
+    assert.ok(!judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v0\n" }).later.some((l) => l.includes("[old-checkpoint]") && !l.includes("--install")), "the old-copy note names the command");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  for (const f of ["commands/init.md", "rules/screens.md"]) {
+    const md = readFileSync(join(HERE, "..", f), "utf8");
+    assert.match(md, /ui-check\.mjs" --install --project \./, `${f} copies the checkpoint with the command`);
+    assert.doesNotMatch(md, /copy `\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/ui-checkpoint\.js`/, `${f} still asks for a hand copy`);
+  }
+});
+
 test("screen paths: parameters, wildcards and trailing slashes", () => {
   assert.ok(matchPath("/invoices/:id", "/invoices/42"));
   assert.ok(!matchPath("/invoices/:id", "/invoices"));

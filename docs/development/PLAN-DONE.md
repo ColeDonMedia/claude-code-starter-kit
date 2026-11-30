@@ -557,3 +557,138 @@ found, what changed, and how it was tested. `CHANGELOG.md` says which release sh
 - **Change:** in `feature.md`: after two failed review rounds, relaunch the builder with `model: opus` for the third. At
   `critical` rigor, high-risk features start on Opus.
 
+## (from) Trial findings 2026-11-29 — release 2.29.2
+
+A project that had run on 2.27.0 for a few days was checked from its records and flight log, and its hooks were handed test
+input by hand. Kit faults, all **[Done 2.29.2]**:
+- **S-1. High. A stale `CLAUDE_PROJECT_DIR`.** The session began in the desktop app's temporary folder, moved to the project,
+  and kept the first path after that folder was removed. Every hook read it: the push gate, verify gate, docs gate and session
+  note found no project and stayed silent; the flight log went under another id. The safety and package guards still worked.
+  Fix: `scripts/project-root.mjs`, one rule for all 20 hooks, and a line in the session note naming both folders.
+- **S-2. The doctor counted its own canary** as "hook activity". Its events (id `doctor`) are now left out.
+- **S-3. A false stall.** Four builder launches in one session read as "not converging" when each built a different item under
+  its own conductor. Only launches since the latest conductor count now.
+
+Not kit faults, left to the owner in that project (nothing there was changed): 10 of the 31 key-file deny rules are missing
+(setup again adds them); its check commands were never approved on this computer; HANDOFF.md is stale; milestone 1 waits for
+the owner's start-at-login step; many commits are unpushed. Its running session keeps the stale path until a new chat is
+started from the project folder. Old flight-log entries under the wrong id are not moved.
+
+## (from) Gap check 2026-11-29 — release 2.29.3
+
+The owner shared common complaints about AI-built apps (giant files, rewrites that leave the old code, a design that drifts,
+conventions that are never written down). Most were covered already; the gaps, with Claude's verdicts:
+- **[Done 2.29.3] G3-1. Files that grow past 400 lines one change at a time.** `lean-check.mjs` CHECK for an existing file the
+  change pushes over 400 lines or grows by 50+ when already over.
+- **[Done 2.29.3] G3-2. Token sprawl and too many font sizes.** `craft-check.mjs` checks 11 and 12 (Later only).
+- **[Done 2.29.3] G3-3. House rules** in setup's CLAUDE.md, followed by the builder and checked by the reviewer; no new setup
+  question (setup still asks exactly one).
+- **[Done 2.29.3] G3-4. Three generic tells** added to `rules/craft.md`.
+- **[Done 2.29.4, small form] G3-5. A UI check before a milestone is offered.** Built as `accept.md` step 3c: design, icon and
+  craft checks over the whole app, BLOCKING lines fixed first, Later lines and screenshots shown to the owner. Still not built: a
+  blocking gate (it changes the build loop, and a fix that needs a conductor could deadlock the flow); with DP-1, after T-1.
+- **[Done 2.29.4, small form] G3-6. Reuse across the owner's projects.** `code-index --find` lists other indexed projects'
+  matches (pointers only); a project marks itself `"client": true` in `kit.json` to stay out. Still not built: a shared, vetted
+  library (where it lives, who approves an entry, keeping copies in step). Open: a client project's own kit.json is a file in
+  that project; if a client repo should never be read at all, that needs a per-computer list instead.
+- Not measured: whether the new checks are noisy on a real app (T-1).
+
+## (from) Audit 6 of 2.29.4 — release 2.29.6
+
+An outside audit of 2.29.4 arrived on 2026-11-29. All five findings reproduced on `1735c00` and were fixed, each a failing
+test first. Verdicts and decisions are Claude's; the owner has not yet reviewed them.
+- **[Done] F1. The secret scan and the pre-ship gate read git in the project root only**, so a builder's worktree, `cd <folder>
+  &&` and `git -C <folder>` were judged against the wrong folder. "Introduced in 2.29.2" is only partly right. Decisions:
+  `projectRoot()` stays for settings, approvals and records; git and relative paths use every folder the command names (`cd`
+  targets, `-C`, the session folder; a missing one is dropped; over-checking is the safe side). The secret guard's off switch
+  comes from the session's project only. What must equal the scan record: the checked-out commit for a push that names nothing,
+  a pull request, a deploy, or a name that cannot be read; each named branch or commit; under `--all`, `--mirror` or
+  `--branches` each local branch a remote lacks; a named tag unless a remote has its commit. The gate's settings: same
+  repository, or a folder inside the project, uses the session's project; another repository outside uses its own set-up (not
+  set up with the kit means not gated). Two more gaps fixed: the branch named on the push line; a key in a brand-new folder
+  under `git add .`.
+- **[Done] F2. Other projects' code was shared by default.** Now opt-in: `"shareCode": true` plus the owner's approval (entry
+  `share:code`); `"client": true` always wins; worktrees are never offered and count as their project; the index folder
+  variable is test-only. This reverses 2.29.4's default, which the owner chose; the reason is that this is a public plugin, the
+  `"client"` flag was documented nowhere a user reads, and a project file alone must not switch something on.
+- **[Done] F3. The craft check flagged about a quarter of the kit's 194 palettes.** The check learned the kit's 14 role names; a test keeps
+  the two lists in step. Not taken: `var()` aliases in the palette file (tests and apps read its hex values). A project's own
+  role names (`--bg`, `--surface`, `--card`) can still be flagged at three pairs.
+- **[Done] F4. Project root.** Paths compared by real name; `CLAUDE_PROJECT_DIR` read in Git Bash spelling. Not taken: mapping
+  a worktree given as `CLAUDE_PROJECT_DIR` to its main checkout (pinned by a test; fails safe as it is). `vet-scan.test.mjs`'s
+  pinned import of `project-root.mjs` gained `realpathSync` on purpose (name resolution only; still no file reads).
+- **[Done] F5.** Craft check: fixture folders, one size counted once, Tailwind small inputs (native tags and plain classes
+  only). Lean check: a rename is the old file. Settings guard: an edit is judged by the file it leaves (counted against the
+  file before, so a switch the owner wrote does not refuse every edit).
+- Not covered here (all but the last two fixed in 2.29.7): `--git-dir`, `--work-tree`, `GIT_DIR=`; `cd` to a variable; a
+  second remote; `git push --tags` with tags on commits not checked out; a plain `mv` that is not yet staged; a gist from a
+  non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
+- **Found in passing: hover and pressed accents that barely differ.** Fixed in 2.29.7.
+- Decisions from 2.29.3 to 2.29.5 recorded here for the first time: one pre-report command (`builder-check.mjs`); scripts
+  state their own rules at the moment of use; the access check lives in the security sheet; no "always read" sheet; the
+  builder's limit is 1,750 words with a swap rule and 7 named scripts; G3-5 is a milestone step, not a gate.
+
+## (from) Follow-up to audit 6 — release 2.29.7
+
+The owner asked to fix what 2.29.6 reported as not covered, and push. Each fix began as a failing test. Decisions:
+- **[Done] Folders git is pointed at.** `ship-detect.mjs` fills in variables this process has (`$X`, `${X}`, `$env:X`, `%X%`;
+  `$HOME` falls back to the home folder) and treats `cd "$(git rev-parse --show-toplevel)"` as no step (same git state).
+  Anything left unread sets `unknownDir`: a variable it lacks, `cd -`, popd, `--git-dir`/`--work-tree` (`gitSubcommand` now
+  reports `elsewhere`), or `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE`/`GIT_COMMON_DIR`/object-directory variables set on the
+  line (a raw match, so `echo GIT_DIR=x` also counts: over-refusing is the safe side). The gate blocks (exit 2) when the
+  session's project is gated; the secret guard denies commit, add, push and pull request. Both say to write the folder out.
+  Such a folder is never guessed or put in `dirs`. The kit's own scripts set `GIT_INDEX_FILE` only inside their own processes.
+- **[Done] Which remote.** `scripts/push-target.mjs`: the remote named on the line, else branch pushRemote, `remote.pushDefault`,
+  branch remote, `origin`; a URL, a path or an unknown name gives none, and then nothing is left out. Several pushes on one line
+  to different remotes also give none. `--remotes` became `--remotes=<target>` in the gate and in every secret-guard range; the
+  guard's main range changed from `@{u}..HEAD` (else `origin/HEAD..HEAD`) to `HEAD --not --remotes=<target>`.
+- **[Done] Tags.** `--tags` and `--mirror` set `pushTags`. The gate checks each tag's peeled commit the target lacks; the guard
+  adds `--tags --not --remotes=<target>`. The checked-out commit is still judged too (over-checking).
+- **[Done] Lean check.** With untracked files, renames are read from a copy of the index (temporary folder, `GIT_INDEX_FILE`,
+  `git add -N`); the real index is untouched (a test compares `git status` before and after).
+- **[Done] Hover and pressed accents.** Some light or dark pairs were under 12 per channel (near-black or white accents with high
+  contrast). There both states move toward the label by 13 steps on the widest channel (hover) and twice that (pressed).
+  Fixed steps of 14% and 26%, then 8% and 16%, each failed one palette (52, then 102) at 7:1. THE TEST RULE CHANGED ON PURPOSE:
+  "contrast never drops" is now "never drops, or stays at 7:1 or more"; 4.5:1 stays, and "each state 12 or more from the one
+  before" is new. Reason: an accent already at the darkest has no darker state to move to.
+- **[Done] Speed benchmark.** Moved, unchanged, to `hooks/bench/gate-speed.bench.mjs` (a subfolder, so the scans of `hooks/*.mjs`
+  for hook rules skip it) and run as its own CI step and release step. Not loosened.
+- **[Done] Found by CI on the first push:** Windows runners name the temp folder by its 8.3 short name; git writes a worktree's
+  link with the long name, so `findElsewhere` (2.29.6) showed a worktree its own project. It now compares by
+  `realpathSync.native`. `projectKey` itself is unchanged, so approval records keep their keys.
+- **Done outside the repo:** the installed copy's git folder had 10 index files with no pack. `git multi-pack-index write` and
+  `git gc --prune=now` there: no garbage left, one pack, `fsck` clean, working tree unchanged.
+- Still open: a live run (T-1). Not covered: a folder set by a script file the command runs; `cd` into a variable set by an
+  earlier, separate command; a gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
+
+## (from) Audit 5 findings — release 2.29.1 (fixes only; every one a failing test first)
+
+**Done in 2.29.1 (2026-11-29): N-1 to N-6.** Not covered: a kit run from a plain clone (`--plugin-dir`) still honours test
+switches when a project sets NODE_TEST_CONTEXT, since only the cache and marketplace folders mark an installed copy.
+
+- **[Done 2.29.1] N-1. High, real (a 2.27.1 regression). The plan gate does not see shell tools when the hooks run merged.** `gate.mjs`'s
+  pre-tool list runs `plan-gate` for file edits only; the guard alone refuses the same command. Fix: add it to the shell list.
+  The test must go through `gate.mjs pre` with no test switch set, for Bash and PowerShell.
+- **[Done 2.29.1] N-2. High, real (2.27.1's fix was not enough). Test-only switches can be reached from a project's own settings.** The check
+  for "is this a test run" trusts one environment value that a project file can set, and the settings-file guard only asks (not
+  refuses) for it and for an escaped spelling of the hooks off-switch. The data-folder override has the same weakness. Fix: an
+  installed copy never honours a test switch, decided by where the script file sits on disk (under the plugin cache or
+  marketplace folders), not by another environment value as the audit proposed; the settings guard parses the JSON before
+  matching and refuses the test value and the forced-subagent-model value in `env`.
+- **[Done 2.29.1] N-3. Real (a 2.29.0 bug). `craft-check.mjs` skips a whole file that uses one colour token**, so 23 hard-coded colours next to
+  one `var(--color-text)` count as 0. Fix: skip only files that define tokens, or strip the definition lines.
+- **[Done 2.29.1] N-4. Real, and wider than reported. Hover and pressed accent colours are never contrast-checked.** Text on the accent falls
+  under 4.5:1 in light hover 27, light pressed 69, dark hover 20 and dark pressed 23 of 194 palettes (worst 3.07). The audit blamed
+  the colour maths; the cause is the missing check. Also real: `match()` returns one palette for all three options, the preview
+  loads one font weight and shows light only, and dark-theme shadows are too faint to see. Fix: every state passes the same
+  contrast gate as the base colour (step the mix until it does), three options with three palettes, shadows that read on dark.
+- **[Done 2.29.1] N-5. Half real. Backtick spellings in PowerShell pass the database guard and the package guard** (and so the whole gate).
+  `-EncodedCommand` is overstated: through the gate the safety guard already asks for every encoded command. Fix: both guards
+  read PowerShell commands through `shell-lib.mjs`'s PowerShell mode; decode an encoded command once there.
+- **[Done 2.29.1] N-6. Real. `icon-check.mjs` accepts a credit that no user can see** (only in the README, only in a code comment, or only in
+  a hidden folder) and reads only the top `package.json`, so `apps/web/package.json` finds no icon set. Fix: count a credit only
+  in files that ship to users; read every workspace's `package.json`.
+- **N-7. Not real, or not run.** "Agents have no turn limit" is false (conductor 200, builder 150). "Fixtures are scanned" and
+  "Tailwind `text-xs` on inputs is missed" match the code by reading but were not run; write a failing test before believing either.
+- **Found while checking:** `templates/ui-checkpoint.js` takes no dark screenshot and proves no font loaded, so 2.29.0's "look at
+  it light and dark" depends on the reviewer making its own. Goes into DP-1.

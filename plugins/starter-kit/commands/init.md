@@ -164,7 +164,7 @@ tests can all pass while the page is broken; this is what catches that.
   dependency), copy `${CLAUDE_PLUGIN_ROOT}/templates/a11y.spec.js` to `e2e/a11y.spec.js` unchanged, and record
   `Accessibility test: <command that runs e2e/a11y.spec.js>` in CLAUDE.md. It checks WCAG 2.2 AA with axe plus a keyboard walk,
   reflow, zoom and motion; `node "${CLAUDE_PLUGIN_ROOT}/scripts/a11y-check.mjs"` judges the results. Add `.claude/a11y-results-*.json` to `.gitignore`.
-- UI checkpoint: copy `${CLAUDE_PLUGIN_ROOT}/templates/ui-checkpoint.js` to `e2e/ui-checkpoint.js` unchanged and write the smoke test
+- UI checkpoint: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --install --project .` (it copies the kit's `e2e/ui-checkpoint.js`; don't open it) and write the smoke test
   with it (`import { test, expect, checkpoint } from "./ui-checkpoint.js"`, then `await checkpoint(page, testInfo, "home")`). Every
   later browser test calls it at each state; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs"` judges what it measured against the kit's UI checklist. Create
   `.claude/ui.json` as `{ "screens": [], "exceptions": [] }` if it is missing (committed: the plan's screen list and the accepted

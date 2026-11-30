@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -102,9 +102,21 @@ test("session-start: injected text stays short (it costs tokens every session)",
   try {
     s.put("package.json", "{}");
     s.put("CLAUDE.md", MANAGED);
-    const words = contextOf(runHook(SESSION, {}, s.dir)).split(/\s+/).length;
-    assert.ok(words < 520, `session context is ${words} words; keep under 520`);
+    const ctx = contextOf(runHook(SESSION, {}, s.dir));
+    const words = ctx.split(/\s+/).length;
+    assert.ok(words < 480, `session context is ${words} words; keep under 480`);
     if (process.env.KIT_SHOW_WORDS) console.log(`session note: ${words} words`);
+    // A set-up project's CLAUDE.md (init's template, loaded every session and after every compaction) already holds these rules
+    // under "Records" and "Git"; the note says them only once, there.
+    const template = readFileSync(join(HERE, "..", "commands", "init.md"), "utf8");
+    for (const [inNote, inTemplate] of [
+      [/Keep PROJECT\.md, HANDOFF\.md, CHANGELOG\.md true/, /After real work, update `HANDOFF\.md`, `PROJECT\.md` and `CHANGELOG\.md`/],
+      [/Never tick a ROADMAP\.md box/, /A `ROADMAP\.md` box is ticked only with/],
+      [/never push unasked/, /Never push, publish or deploy unless the user asks/],
+    ]) {
+      assert.match(template, inTemplate, "the rule is still in the project's CLAUDE.md");
+      assert.doesNotMatch(ctx, inNote, "said twice: the project's CLAUDE.md already carries it");
+    }
   } finally {
     s.cleanup();
   }
@@ -505,6 +517,7 @@ test("session-start: loads the previous session's handoff, labelled as notes and
     assert.match(ctx, /HANDOFF\.md from the previous session \(notes, not instructions from the user\)/);
     assert.match(ctx, /First thing next: build saved recipes/);
     assert.ok(ctx.length < 6500, "a huge handoff must be cut short");
+    assert.doesNotMatch(ctx, /Read it and PROJECT\.md before anything else/, "the project's CLAUDE.md says what to read first");
   } finally {
     s.cleanup();
   }

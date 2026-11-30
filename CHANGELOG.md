@@ -4,6 +4,22 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.9] — 2026-11-30
+One false alarm in the safety guard, found by replaying what two real projects ran over three days. A failing test first.
+- **A PowerShell `foreach` loop no longer asks.** `foreach ($item in $list) { … }` names a variable. The guard read
+  `$item in $list` as a command named by a variable ("command-unknown") and asked about every such loop. A guard's question
+  waits for a click in every permission mode (auto and bypass too), so one project waited about ten hours on ten loops, eight
+  of them overnight on a loop that printed three lines. The shared command reader (`shell-lib.mjs`) now leaves out the
+  `$item in ` part where a statement starts with `foreach` (a `:label` may come first; `foreach(` with no space is the same).
+- **The list after `in` is read as the command it is.** `foreach ($x in Remove-Item -Recurse -Force C:\) { }` and
+  `foreach ($x in git push --force origin main) { }` are now refused. They used to be only asked about, because the loop's
+  variable was taken for the command. The push gate, the database guard and the package guard read the same list.
+- **Unchanged:** a variable in front of words still asks (`$tool push --force`, and `& $t push` in a loop's body), and so
+  does `$x in foo bar` anywhere but a loop's header. The loop's body is read as before.
+- **Found and not changed** (each changes what a guard protects, so each is the owner's decision; the plan, "Run audit
+  2026-11-30"): `cat > file <<EOF` onto an existing record or code file asks every time; so do deletes and copies in the
+  session's temporary folder, `git checkout <ref> -- <file>`, reading `.env`, and `curl … | node -e '<inline code>'`.
+
 ## [2.29.8] — 2026-11-29
 Gaps and token savings from a repo audit that cost no quality, each a failing test first.
 - **The Haiku note is said once per project**, like the Fable note, instead of at every session start and after every

@@ -33,6 +33,16 @@ function matchParen(s, open) {
   return s.length;
 }
 
+// PowerShell: `foreach ($item in $list) { … }`. The loop's variable is a name being set, not a command being run, so it is not
+// read as one (2.29.9: every such loop was taken for a command named by a variable). Only where a statement starts (a `:label` may
+// come first), and only the `$item in ` part: the list after `in` is still read as commands, and so is the body.
+const FOREACH_VAR = /^\s*\$(?:\{[^}]+\}|(?:\w+:)?\w+)\s+in\s+/i;
+function opensForeach(tokens, cur) {
+  const word = cur || tokens.at(-1) || "";
+  if (word.length !== 7 || word.toLowerCase() !== "foreach") return false;
+  return (cur ? tokens : tokens.slice(0, -1)).every((t) => /^:\w+$/.test(t));
+}
+
 // The text a $'...' string stands for (C-style escapes).
 function decodeAnsiC(s) {
   return s.replace(/\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|[\s\S])/g, (m, e) => {
@@ -115,11 +125,13 @@ export function parse(cmd, ps = false) {
       endSeg(false); // a script block: its contents are commands too
       continue;
     }
-    if (ps && c === "(" && cur === "" && tokens.length) {
+    const loop = ps && c === "(" && opensForeach(tokens, cur);
+    if (ps && c === "(" && ((cur === "" && tokens.length) || loop)) {
       // `Set-Content ('.claude\last-full-'+'scan') x`: a parenthesised group inside a command is one argument (and its contents
-      // are read as commands as well, as `$( )` is)
+      // are read as commands as well, as `$( )` is). A `foreach` loop's header is such a group, with or without a space before it.
+      if (loop) endToken();
       const end = matchParen(cmd, i);
-      const inner = cmd.slice(i + 1, end);
+      const inner = loop ? cmd.slice(i + 1, end).replace(FOREACH_VAR, "") : cmd.slice(i + 1, end);
       subs.push(inner);
       let joined = inner;
       for (let prev = ""; prev !== joined; ) {

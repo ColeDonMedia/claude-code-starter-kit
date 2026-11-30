@@ -3,31 +3,29 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.8 (2026-11-29)
+## State at version 2.29.9 (2026-11-30)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   23 hook scripts (`gate.mjs` runs the rest), 83 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-- Trial 3 (2.17.2, `docs/trials.md`) finished milestone 1 and is on F-004. Its next NEW session is the first live run of 2.18+.
+- Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.29.8 ("Do all", repo audit): Haiku note once per project; note 474 words (limit 480); `ui-check.mjs --install`; weekly
-  `recipes` runs the checkpoint in Chromium (passed locally, not yet on GitHub); plan's finished 2.29.x sections in PLAN-DONE.
-- 2.29.7 ("Fix these and push"): a git folder the hooks can't read is refused; pushes judged against their target remote and
-  tags; unstaged `mv` is a rename; hover/pressed accents differ (contrast test rule changed on purpose); speed bench runs alone.
-- 2.29.6 (audit 6): checks follow a command into worktrees, `cd`, `git -C`; code sharing opt-in (REVERSES 2.29.4, owner not
-  yet asked). 2.29.5 builder 1,732 words, `builder-check.mjs`; 2.29.4 design pass; 2.29.3 size checks. Untried until T-1.
-- 2.29.2 S-1 to S-3 (stale project path, doctor canary, stalls per item); 2.29.1 audit 5; 2.29.0 craft (`rules/craft.md`,
-  `craft-check.mjs`); 2.28.0 icons; 2.27.x audits and vibe-coding checks; 2.26.0 lean code; 2.24.0 cost; 2.17.0 conductor.
+- 2.29.9 (owner: "It's on auto but I still get asked"): a guard's question waits for a click in every permission mode. A
+  PowerShell `foreach` header is no longer read as a command named by a variable (`shell-lib.mjs`, fuzz round 9); the list after
+  `in` is read as a command. The real stalled commands, replayed through the fixed guard: no such question left.
+- 2.29.8 (repo audit): Haiku note once per project; `ui-check.mjs --install`; weekly `recipes` runs the checkpoint in Chromium
+  (not yet on GitHub). 2.29.7: unreadable git folder refused; pushes judged against target remote and tags; bench runs alone.
+- 2.29.6: checks follow a command into worktrees, `cd`, `git -C`; code sharing opt-in (REVERSES 2.29.4, owner not yet asked).
 ## Not verified (be honest about this)
+- 2.29.9: no live run. Still asks: `foreach` with its `(` on the next line, and `in(` with no space. Whether auto mode's own
+  classifier also asked in those projects; why `version-seen` reads 2.27.0 on a computer that runs 2.29.4.
 - 2.29.7: not caught: a folder set inside a script the command runs, or by an earlier separate command. No live run.
   2.29.8: the Chromium step on GitHub; whether Claude still reads PROJECT.md first without the note's reminder (T-1).
-- 2.29.2: why Claude Code kept the old path (not traced); nothing under the old path moves (an affected project re-asks once).
-- 2.29.1: a kit run from a plain clone (`--plugin-dir`) still honours test switches if a project sets NODE_TEST_CONTEXT; whether a
-  project can override CLAUDE_PLUGIN_ROOT; icon-check strips comments by regex; N-7 not run; this machine still runs 2.27.0.
-- 2.29.0: better-looking builds (T-1); derived dark colours. craft-check on one real app: 6 sane lines; generated pages scanned. 2.28.0: licenses were read on 2026-11-28 (some from Iconify's listing, marked per row); the credit search is a text match.
+- 2.29.2: why Claude Code kept the old path. 2.29.1: a plain clone (`--plugin-dir`) still honours test switches; N-7 not run.
+- 2.29.0: better-looking builds (T-1); derived dark colours. 2.28.0: licenses read on 2026-11-28; the credit search is a text match.
 - 2.27.1: not caught: a protected path built in code, or PowerShell `"a"+'b'`; the settings.json ask in every client; the plan
   gate's prompt in a live `/starter-kit:spec`; some tests never seen failing on the old code (most of `state-and-timeouts`).
 - 2.27.0: false alarms; `Read(./**/.env)` and Grep/Glob deny rules ("best effort"); try a canary `.env` in a trial (G-6).
@@ -37,14 +35,16 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   quiet-lib's lists, fetch guard, code and injection warnings, cards' trigger words, dup-check's CHECK lines, riskOf.
 
 ## Known risks
+- RA-8 (open): the guard's question says "saved first", but the snapshot hook saves nothing for `git checkout <ref> -- <file>`
+  or `git -C . reset --hard`, and never the folder `cd` or `-C` leads to. Keep those two rule ids out of `guardAllow` until fixed.
 - The repo is code that auto-runs on every computer: keep two-factor on. `main`, `stable` and `candidate` had no branch rules on
   2026-11-28 (a force-push to main would reach every computer); see the plan, G-1.
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. After the 2.29.8 push, run `recipes` once by hand (workflow_dispatch) to see the Chromium step pass. Planned only: DP-1 to
-   DP-7 (after T-1; DP-1 adds the checkpoint's dark screenshot and font proof), the control dial (D16), team mode (D18).
+0. RA-8, test-first in `delete-guard.test.mjs`. Then the owner's answers: D20 (guard questions at `hands-off`), RA-2, RA-7.
+   Run `recipes` once by hand (workflow_dispatch) for the Chromium step. Planned only: DP-1 to DP-7, the dial (D16), teams (D18).
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. First weekly `recipes` run. 3. `...@stable` follows. 4. V9/V10.
 ## Rules that must not regress

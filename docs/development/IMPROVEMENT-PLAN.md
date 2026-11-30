@@ -36,6 +36,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
 | Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
+| Run audit | 2.29.9 | **Done**: RA-1, the `foreach` false alarm (CHANGELOG). Open: RA-8 (a snapshot promised but not saved; fix next), and the owner's RA-2 to RA-7 and D20 ("Run audit 2026-11-30" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -713,6 +714,52 @@ The owner asked for gaps and token savings, then said "Do all" to the ones that 
 - Not taken (they trade quality or need evidence): S-12's cut of review rounds, Scope blocks, caps on `builder-check` output,
   and the note's model routing lines. Owner only: approving this repo's off switch (`trust.mjs`), and G-1.
 
+## Run audit 2026-11-30 — release 2.29.9
+
+The owner: "It's on auto but I still get asked to approve these hook commands", and earlier "I want it to run for a week
+uninterrupted". Two real projects (kit 2.17.2 to 2.29.4, three days) were replayed: every shell call that waited over two
+minutes was handed, read-only, to the guard version installed at that time. A guard's "ask" waits for a click in every
+permission mode; one project was in auto, the other in bypass. Guard questions held the two projects for about 32 and 19 hours.
+
+| Rule | Calls | Hours | What it was |
+|---|---|---|---|
+| secret-read | 6 | 20.3 | Reading key names from `.env` with `Select-String`. Deliberate rule. |
+| rm-code (overwrite with `>`) | 9 | 10.9 | `cat > file <<EOF` onto an existing file: the kit's own `HANDOFF.md`, and scratch files in the temp folder. |
+| command-unknown | 11 | 10.6 | Every one a PowerShell `foreach` loop. **A kit bug: RA-1.** |
+| discard-changes | 6 | 8.3 | `git checkout -- <file>` and `git checkout <ref> -- <file>`. Deliberate rule. |
+| pipe-to-shell | 2 | 0.3 | `curl … \| node -e '<inline code>'`: the download is data for the inline code. |
+| rm-code (delete, copy), worktree-force | 3 | 0.4 | `rm -rf` and `cp` in a temp copy, `git worktree remove --force` on a scratch worktree. |
+
+- **[Done] RA-1.** The `foreach` header is not a command (2.29.9, `shell-lib.mjs`, fuzz round 9). The same replay through the
+  fixed guard: no command-unknown question left in either project; one project's guard waits fall from 31.6 to 21.0 hours.
+- **RA-2. Records written with a heredoc.** `.md` and `.json` count as code, so `cat > HANDOFF.md <<EOF` asks from the second
+  session on. Cheapest fix: the session note and the conductor tell agents to write records with the file tools (the file
+  guard already covers those). Instructions only; costs words in the note (limit 480).
+- **RA-3. The session's temporary folder.** Deletes, copies and `>` there ask like anywhere else. An exemption for the OS
+  temp folder changes what the guard protects (a project can live there); needs a decision and a test list first.
+- **RA-4. `curl … | node -e`.** Asks as download-and-run. Inline code can run what it reads, so an exemption needs the code
+  reader to prove the inline code only parses its input. Not worth it for 0.3 hours.
+- **RA-5. Reading `.env`.** Deliberate. Today's way out is the owner's: `"guardAllow": ["secret-read"]` in that project's
+  `kit.json`, approved with `trust.mjs`. A narrower rule (key names only, values hidden) would need its own reader.
+- **RA-6. Guard questions in a hands-off run (D20, belongs to CL-3 and OC-4).** A question nobody answers is the real cost: an
+  overnight stall each time. Proposal: at `control: hands-off` (approved on this computer), a command the snapshot hook has
+  really saved a way back from is allowed and listed for the milestone; every other question becomes a refusal with its
+  reason, so the agent picks another way instead of waiting. Needs RA-8 first. Today's stopgap is `guardAllow` per project,
+  the owner's to approve.
+- **RA-7. Smaller prompt causes from the same audit, not built:** the kit's allow rule names a version folder and stops
+  matching after an update; agents `cd` instead of `git -C` and full paths; two builds at once in one folder; scratch worktrees
+  left behind; flight logs named only by a hash.
+- **RA-8. The question promises a snapshot that is not always saved (found 2026-11-30, NOT fixed).** The guard's question for
+  discard-changes, reset-hard and clean ends "the work as it is now is saved first". The snapshot hook's quick look
+  (`riskOf` in `delete-lib.mjs`) misses `git checkout <ref> -- <file>` and every git command with an option before the
+  subcommand (`git -C . reset --hard`, `git --no-pager reset --hard`, `git -c a=b clean -fd`): `riskOf` answers false, so
+  nothing is saved. Also: the snapshot is of the session's folder, not of the folder `-C` or a `cd` leads to, and
+  `git worktree remove --force` saves nothing of that worktree. Fix test-first (`delete-guard.test.mjs`): read the command
+  with `shell-lib.mjs` (`gitSubcommand` gives the subcommand and the `-C` folders), save in the folder git really runs in,
+  and say "saved first" only when it was. Until then do not put `discard-changes` or `reset-hard` in `guardAllow`.
+- Not verified: whether the auto-mode classifier itself also asked for anything; why `version-seen` reads 2.27.0 on a
+  computer that runs 2.29.4.
+
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
 
 An outside audit of 2.29.0 arrived with a pitch for two more design releases. Every finding below was re-run against the real
@@ -869,6 +916,7 @@ What a team hits today (from the code; no second clone was run):
 | D17 | May the UI review run on the stronger model (Opus, about twice Sonnet's usage) at design-system setup and at each milestone sweep only? | Yes for those two moments; everyday UI reviews stay on Sonnet. Revisit with the trial's numbers. |
 | D18 | Agencies with several programmers on one repository: a separate plugin, or a team mode in this one? | **Claude's choice, not yet the owner's:** team mode in this plugin (`"team": true`). Write `docs/teams.md` now; build TM-1 to TM-3 after the control dial; call it done only after two clones have tried it. |
 | D19 | At `hands-off`, may the kit choose the design direction itself and show it at the first milestone, instead of asking you to pick from three? | Yes at `hands-off` only; `guided` keeps the choice. |
+| D20 | A guard's question stops a build until someone clicks, in every permission mode (two projects waited about 51 hours in three days). At `hands-off`, may a risky command the kit has already saved a way back from run without the click, and every other one be refused with its reason instead of waiting? | **Claude's choice, not yet the owner's:** yes at `hands-off` only, switched on per computer; `guided` keeps the questions (RA-6). |
 
 ## Definition of done for the whole plan
 

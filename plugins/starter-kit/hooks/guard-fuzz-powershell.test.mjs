@@ -170,3 +170,51 @@ test("round 8, PowerShell: -Force is not -Recurse, text about protected files is
   await expectAll(PS8_ALLOW, "allow", [GATE, "pre"]);
   await expectAll(PS8_ALLOW, "allow", [SAFETY]);
 });
+
+// Round 9 (2.29.9): the header of a `foreach` loop. `foreach ($item in $list) { … }` names a variable, it does not run one, but
+// the guard read `$item in $list` as a command named by a variable and asked about every such loop (two real projects, in auto
+// and bypass modes alike: a hook's "ask" always waits for a click, and one sat unanswered for eight hours). These are the
+// shapes that asked. The list after `in` is a command when it is written as one, and the body is read as before.
+const PS9_ALLOW = [
+  "foreach ($n in 1,2) { Write-Output $n }",
+  "foreach ($n in 'DB_HOST','DB_PORT') { Remove-Item \"Env:$n\" -ErrorAction SilentlyContinue }; npm test",
+  "$f = 'src/app.js','src/lib/money.js'; foreach($x in $f){ $b=[System.IO.File]::ReadAllBytes((Resolve-Path $x)); if($b[0] -eq 0xEF){ \"BOM $x\" } }; git status --short",
+  "$files = git diff --name-only HEAD~1; foreach ($f in $files) { $n = (Select-String -Path notes/todo.txt -SimpleMatch -Pattern $f | Measure-Object).Count; if ($n -gt 0) { \"$f entries: $n\" } }",
+  "$j = Get-Content -Raw report.json | ConvertFrom-Json; foreach ($r in $j.results) { if ($r.uri -like 'a/b*') { \"== $($r.uri) n=$($r.queries)\" } }",
+  "foreach ($u in @('a/b','c/d')) { $r = $j.results | Where-Object { $_.uri -eq $u }; \"== $u\"; $r.shapes | Format-List | Out-String -Width 400 }",
+  "foreach ($h in ($lines | Select-String -Pattern 'There (was|were) \\d+')) { $h.Line }",
+  "$l = Get-Content notes/todo.txt; foreach ($i in 250,260,264) { \"---- $($i+1)\"; $l[$i].Substring(0, [Math]::Min(1500, $l[$i].Length)) }",
+  "ForEach ($m in 'one.txt','two.txt') { \"$m\" }",
+  "foreach (${f} in $files) { Write-Output ${f} }",
+  "if ($files) { foreach ($f in $files) { Write-Output $f } }",
+  "foreach ($f in Get-ChildItem src) { $f.Name }",
+  ":rows foreach ($a in 1,2) { foreach ($b in 3,4) { if ($b -eq 4) { continue rows }; \"$a $b\" } }",
+  "powershell -NoProfile -Command 'foreach ($n in 1,2) { Write-Output $n }'",
+];
+const PS9_ASK = [
+  // a variable in front of words is still a command nobody can read, in a loop's body and outside a loop
+  "$tool push --force origin main", "foreach ($t in $tools) { & $t push --force origin main }", "foreach ($t in $tools) { $t push --force origin main }",
+  "$x in foo bar", "& $x in foo bar", "Write-Output foreach; $x in foo bar",
+  // only where a statement starts: after another word, `foreach (…)` is an argument, and what is in it is read as before
+  "Write-Output foreach ($x in foo bar)", "git foreach ($x in foo bar)",
+  // the body and the list are read as before
+  "foreach ($f in $files) { git reset --hard }", "foreach ($f in $files) { Get-Content .env }", "foreach ($d in 'C:\\') { Remove-Item -Recurse -Force $d }",
+  "foreach ($b in git branch -D old) { $b }", "foreach ($l in Get-Content .env) { $l }",
+];
+const PS9_DENY = [
+  "foreach ($f in $files) { Remove-Item -Recurse -Force C:\\ }", "foreach ($x in (Remove-Item -Recurse -Force C:\\)) { $x }",
+  // the list after `in`, written as a command: until 2.29.9 these only prompted, because the loop variable was taken for the command
+  "foreach ($x in Remove-Item -Recurse -Force C:\\) { $x }", "foreach($x in Remove-Item -Recurse -Force C:\\){ $x }", "foreach ($x in git push --force origin main) { $x }",
+];
+test("round 9, PowerShell: a foreach loop's header is not a command named by a variable (all guards)", async () => {
+  await expectAll(PS9_ALLOW, "allow", [GATE, "pre"]);
+  await expectAll(PS9_ALLOW, "allow", [SAFETY]);
+});
+test("round 9, PowerShell: a variable as the command still prompts, inside a loop and outside one (all guards)", async () => {
+  await expectAll(PS9_ASK, "ask", [GATE, "pre"]);
+  await expectAll(PS9_ASK, "ask", [SAFETY]);
+});
+test("round 9, PowerShell: a wipe or a force push in a loop's list or body is denied (all guards)", async () => {
+  await expectAll(PS9_DENY, "deny", [GATE, "pre"]);
+  await expectAll(PS9_DENY, "deny", [SAFETY]);
+});

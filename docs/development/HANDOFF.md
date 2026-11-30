@@ -3,26 +3,26 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.29.11 (2026-11-30)
+## State at version 2.29.12 (2026-11-30)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   23 hook scripts (`gate.mjs` runs the rest), 83 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.29.9 is pushed. 2.29.10 and 2.29.11 are local commits: push them together (2.29.10 alone has the six gaps below).
+  2.29.9 is pushed. 2.29.10 to 2.29.12 are local commits: push them together (2.29.10 alone has six gaps 2.29.11 closes).
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.29.11: an independent review of 2.29.10 found six cases where "saved first" was still said about something the snapshot
-  did not hold (ref tips, a database on a server, removed history, nested repositories and ignored files, more than four
-  `cd`s, a planted receipt). Each has a test in `delete-guard.test.mjs`; the receipt now carries what a snapshot leaves out.
-- 2.29.10 (RA-8): the snapshot hook runs BEFORE the safety guard and leaves a receipt per command (`receipts/` in the project's
-  state folder, fresh one minute); the guard says "saved first" only from it, else "NOT saved first (<why>)". One reader for
-  git risks (`gitRisk`, `shell-lib.mjs`). Gate order in `gate.test.mjs` changed on purpose.
-- 2.29.9: a PowerShell `foreach` header no longer asks (a guard's question waits for a click in every permission mode).
-  2.29.8: weekly `recipes` runs Chromium (not yet on GitHub). 2.29.6: code sharing opt-in (REVERSES 2.29.4, owner not yet asked).
+- 2.29.12 (RA-2, RA-7): allow rules with no version folder (`doctor.mjs --allow-rule`; the session note asks the owner once per
+  version); `--plan` answers BUSY for a second item; agents name the worktree in every command; records by the file tools.
+- 2.29.10, 2.29.11 (RA-8): the snapshot hook runs BEFORE the safety guard and leaves a receipt per command (`receipts/` in the
+  project's state folder, fresh one minute); the guard says "saved first" only from it, and only for what the snapshot holds
+  (a review found six gaps: ref tips, a server database, removed history, nested repositories, ignored files, a planted
+  receipt). One reader for git risks (`gitRisk`, `shell-lib.mjs`). Gate order in `gate.test.mjs` changed on purpose.
+- 2.29.9: PowerShell `foreach` no longer asks. 2.29.8: `recipes` runs Chromium weekly. 2.29.6: code sharing opt-in (REVERSES 2.29.4, owner not asked).
 ## Not verified (be honest about this)
+- 2.29.12: no live run; untried: how Claude Code matches the new allow rules, `git -C` without a prompt, an agent's lost `cd`.
 - 2.29.10, 2.29.11: no live run. Open on purpose (plan, RA-8, (a) to (h)): some deletes are asked about but not snapshotted;
   no dedupe; the guard trusts the receipt (a script could forge one); `git branch -M` onto a branch; `update-ref --stdin`;
   a nested repository with no commit. `pg_dump` in the new database test is untried on GitHub's runners.
@@ -43,8 +43,8 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. The owner said yes (2026-11-30) to RA-2 and RA-7 (prompt fixes), then D20/RA-6 (`hands-off`: a command with a proven
-   snapshot runs without a click, every other guard question is refused with its reason). Close RA-8's open gaps with RA-6.
+0. The owner said yes (2026-11-30) to D20/RA-6 (`hands-off`: a command with a proven snapshot runs without a click, every
+   other guard question is refused with its reason). Close RA-8's open gaps with it; a refused redirect names the file tools.
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. Run `recipes` once by hand (Chromium). 3. V9/V10.
 ## Rules that must not regress

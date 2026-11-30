@@ -63,7 +63,8 @@ For `high-risk` features (same list as above), also run ONE round of the `red-te
 branch (tell it `git checkout --detach BRANCH`, the run command, and the feature's security criteria). Every
 break it confirms comes with a failing test: send those to the implementer to fix, and keep the tests in the project.
 Give each reviewer:
-- the WORKTREE path — they must run every command there (`cd` into it, or `git -C`), because the main
+- the WORKTREE path — they must name it in every command (`git -C <path>`, `--project <path>`, full file paths, or
+  `cd <path> && <command>` on one line; a `cd` on its own may not last to an agent's next command), because the main
   checkout does not have the feature's code and would be testing the old version
 - the diff to review: `git diff MAIN...BRANCH`
 - what the change is meant to do
@@ -76,7 +77,7 @@ If a reviewer says CHANGES REQUESTED:
 - Send the findings to the SAME implementer (message it with its agent ID) so it keeps working in its
   existing worktree. Do not launch a fresh implementer: that would create a second, empty worktree.
 - If the original implementer can't be resumed, launch a new one and tell it to ignore the worktree it
-  was given, and instead work in the existing WORKTREE path on the existing BRANCH.
+  was given, and instead work in the existing WORKTREE path on the existing BRANCH, naming that path in every command the same way.
 - Then review again, but only the fix, and only by the reviewers that objected, each launched with the model `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
   --mode recheck` prints: give each `git diff <the commit it reviewed>..BRANCH`
   and its own earlier findings, to confirm each is resolved and that the fix broke nothing that depends on it. A reviewer that
@@ -117,7 +118,8 @@ Done is something you can show, not something you say. Before reporting or ticki
   The implementer's report must map each acceptance criterion to a test (`file::test name`); open each test file
   yourself and confirm those tests exist and cover the criterion (a criterion no test checks is not done). Run the
   full suite once more and quote its result.
-- **Write the records**, all in one docs commit:
+- **Write the records** with the Write or Edit tool (never a shell redirect such as `cat >`: the safety guard stops and asks),
+  all in one docs commit:
   - `ROADMAP.md`: tick the feature as `- [x] <name> — <goal> (merged <short id>)`, tick each criterion and add
     `→ test: <file>::<test name>` (or `→ manual: <how it was checked by hand>` for things a test can't show, such as how a screen looks, or
     `→ ci: .github/workflows/<file>::<job>` for what this computer cannot run, such as a container build; the job must exist).

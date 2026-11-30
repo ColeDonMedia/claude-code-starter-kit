@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyze, report } from "./flight-report.mjs";
-import { readLog, logPath } from "./flight-lib.mjs";
+import { readLog, logPath, progName } from "./flight-lib.mjs";
 import { checkDesign, contrast } from "./design-check.mjs";
 import { buildPack, lastDecisions } from "./context-pack.mjs";
 
@@ -72,6 +72,33 @@ test("a PowerShell command is recorded by its program name too, never its conten
     const text = readFileSync(logPath(s.dir), "utf8");
     assert.match(text, /"prog":"Get-ChildItem"/);
     assert.ok(!text.includes("private"));
+  } finally {
+    s.done();
+  }
+});
+
+// Run audit 2026-11-30: a command that starts with `&`, a quote, `$`, `[` or `(` was logged with no program at all, so a report
+// of failed commands said "PowerShell (?)" for most of them. The shape is logged now; a quoted path never is.
+test("a command that does not start with a bare word is logged by its shape, never its text", () => {
+  for (const [command, want] of [
+    ["git status", "git"],
+    ["C:\\tools\\node.exe script.mjs", "node.exe"],
+    ['& "C:\\Users\\someone\\tools\\run.exe" --token abc', ":call"],
+    ['"C:\\Users\\someone\\tools\\run.exe" --flag', ":string"],
+    ["'/home/someone/bin/run' x", ":string"],
+    ["$env:NAME = 'someone'; node x.mjs", ":var"],
+    ["[System.IO.File]::ReadAllText('C:\\private.txt')", ":type"],
+    ["(Get-Content private.txt).Length", ":expr"],
+    ["{ echo private; }", ":expr"],
+    ["   ", ""],
+  ]) assert.equal(progName(command), want, command);
+  assert.equal(progName(undefined), "");
+  const s = sandbox();
+  try {
+    for (const [ev, id] of [["PreToolUse", "t5"], ["PostToolUseFailure", "t5"]]) fire(s.dir, s.logs, { hook_event_name: ev, tool_name: "PowerShell", tool_use_id: id, tool_input: { command: '& "C:\\Users\\someone\\tools\\run.exe" --token abc' } });
+    const text = readFileSync(logPath(s.dir), "utf8");
+    assert.equal((text.match(/"prog":":call"/g) ?? []).length, 2, "the try and the failure both carry the shape");
+    assert.ok(!/someone|run\.exe|token|abc/.test(text), "nothing from the command's text is logged");
   } finally {
     s.done();
   }

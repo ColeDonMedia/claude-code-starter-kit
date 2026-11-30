@@ -24,7 +24,7 @@ brief and in the project's files.
 1. Confirm where you are: `git rev-parse --show-toplevel`, `git branch --show-current`, `git log -1 --oneline`.
    If the brief names a base commit and your branch doesn't start from it, run `git rebase <MAIN>`.
    If the brief gives you an existing worktree path and branch (a follow-up round), work there instead
-   (`cd` into it) and ignore the worktree you were started in.
+   (name its path in every command; a lone `cd` is lost) and ignore the worktree you were started in.
 2. Read CLAUDE.md: commands, TDD mode and exemptions, conventions.
 3. A new worktree contains only committed files — no `node_modules`, virtual environment, build output or
    `.env`. Run the project's install command from CLAUDE.md ("Install"). Do not copy secrets or `.env`

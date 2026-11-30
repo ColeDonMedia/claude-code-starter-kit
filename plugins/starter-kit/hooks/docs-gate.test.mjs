@@ -48,6 +48,8 @@ test("code committed but no handoff: blocks once, naming the three documents and
     assert.match(r.stderr, /PROJECT\.md/);
     assert.match(r.stderr, /CHANGELOG\.md/);
     assert.ok(r.stderr.includes(`Covers-through: ${sha}`), "must tell Claude the exact line to write");
+    // Run audit RA-2: `cat > HANDOFF.md <<EOF` makes the safety guard stop and ask; the file tools do not.
+    assert.match(r.stderr, /with the Write or Edit tool, never a shell redirect/);
     assert.equal(stop(p).status, 0, "tells the same problem only once");
   } finally {
     p.cleanup();

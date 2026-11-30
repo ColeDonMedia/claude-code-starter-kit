@@ -40,8 +40,9 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
      tester's BRANCH (the builder starts by merging that branch, so the failing test comes along), run `/starter-kit:feature` for
      each, then run this command again.
    - All journeys worked: if `git diff --name-only <main>...<BRANCH>` lists only files under `e2e/journeys/`, run the browser
-     tests on that branch, then `git merge --no-ff <BRANCH>` so the journeys keep guarding the app. Otherwise leave it unmerged and
-     say so. Take its **Confusing** list to the owner in step 5 as things to look at.
+     tests on that branch, then `git merge --no-ff <BRANCH>` so the journeys keep guarding the app, then
+     `node "${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.mjs" --project .` (it removes the tester's merged worktree and branch, and never
+     forces). Otherwise leave it unmerged and say so. Take its **Confusing** list to the owner in step 5 as things to look at.
    - It reports NOT RUN LIVE: say so in one line and carry on; the owner's try-out is then the only one.
 3b. **Whole-app sweep** (anything with a screen): some problems only show when screens are compared. Run the browser tests, then
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --project . --sweep`: it compares every measured screen (the same action named

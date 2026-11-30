@@ -57,8 +57,8 @@ Merge into the existing file if there is one; never drop existing entries. The k
 - allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, with three answers,
   the first recommended:
   1. **"Ask me only before risky actions" (recommended).** Everyday work runs without asking: the project's install, test,
-     typecheck, lint and build commands (only the exact install that restores what the lockfile says, as a rule with no `:*`: `Bash(npm ci)`, `Bash(pnpm install --frozen-lockfile)`, `Bash(yarn install --immutable)`, `Bash(pip install -r requirements.txt)` or the project's equivalent; the others as `Bash(<command>:*)`), the kit's own scripts (`Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/*":*)`,
-     with the real folder), and git's local steps: `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`,
+     typecheck, lint and build commands (only the exact install that restores what the lockfile says, as a rule with no `:*`: `Bash(npm ci)`, `Bash(pnpm install --frozen-lockfile)`, `Bash(yarn install --immutable)`, `Bash(pip install -r requirements.txt)` or the project's equivalent; the others as `Bash(<command>:*)`), the kit's own scripts (exactly the rules `node "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.mjs" --allow-rule`
+     prints: they name no version folder, so an update keeps them working), and git's local steps: `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`,
      `Bash(git add:*)`, `Bash(git commit:*)`, `Bash(git switch:*)`, `Bash(git worktree:*)`, `Bash(git merge:*)`, `Bash(git branch:*)`,
      `Bash(git rev-parse:*)`, `Bash(git ls-files:*)`, plus the same for PowerShell where the user has it. Pushing, adding or updating a package
      (even a plain `npm install <name>`) and everything else still asks. The kit's guards still question every risky command even when it is allowed (deleting
@@ -281,6 +281,7 @@ The starter-kit plugin decides which workflow to run for each request; nothing t
 # Records (read first, keep true)
 - Resuming? Read `HANDOFF.md`, then `PROJECT.md` (the master document), before anything else.
 - After real work, update `HANDOFF.md`, `PROJECT.md` and `CHANGELOG.md`. Describe only what was actually done and verified.
+- Write records with the Write or Edit tool, never a shell redirect (`cat >`, `>`).
 - A `ROADMAP.md` box is ticked only with `(merged <commit>)` and, per criterion, `→ test: <file>::<test name>`.
 - Every source file starts with a short comment saying what it is for; comment the WHY of non-obvious code.
 

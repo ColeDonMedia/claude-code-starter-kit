@@ -103,6 +103,7 @@ if (stale) {
     `"Covers-through: ${codeSha}".\n` +
     `2. PROJECT.md (the master document): update what exists now, the architecture map, any decisions made and why, known problems, and next steps.\n` +
     `3. CHANGELOG.md: add an entry for the work since the last entry, in plain words, with the commit.\n` +
+    `Write them with the Write or Edit tool, never a shell redirect (\`cat >\`, \`>\`): a redirect onto a file makes the safety guard stop and ask. ` +
     `Then commit the documents. Write only what is true, from the git history and the code you can see; never describe work that was not done.\n`;
 }
 if (road.problems.length) {

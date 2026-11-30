@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { switchedOff } from "../scripts/trust-lib.mjs";
-import { count, effortName, modelName, record, transcriptUsage } from "../scripts/flight-lib.mjs";
+import { count, effortName, modelName, progName, record, transcriptUsage } from "../scripts/flight-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
@@ -62,7 +62,7 @@ else if (ev === "PostToolUseFailure") {
   // The tool ran and failed (a failing test run, a missing file): not the same as being blocked by a guard. Names only.
   const ti = input.tool_input ?? {};
   Object.assign(e, { ev: "fail", tool: input.tool_name, id: input.tool_use_id });
-  if ((input.tool_name === "Bash" || input.tool_name === "PowerShell") && typeof ti.command === "string") e.prog = (ti.command.trim().match(/^[\w./\\:-]+/) ?? [""])[0].split(/[\\/]/).pop();
+  if ((input.tool_name === "Bash" || input.tool_name === "PowerShell") && typeof ti.command === "string") e.prog = progName(ti.command);
 }
 else if (ev === "PreToolUse" || ev === "PostToolUse") {
   const ti = input.tool_input ?? {};
@@ -89,8 +89,8 @@ else if (ev === "PreToolUse" || ev === "PostToolUse") {
     }
   }
   if ((input.tool_name === "Bash" || input.tool_name === "PowerShell") && typeof ti.command === "string") {
-    // the program only: the first word, never what follows it
-    e.prog = (ti.command.trim().match(/^[\w./\\:-]+/) ?? [""])[0].split(/[\\/]/).pop();
+    // the program only: the first word (or the command's shape), never what follows it
+    e.prog = progName(ti.command);
   }
 } else process.exit(0);
 

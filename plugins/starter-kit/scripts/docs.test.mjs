@@ -266,6 +266,29 @@ test("the feature command dispatches to a fresh conductor, keeps the old flow as
   assert.ok(!/\$ARGUMENTS/.test(flow), "a workflow file is read, not invoked: it has no $ARGUMENTS");
 });
 
+// Run audit 2026-11-30 (RA-2, RA-7): two real projects' logs showed each of these costing the owner clicks or losing work.
+test("the prompt fixes from the run audit stay in the instructions", () => {
+  const file = (...p) => readFileSync(join(PLUGIN, ...p), "utf8");
+  // One build at a time: the dispatcher has a line for the BUSY answer.
+  assert.match(file("commands", "feature.md"), /\*\*BUSY:\*\*[^\n]*never start a second build/);
+  // An agent's `cd` may not last to its next command, so a worktree is named in every command.
+  assert.match(file("agents", "implementer.md"), /name its path in every command/);
+  assert.match(file("agents", "reviewer.md"), /name it in EVERY command \(`git -C <path>/);
+  assert.match(file("procedures", "feature.md"), /name it in every command \(`git -C <path>`/);
+  for (const f of [["agents", "implementer.md"], ["agents", "reviewer.md"], ["procedures", "feature.md"]]) {
+    assert.doesNotMatch(file(...f), /`cd` into it/, `${f.join("/")} still tells an agent to change folder and carry on`);
+  }
+  // The user tester's worktree and branch are removed once its journeys are merged.
+  assert.match(file("commands", "accept.md"), /git merge --no-ff <BRANCH>`[\s\S]{0,300}cleanup\.mjs" --project \./);
+  // Setup writes the allow rules the doctor prints: they name no version folder, so an update does not bring the prompts back.
+  const init = file("commands", "init.md");
+  assert.match(init, /doctor\.mjs" --allow-rule/);
+  assert.doesNotMatch(init, /scripts\/\*":\*\)/, "a rule that names the scripts folder under a version stops matching after an update");
+  // Records are written with the file tools: a shell redirect onto a record makes the guard stop and ask.
+  assert.match(init, /Write records with the Write or Edit tool, never a shell redirect/);
+  assert.match(file("procedures", "feature.md"), /\*\*Write the records\*\* with the Write or Edit tool/);
+});
+
 // Found by the first live trial: a detailed request led Claude to skip the plan, and git had no author, so commits got a made-up name.
 test("a small app still gets a short plan, and setup takes the commit name from the GitHub account, never a personal email", () => {
   const spec = readFileSync(join(PLUGIN, "commands", "spec.md"), "utf8");

@@ -46,7 +46,9 @@ test("the state is kept outside the project, set field by field, and a new item 
   }
 });
 
-test("plan: start, resume the same item, leave another item alone, and run here when fresh context is off", () => {
+// One build at a time (2.29.12, run audit RA-7). Naming a second item used to answer START, and the first `--set item=` of that
+// build then erased the open item's resume record: two builds ran in one folder and the first lost its place.
+test("plan: start, resume the same item, never start a second item beside an open one, and run here when fresh context is off", () => {
   const r = repo();
   try {
     assert.deepEqual(plan(r.dir, "recipe search"), { action: "start", runIn: "conductor", other: null });
@@ -54,8 +56,9 @@ test("plan: start, resume the same item, leave another item alone, and run here 
     assert.equal(plan(r.dir, "the recipe search feature").action, "resume");
     assert.equal(plan(r.dir, "").action, "resume", "no feature named: resume what was cut off");
     const other = plan(r.dir, "card payments checkout");
-    assert.equal(other.action, "start");
+    assert.equal(other.action, "busy", "a second item must not start while another is open");
     assert.match(other.other.item, /Recipe search/);
+    assert.match(readState(r.dir).item, /Recipe search/, "asking never touches the open item's record");
     assert.equal(plan(r.dir, "recipe search", { freshContext: false }).runIn, "here");
     setFields(r.dir, ["stage=done"]);
     assert.equal(plan(r.dir, "recipe search").action, "start");
@@ -112,7 +115,16 @@ test("the command line: --plan prints one decision, a project switch keeps the o
     assert.match(run("--plan", "--feature", "recipe search").stdout, /^START — RUN IN conductor/);
     run("--set", "item=Recipe search", "stage=merge");
     assert.match(run("--plan", "--feature", "recipe search").stdout, /^RESUME at merge \("Recipe search"\) — RUN IN conductor/);
-    assert.match(run("--plan", "--feature", "dark mode").stdout, /NOTE: "Recipe search" was cut off at merge/);
+    run("--set", "branch=feature/search", "question=Which sort order?");
+    const busy = run("--plan", "--feature", "dark mode");
+    assert.equal(busy.status, 0);
+    assert.match(busy.stdout, /^BUSY — "Recipe search" is still open at merge \(branch feature\/search, last step [^)]*ago\)/);
+    assert.doesNotMatch(busy.stdout, /^(START|RESUME)/m, "one decision, and it is not to start");
+    assert.match(busy.stdout, /--plan again without --feature/, "says how to finish the open one first");
+    assert.match(busy.stdout, /Waiting for the owner: Which sort order\?/);
+    assert.match(busy.stdout, /another session may be building it/, "its last step was seconds ago");
+    assert.match(busy.stdout, /abandoned[^\n]*--clear/);
+    assert.match(run("--plan", "--feature", "recipe search").stdout, /^RESUME at merge/, "the open item's record is untouched");
     mkdirSync(join(r.dir, ".claude"), { recursive: true });
     writeFileSync(join(r.dir, ".claude", "kit.json"), JSON.stringify({ freshContext: false }));
     assert.match(run("--plan").stdout, /RUN HERE/);

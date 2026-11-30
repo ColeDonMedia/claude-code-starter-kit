@@ -36,7 +36,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
 | Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
-| Run audit | 2.29.11 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review) (CHANGELOG). Owner said yes on 2026-11-30 to RA-2, RA-7 and D20 (RA-6): build next, in that order. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
+| Run audit | 2.29.12 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review); RA-2 and RA-7, the smaller prompt causes (2.29.12) (CHANGELOG). Owner said yes on 2026-11-30 to D20 (RA-6): build next. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -732,9 +732,10 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
 
 - **[Done] RA-1.** The `foreach` header is not a command (2.29.9, `shell-lib.mjs`, fuzz round 9). The same replay through the
   fixed guard: no command-unknown question left in either project; one project's guard waits fall from 31.6 to 21.0 hours.
-- **RA-2. Records written with a heredoc.** `.md` and `.json` count as code, so `cat > HANDOFF.md <<EOF` asks from the second
-  session on. Cheapest fix: the session note and the conductor tell agents to write records with the file tools (the file
-  guard already covers those). Instructions only; costs words in the note (limit 480).
+- **[Done] RA-2. Records written with a heredoc** (2.29.12). `.md` and `.json` count as code, so `cat > HANDOFF.md <<EOF`
+  asks from the second session on. The CLAUDE.md template ("Records"), the build procedure and the records gate's message
+  now say: the Write or Edit tool, never a shell redirect. Not in the session note (474 of 480 words, no room). A project
+  set up earlier gets the line when setup runs again. Carried to RA-6: a refused redirect should name the file tools.
 - **RA-3. The session's temporary folder.** Deletes, copies and `>` there ask like anywhere else. An exemption for the OS
   temp folder changes what the guard protects (a project can live there); needs a decision and a test list first.
 - **RA-4. `curl … | node -e`.** Asks as download-and-run. Inline code can run what it reads, so an exemption needs the code
@@ -746,9 +747,16 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
   really saved a way back from is allowed and listed for the milestone; every other question becomes a refusal with its
   reason, so the agent picks another way instead of waiting. Needs RA-8 first. Today's stopgap is `guardAllow` per project,
   the owner's to approve.
-- **RA-7. Smaller prompt causes from the same audit, not built:** the kit's allow rule names a version folder and stops
-  matching after an update; agents `cd` instead of `git -C` and full paths; two builds at once in one folder; scratch worktrees
-  left behind; flight logs named only by a hash.
+- **[Done] RA-7. Smaller prompt causes from the same audit** (2.29.12). (1) The kit's allow rule named a version folder and
+  stopped matching after an update: `doctor.mjs --allow-rule` prints rules with no version (`kitAllowRules`), setup adds
+  those, the doctor notes an old one, and the session note asks the owner once per version before replacing it. (2) Agents
+  name the worktree in every command instead of a `cd` first. No allow rule for `git -C` was added: `Bash(git -C:*)` would
+  also allow a push. (3) One build at a time: `build-state.mjs --plan` answers BUSY when another item is open (a second
+  state per item was judged too big). (4) The user tester's merged worktree is cleaned up. (5) The flight log names a
+  command's shape when it has no first word (`progName`). **Not built:** flight logs are still named only by a hash (an
+  index would hold paths, against the log's own rule). **Not verified:** how Claude Code matches the new rules (a star
+  right after the folder name, backslashes in a rule); whether `git -C` commands run without a prompt; that an agent's
+  `cd` is lost between commands (from memory, not looked up).
 - **[Done] RA-8. The question promised a snapshot that was not always saved** (2.29.10). The snapshot hook now runs before
   the safety guard, reads git commands with the guard's own reader (`gitRisk` in `shell-lib.mjs`), saves in the folder git
   really runs in (`-C`, a `cd` first, the worktree being removed) and leaves a receipt per command (`receipts/` in the

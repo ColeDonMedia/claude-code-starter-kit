@@ -66,12 +66,30 @@ export function setFields(root, pairs) {
 }
 
 // What the dispatcher does next: start or resume, and whether the workflow runs in a fresh conductor or in the main conversation.
+// One build at a time: there is one state per project, and a new item's first --set starts it afresh, so starting a second item
+// beside an open one would erase the open one's resume record (and two builds would share one checkout). That answer is "busy".
 export function plan(root, feature = "", { freshContext = true } = {}) {
   const s = readState(root);
   const runIn = freshContext === false ? "here" : "conductor";
   const open = s && s.stage !== "done" && s.item ? s : null;
   if (open && (!feature || sameItem(open.item, feature))) return { action: "resume", stage: open.stage ?? "brief", item: open.item, runIn };
-  return { action: "start", runIn, other: open };
+  return { action: open ? "busy" : "start", runIn, other: open };
+}
+
+const RECENT_MINUTES = 30; // a last step this fresh may be another session still building
+// What --plan prints when another item is open: finish that one first, and how.
+export function busyText(open, feature = "", now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - Date.parse(open.updated ?? "")) / 60000));
+  const some = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  const ago = Number.isFinite(minutes) ? (minutes < 120 ? some(minutes, "minute") : some(Math.round(minutes / 60), "hour")) : "at an unknown time";
+  const out = [
+    `BUSY — "${open.item}" is still open at ${open.stage ?? "brief"} (${open.branch ? `branch ${open.branch}, ` : ""}last step ${ago}). One build at a time: starting ${feature ? `"${feature}"` : "another item"} now would erase its resume record.`,
+    "Finish it first: run --plan again without --feature and do what it prints. Build the new item after it.",
+  ];
+  if (open.question) out.push(`Waiting for the owner: ${open.question}`);
+  if (Number.isFinite(minutes) && minutes < RECENT_MINUTES) out.push("Its last step was minutes ago, so another session may be building it right now: if one is, stop and tell the owner.");
+  out.push("Only when the owner says it is abandoned: --clear, then --plan again.");
+  return out.join("\n");
 }
 
 const git = (cwd, ...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -144,8 +162,8 @@ if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === resolve(fileUR
         /* defaults */
       }
       const p = plan(root, get("--feature") ?? "", { freshContext: cfg.freshContext });
-      console.log(`${p.action === "resume" ? `RESUME at ${p.stage} ("${p.item}")` : "START"} — RUN ${p.runIn === "here" ? "HERE" : "IN conductor"}`);
-      if (p.other) console.log(`NOTE: "${p.other.item}" was cut off at ${p.other.stage}${p.other.branch ? ` (branch ${p.other.branch})` : ""}; it stays where it is. Tell the owner.`);
+      if (p.action === "busy") console.log(busyText(p.other, get("--feature") ?? ""));
+      else console.log(`${p.action === "resume" ? `RESUME at ${p.stage} ("${p.item}")` : "START"} — RUN ${p.runIn === "here" ? "HERE" : "IN conductor"}`);
     } else if (a.includes("--resume")) console.log(resumeBrief(root));
     else console.log("Use --set key=value ..., --show, --clear, --plan [--feature text] or --resume.");
   } catch (e) {

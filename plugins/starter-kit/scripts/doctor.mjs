@@ -7,6 +7,7 @@
 //   - the project is set up (CLAUDE.md marker) and carries the tripwire that notices when hooks are not running
 // Run: node doctor.mjs [--project <dir>] [--json]. Exit 1 when something is wrong.
 //      node doctor.mjs --project <dir> --plugins   which other plugins load into every session here (read only)
+//      node doctor.mjs --allow-rule                the permission rules that let the kit's scripts run without asking
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,7 +24,58 @@ export const CREDENTIAL_DENY = ["Read(./.env)", "Read(./.env.*)", "Read(./**/.en
   "Read(./**/*.p12)", "Read(./**/*.pfx)", "Read(./**/*.keystore)", "Read(./**/*.jks)", "Read(./**/*.tfstate)", "Read(./**/*.tfstate.backup)",
   "Read(./**/*service-account*.json)", "Read(./**/*serviceAccount*.json)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.azure/**)", "Read(~/.config/gcloud/**)", "Read(~/.gnupg/**)", "Read(~/.kube/**)", "Read(~/.docker/config.json)", "Read(~/.git-credentials)", "Read(~/.config/gh/**)", "Read(~/.npmrc)", "Read(~/.pypirc)", "Read(~/.netrc)", "Read(~/.claude/.credentials.json)", "Edit(~/.bashrc)", "Edit(~/.zshrc)", "Edit(~/.profile)"];
 
-export async function diagnose(project) {
+// The allow rules that let the kit's own scripts run without a permission prompt (setup adds them when the owner chooses
+// "ask me only before risky actions"). They name the kit's folder WITHOUT its version folder: a rule that named
+// ".../starter-kit/2.29.4/scripts" stopped matching at the next update, and every kit script asked again. A rule matches the
+// command's text, so on Windows there is one per way of writing the path. The backslash form has no separator before the star:
+// a backslash right before a star could be read as an escaped star. Plain text work only: the folder is never read.
+const VERSION_DIR = /^\d+\.\d+\.\d+/;
+const installParts = (pluginRoot) => {
+  const parts = String(pluginRoot).replace(/[\\/]+$/, "").split(/[\\/]/);
+  const version = VERSION_DIR.test(parts[parts.length - 1] ?? "") ? parts.pop() : null;
+  return { parts, version };
+};
+export function kitAllowRules(pluginRoot = PLUGIN, platform = process.platform) {
+  const { parts } = installParts(pluginRoot);
+  const slash = parts.join("/");
+  if (platform !== "win32") return [`Bash(node "${slash}/*)`];
+  const back = parts.join("\\");
+  const drive = /^([A-Za-z]):\/(.*)$/.exec(slash);
+  const bash = [`${back}*`, `${slash}/*`, ...(drive ? [`/${drive[1].toLowerCase()}/${drive[2]}/*`] : [])];
+  return [...bash.map((p) => `Bash(node "${p})`), ...[`${back}*`, `${slash}/*`].map((p) => `PowerShell(node "${p})`)];
+}
+
+// Allow rules in this project's settings that name a version folder of the kit: each stops matching when the kit updates.
+// `fresh` says the version-free rules are already there too, so nothing will ask and an old rule is only clutter.
+export function staleAllowRules(project, pluginRoot = PLUGIN) {
+  const { parts, version: running } = installParts(pluginRoot);
+  const found = { running, rules: [], versions: [], fresh: false };
+  if (!running || parts.length < 2) return found; // a plain clone has no version folder to compare with
+  const norm = (s) => String(s).replace(/\\+/g, "/").toLowerCase();
+  const tail = norm(parts.slice(-2).join("/")); // <marketplace>/<plugin>: the same however the start of the path is written
+  for (const f of ["settings.json", "settings.local.json"]) {
+    let allow;
+    try {
+      allow = JSON.parse(readFileSync(join(project, ".claude", f), "utf8"))?.permissions?.allow;
+    } catch {
+      continue; // no such file, or not JSON
+    }
+    for (const rule of Array.isArray(allow) ? allow : []) {
+      if (typeof rule !== "string") continue;
+      const at = norm(rule).indexOf(`${tail}`);
+      if (at < 0) continue;
+      const rest = norm(rule).slice(at + tail.length);
+      const v = /^\/(\d+\.\d+\.\d+[\w.-]*)\//.exec(rest)?.[1];
+      if (v) {
+        found.rules.push(rule);
+        if (!found.versions.includes(v)) found.versions.push(v);
+      } else if (/^\/?\*/.test(rest)) found.fresh = true;
+    }
+  }
+  return found;
+}
+
+export async function diagnose(project, installed = PLUGIN) {
   const checks = [];
   const ok = (name, detail) => checks.push({ ok: true, name, detail });
   const bad = (name, detail, fix) => checks.push({ ok: false, name, detail, fix });
@@ -118,6 +170,9 @@ export async function diagnose(project) {
     if (!want.length) ok("Credential files", "Claude's file tools may not read SSH, cloud or registry keys in your home folder");
     else info("Credential files", `${want.length} of ${CREDENTIAL_DENY.length} deny rules for credential files are missing (${want.slice(0, 3).join(", ")}${want.length > 3 ? " ..." : ""}): run the kit's setup again to add them`);
   }
+  // A permission rule that names the kit's version folder works until the next update, then every kit script asks again.
+  const old = staleAllowRules(project, installed);
+  if (old.rules.length && !old.fresh) info("Allow rules", `${old.rules.length} permission rule(s) for the kit's scripts name a version folder (${old.versions.join(", ")}), so they stop matching when the kit updates and its scripts ask for permission again. With the owner's yes, replace them with the rules \`node doctor.mjs --allow-rule\` prints.`);
   return { version, checks, healthy: checks.every((c) => c.ok !== false) };
 }
 
@@ -154,6 +209,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const project = resolve(a.includes("--project") ? a[a.indexOf("--project") + 1] : ".");
   if (a.includes("--plugins")) {
     console.log(pluginReport(project));
+    process.exit(0);
+  }
+  if (a.includes("--allow-rule")) {
+    console.log('For "permissions.allow" in the project\'s .claude/settings.json. Each line below is one JSON string, ready to paste; they let the kit\'s own scripts run without asking, on this and later versions:');
+    for (const r of kitAllowRules()) console.log(JSON.stringify(r));
     process.exit(0);
   }
   const r = await diagnose(project);

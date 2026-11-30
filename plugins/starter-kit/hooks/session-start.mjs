@@ -19,6 +19,7 @@ import { checkpointStatus } from "../scripts/checkpoint.mjs";
 import { stallStatus } from "../scripts/flight-report.mjs";
 import { readLog } from "../scripts/flight-lib.mjs";
 import { cutOffLine } from "../scripts/build-state.mjs";
+import { staleAllowRules } from "../scripts/doctor.mjs";
 import { projectRoot, staleProjectDir } from "../scripts/project-root.mjs";
 
 // The commands and agents call the kit's helper scripts "${CLAUDE_PLUGIN_ROOT}/scripts/…", which Claude Code fills in when it
@@ -268,6 +269,21 @@ if (roadmap && /haiku/i.test(sessionModel)) {
 // Fable costs about twice Opus: right for planning a big app or a hard problem, rarely needed for the build itself.
 if (roadmap && /fable|mythos/i.test(sessionModel) && /^[-*] \[ \] /m.test(roadmap)) {
   sayOnce("fable", "MODEL: this conversation runs on Fable, about twice the usage of Opus. Fine for planning or a hard problem; suggest once, in one plain sentence, that the owner uses Opus for building the roadmap.");
+}
+
+// Setup once wrote permission rules that named the kit's version folder, so after an update every kit script asks again. Said
+// once per version, and only in a real hook run (Claude Code sets CLAUDE_PLUGIN_ROOT, which names the version that runs). The
+// rules are the owner's: the session asks before it changes one.
+try {
+  const stale = process.env.CLAUDE_PLUGIN_ROOT ? staleAllowRules(root, process.env.CLAUDE_PLUGIN_ROOT) : null;
+  if (stale?.rules.length && !stale.fresh && !stale.versions.includes(stale.running)) {
+    sayOnce(
+      `allow-${stale.running}`,
+      `ALLOW RULES: this project's permission rules for the kit's own scripts name version ${stale.versions.join(", ")} of the kit, and ${stale.running} runs now, so every kit script asks for permission again. Ask the owner once, in plain words, whether to replace them; on a yes, put the rules that node "${SCRIPTS}/doctor.mjs" --allow-rule prints in place of the old ones (.claude/settings.json or settings.local.json, wherever they are); they name no version, so the next update keeps them working.`,
+    );
+  }
+} catch {
+  /* never let this break session start */
 }
 
 // A project being built with no size on record: the plan never asked how many people it is for (projects planned before 2.13).

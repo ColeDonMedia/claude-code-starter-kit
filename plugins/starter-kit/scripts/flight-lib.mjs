@@ -66,6 +66,17 @@ export function transcriptUsage(path) {
   return { model: modelName(model), ...sum };
 }
 
+// The program a shell command starts: its first bare word, without the folder. A command that starts with anything else is
+// logged by its shape only (`& "…"` is ":call", a quoted program ":string", `$x` ":var", `[Type]::…` ":type", `(…)` or `{…}`
+// ":expr"), never by its text: a quoted path can hold a user name, and what follows the first word is never read at all.
+export function progName(command) {
+  const c = typeof command === "string" ? command.trim() : "";
+  const word = (c.match(/^[\w./\\:-]+/) ?? [""])[0].split(/[\\/]/).pop();
+  if (word) return word;
+  const shape = { "&": ":call", '"': ":string", "'": ":string", $: ":var", "[": ":type", "(": ":expr", "{": ":expr" };
+  return shape[c[0]] ?? "";
+}
+
 // Keep only harmless fields. Anything not on this list is dropped.
 export function sanitize(e) {
   const out = { t: e.t ?? new Date().toISOString() };

@@ -17,6 +17,7 @@ Build this in isolation and merge it when it's proven: $ARGUMENTS
    acceptance criteria: `/starter-kit:spec` first. A big codebase not yet mapped: `/starter-kit:onboard` first. No "Commands" in
    CLAUDE.md: suggest `/starter-kit:init` and stop. MAIN is the current branch, BASE its tip (`git rev-parse HEAD`).
 2. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/build-state.mjs" --project . --plan --feature "<the feature>"`.
+   **BUSY:** another item is still open. Do what it prints (finish that one first, or tell the owner); never start a second build beside it.
 3. **RUN IN conductor:** launch the `conductor` agent with the feature, MAIN, BASE and START or RESUME as printed, on the model and
    effort `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" --project . --role conductor --feature "<the feature>"` prints. Then:
    MERGED: tell the owner in plain words what works and how to see it, then the PROGRESS line as printed, run `/starter-kit:accept` if NEXT says a milestone finished,

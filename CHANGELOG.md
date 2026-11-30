@@ -4,6 +4,32 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.12] — 2026-11-30
+Smaller causes of permission prompts and lost work from the same run audit (RA-2 and RA-7). Failing tests first.
+- **The kit's own scripts keep running without a prompt after an update.** Setup used to write a permission rule that named
+  the kit's version folder, so the first update made every kit script ask again, in every project. The rules now name the
+  kit's folder without a version: `node doctor.mjs --allow-rule` prints them (on Windows one per way of writing the path,
+  for Bash and PowerShell), and setup adds exactly those. The doctor notes an old rule. The session note says once per
+  version that the old rule stopped matching and asks the owner before anything is replaced: permission rules are theirs.
+- **One build at a time.** There is one resume record per project, and starting a second item erased the first one's.
+  `build-state.mjs --plan --feature "<other item>"` now answers BUSY: which item is open, at which step, how long ago, the
+  owner's open question when there is one, and how to finish it first. It replaces START plus a NOTE line; the two
+  `build-state.test.mjs` assertions for that were changed on purpose.
+- **Agents name the worktree in every command** (`git -C <path>`, `--project <path>`, full file paths, or
+  `cd <path> && <command>` on one line) instead of changing folder first: a `cd` on its own may not last to an agent's next
+  command, which then runs in the main checkout. Builder, reviewer and the build procedure say so.
+- **The user tester's worktree is cleaned up** once its journeys are merged (`cleanup.mjs`, which never forces).
+- **Records are written with the file tools.** `cat > HANDOFF.md` made the safety guard stop and ask. The CLAUDE.md
+  template, the build procedure and the records gate's message now say: the Write or Edit tool, never a shell redirect.
+  Not in the session note, which has no room left (474 of 480 words).
+- **The flight log names a command's shape when it has no first word.** `& "…"` was logged as an empty program; it is now
+  `:call` (also `:string`, `:var`, `:type`, `:expr`). Never the text: a quoted path can hold a user name.
+- **No guard decision changed**, so no fuzz entries were added.
+- **Not built:** flight logs are still named only by a hash (the log's rule is "never paths", and an index would hold them).
+- **Not verified:** no live run. Whether Claude Code matches the new rules as written (a star right after the folder name,
+  backslashes inside a rule) and whether `git -C` commands run without a prompt are both untried. A project set up before
+  this version gets the new rules and the new Records line only when setup runs again or the owner says yes to the note.
+
 ## [2.29.11] — 2026-11-30
 An independent review of 2.29.10 found six cases where the guard's question still said "saved first" about something the
 snapshot did not hold. A failing test first for each (`delete-guard.test.mjs`).

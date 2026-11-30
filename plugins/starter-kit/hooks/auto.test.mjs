@@ -356,6 +356,89 @@ test("push-gate: another repository is judged by its own set-up, and a CLAUDE.md
   }
 });
 
+// ---------- 2.29.7: what 2.29.6 left open ----------
+// GIT_DIR=, --git-dir, --work-tree and a `cd` to a folder held in a variable all point git somewhere the gate did not look,
+// and the gate then judged the session's own folder. Now a variable the hook can read is read; anything else is blocked with
+// a request to write the folder out.
+const gateEnv = (s, command, env, extra = {}) =>
+  spawnSync("node", [GATE], { input: JSON.stringify({ ...bash(command), cwd: s.dir, ...extra }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: s.dir, ...env } });
+
+test("push-gate: a command that points git at a folder the gate cannot read is blocked and asked to name the folder", () => {
+  const s = sandbox();
+  const plain = sandbox();
+  try {
+    scanned(s);
+    for (const c of [
+      "GIT_DIR=/elsewhere/.git git push",
+      "export GIT_WORK_TREE=/elsewhere && git push",
+      "git --git-dir=.git push",
+      "git --work-tree . push",
+      "cd $KIT_T_NOT_SET && git push",
+      "git -C $KIT_T_NOT_SET push",
+      "cd - && git push",
+      "pushd .claude && popd && git push",
+    ]) {
+      const r = gateEnv(s, c, {});
+      assert.equal(r.status, 2, c);
+      assert.match(r.stderr, /write the folder out/, c);
+    }
+    assert.equal(gateEnv(s, "$env:GIT_DIR='C:/elsewhere/.git'; git push", {}, { tool_name: "PowerShell" }).status, 2);
+    assert.equal(gateEnv(s, "git push", {}).status, 0, "the same push, plainly written, is the scanned commit");
+    plain.initRepo();
+    assert.equal(gateEnv(plain, "GIT_DIR=/elsewhere/.git git push", {}).status, 0, "not set up with the kit: nothing to gate");
+  } finally {
+    s.cleanup();
+    plain.cleanup();
+  }
+});
+
+test("push-gate: a folder held in a variable the hook can read is followed", () => {
+  const s = sandbox();
+  try {
+    scanned(s);
+    const wt = worktreeOf(s, "feat-6");
+    const env = { KIT_T_WT: wt.replace(/\\/g, "/") };
+    assert.equal(gateEnv(s, "cd $KIT_T_WT && git push", env).status, 0, "still the commit that was scanned");
+    assert.equal(gateEnv(s, 'cd "$(git rev-parse --show-toplevel)" && git push', env).status, 0, "the top of the same repository");
+    commitIn(s, wt, "new.txt");
+    for (const c of ["cd $KIT_T_WT && git push", "cd ${KIT_T_WT} && git push", "git -C $KIT_T_WT push", "w=$KIT_T_WT; cd $w && git push"])
+      assert.equal(gateEnv(s, c, env).status, 2, c);
+    assert.equal(gateEnv(s, "Set-Location $env:KIT_T_WT; git push", env, { tool_name: "PowerShell" }).status, 2);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("push-gate: push --tags and a second remote are judged against what that remote already has", () => {
+  const s = sandbox();
+  const origin = sandbox();
+  const backup = sandbox();
+  try {
+    scanned(s);
+    origin.git("init", "-q", "--bare");
+    backup.git("init", "-q", "--bare");
+    s.git("remote", "add", "origin", origin.dir);
+    s.git("remote", "add", "backup", backup.dir);
+    const wt = worktreeOf(s, "feat-7");
+    commitIn(s, wt, "new.txt");
+    s.git("tag", "v7", "feat-7");
+    assert.equal(s.git("push", "-q", "origin", "main", "feat-7", "v7").status, 0);
+    for (const c of ["git push --tags", "git push origin --tags", "git push --all origin", "git push origin v7"])
+      assert.equal(gateAt(s, c, s.dir).status, 0, `${c}: origin already has every commit it would send`);
+    for (const c of ["git push backup --tags", "git push --all backup", "git push backup v7", `git push "${backup.dir.replace(/\\/g, "/")}" v7`])
+      assert.equal(gateAt(s, c, s.dir).status, 2, `${c}: the second remote has none of it`);
+    s.git("tag", "v8", "feat-7~0");
+    commitIn(s, wt, "more.txt");
+    s.git("tag", "v9", "feat-7");
+    assert.equal(gateAt(s, "git push --tags", s.dir).status, 2, "a new tag on a commit that was never scanned");
+    assert.equal(gateAt(s, "git push origin main --tags", s.dir).status, 2);
+  } finally {
+    s.cleanup();
+    origin.cleanup();
+    backup.cleanup();
+  }
+});
+
 test("push-gate: bad input never blocks", () => {
   const r = spawnSync("node", [GATE], { input: "garbage", encoding: "utf8" });
   assert.equal(r.status, 0);

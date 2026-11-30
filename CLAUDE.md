@@ -66,6 +66,7 @@ the owner's trial runs in a normal session (`docs/trials.md`) and by the hook ca
 - Commands, agents and the session note refer to the kit's scripts as `${CLAUDE_PLUGIN_ROOT}/scripts/…`; never a personal path.
 - Run all tests after any change: `node --test plugins/starter-kit/hooks/*.test.mjs plugins/starter-kit/scripts/*.test.mjs`,
   and the hook tests again through the merged runner: `KIT_VIA_GATE=1 node --test plugins/starter-kit/hooks/*.test.mjs`.
+  Then the speed benchmark alone, with nothing else running: `node --test plugins/starter-kit/hooks/bench/gate-speed.bench.mjs`.
   Add a test for every bug you fix.
 - The session note in `hooks/session-start.mjs` is how Claude learns which command to run; a new command must be routed there.
 - MODEL RULE: models are chosen in one place, `scripts/model-route.mjs`. Agent files carry its starting models (a test compares

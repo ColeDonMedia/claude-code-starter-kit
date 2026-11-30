@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +158,19 @@ test("a renamed long file is not a new file: only what the change added to it co
   assert.match(text, /LONG FILE src\/new-grown\.js is now 5\d\d lines long \(\+60 in this change\)/, "growth is measured against the old name");
   assert.doesNotMatch(text, /NOT REFERENCED/, "a file nobody imported before the move is not this change's problem");
   assert.equal(out.weight.newFiles, 0);
+});
+
+test("a file moved with a plain mv, not yet staged, is a rename too, and the real index is left alone", () => {
+  const vals = (n, from = 0) => Array.from({ length: n }, (_, i) => `export const v${from + i} = ${i};`).join("\n");
+  const r = repo({ "src/old-name.js": `// Moved.\n${vals(450)}\n` });
+  renameSync(join(r.dir, "src", "old-name.js"), join(r.dir, "src", "new-name.js"));
+  r.put("src/app.js", 'import { total } from "./money.js";\nimport { v1 } from "./new-name.js";\nexport const run = () => total([v1]);\n');
+  const before = r.g("status", "--porcelain").stdout;
+  const out = r.check();
+  const text = out.checks.map((c) => `${c.kind} ${c.text}`).join("\n");
+  assert.doesNotMatch(text, /new-name\.js/, "a move alone is nothing to report, staged or not");
+  assert.equal(out.weight.newFiles, 0);
+  assert.equal(r.g("status", "--porcelain").stdout, before, "nothing was staged by the check");
 });
 
 test("only what the change added is judged: old problems are not this change's", () => {

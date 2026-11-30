@@ -36,6 +36,9 @@ jobs:
         run: node --test plugins/starter-kit/hooks/*.test.mjs
         env:
           KIT_VIA_GATE: "1"
+      # Timing on its own, after the suite, so the rest of the tests cannot slow it down (2.29.7).
+      - name: merged hook speed
+        run: node --test plugins/starter-kit/hooks/bench/gate-speed.bench.mjs
       # 2.21.0 shipped a test that passed on a slow computer and failed on fast ones. Every test file this push adds or changes
       # runs three more times here, so a test that passes only by luck or timing fails before anyone receives the release.
       - name: new and changed tests, three more times

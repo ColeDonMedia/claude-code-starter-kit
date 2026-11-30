@@ -8,7 +8,8 @@
 // needed?" is asked of a number. Pattern matching, not proof of good design: it cannot see a clumsy structure, only its litter.
 //   node lean-check.mjs --project <dir> --base <commit> [--json]      exit 0 nothing blocks, 1 something blocks, 2 bad usage
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addedLines } from "./dup-check.mjs";
@@ -135,16 +136,41 @@ const ENTRY_NAME = /^(index|main|app|server|cli|setup|conftest|__init__|manage|m
 const ENTRY_DIR = /(^|\/)(pages|routes|app|api|migrations|scripts|bin|public|e2e|functions|commands|tasks|seeds?)\//i;
 const IMPORTED_BY_PATH = new Set(["js", "py", "rs"]);
 
+// A moved file is the old file under a new name (audit 6): new name -> the name it had at the base commit. Git sees a rename
+// only between files it knows, so a plain `mv` not yet staged looked like a new file (2.29.7). New files are therefore marked
+// "intent to add" in a COPY of the index (GIT_INDEX_FILE, outside the project): the real index is never touched.
+function renames(project, base) {
+  const map = new Map();
+  const diff = ["-C", project, "diff", "-M", "--name-status", "--diff-filter=R", "-z", base, "--"];
+  const opts = { encoding: "utf8", maxBuffer: 1 << 28 };
+  const untracked = (git(project, "ls-files", "--others", "--exclude-standard", "-z").stdout ?? "").split("\0").filter(Boolean);
+  let out = "";
+  if (!untracked.length) out = spawnSync("git", diff, opts).stdout ?? "";
+  else {
+    const tmp = mkdtempSync(join(tmpdir(), "lean-index-"));
+    try {
+      const index = join(tmp, "index");
+      const real = resolve(project, (git(project, "rev-parse", "--git-path", "index").stdout ?? "").trim());
+      if (existsSync(real)) copyFileSync(real, index);
+      const env = { ...process.env, GIT_INDEX_FILE: index };
+      spawnSync("git", ["-C", project, "add", "-N", "--pathspec-from-file=-", "--pathspec-file-nul"], { ...opts, env, input: untracked.join("\0") });
+      out = spawnSync("git", diff, { ...opts, env }).stdout ?? "";
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  const parts = out.split("\0");
+  for (let i = 0; i + 2 < parts.length; i += 3) map.set(parts[i + 2], parts[i + 1]);
+  return map;
+}
+
 export function run(project, { base } = {}) {
   project = resolve(project);
   const added = addedLines(project, base);
   const blocking = [];
   const checks = [];
   const weight = { files: 0, added: 0, removed: 0, testLines: 0, codeLines: 0, newFiles: 0, newDependencies: 0 };
-  // A moved file is the old file under a new name (audit 6): new name -> the name it had at the base commit.
-  const movedFrom = new Map();
-  const moved = (git(project, "diff", "-M", "--name-status", "--diff-filter=R", "-z", base, "--").stdout ?? "").split("\0");
-  for (let i = 0; i + 2 < moved.length; i += 3) movedFrom.set(moved[i + 2], moved[i + 1]);
+  const movedFrom = renames(project, base);
   for (const [file, set] of added) {
     const abs = join(project, file);
     if (!existsSync(abs) || !statSync(abs).isFile()) continue;

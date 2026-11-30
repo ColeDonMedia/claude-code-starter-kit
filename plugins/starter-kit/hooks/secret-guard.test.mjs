@@ -350,6 +350,81 @@ test("file names are read from the folder the command runs in, and a broad add l
   }
 });
 
+// ---------- 2.29.7: what 2.29.6 left open ----------
+test("a command that points git at a folder the guard cannot read is refused and asked to name the folder", () => {
+  const r = repo();
+  try {
+    const main = { cwd: r.dir };
+    for (const c of [
+      "GIT_DIR=/elsewhere/.git git commit -m x",
+      "git --git-dir=/elsewhere/.git push",
+      "git --work-tree=/elsewhere add .",
+      "GIT_INDEX_FILE=/elsewhere/index git commit -m x",
+      "cd $KIT_T_NOT_SET && git commit -m x",
+      "cd - && git push",
+      "git -C $KIT_T_NOT_SET push",
+    ]) {
+      const d = guard(c, r.dir, {}, main);
+      assert.equal(d.decision, "deny", c);
+      assert.match(d.reason, /write the folder out/, c);
+    }
+    assert.equal(guard("$env:GIT_DIR = 'C:/elsewhere/.git'; git commit -m x", r.dir, {}, { cwd: r.dir, tool_name: "PowerShell" }).decision, "deny");
+    assert.equal(guard("git commit -m x", r.dir, {}, main).decision, "allow", "the same commit, plainly written, has nothing in it");
+    assert.equal(guard("GIT_DIR=/elsewhere/.git git status", r.dir, {}, main).decision, "allow", "nothing is sent");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a folder held in a variable the guard can read is followed", () => {
+  const r = repo();
+  try {
+    const wt = worktree(r, "feat-6");
+    writeFileSync(join(wt, "leak.js"), `const k = "${FAKE.anthropic}";\n`);
+    r.g("-C", wt, "add", "leak.js");
+    const env = { KIT_T_WT: wt.replace(/\\/g, "/") };
+    for (const c of ["cd $KIT_T_WT && git commit -m x", "cd ${KIT_T_WT} && git commit -m x", "git -C $KIT_T_WT commit -m x"])
+      assert.equal(guard(c, r.dir, env, { cwd: r.dir }).decision, "deny", c);
+    assert.equal(guard("Set-Location $env:KIT_T_WT; git commit -m x", r.dir, env, { cwd: r.dir, tool_name: "PowerShell" }).decision, "deny");
+    assert.equal(guard('cd "$(git rev-parse --show-toplevel)" && git commit -m x', r.dir, env, { cwd: wt }).decision, "deny", "the top of the worktree the command runs in");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("push --tags and a second remote: what that remote does not have yet is scanned", () => {
+  const r = repo();
+  const origin = realpathSync(mkdtempSync(join(tmpdir(), "secret-origin-")));
+  const backup = realpathSync(mkdtempSync(join(tmpdir(), "secret-backup-")));
+  try {
+    spawnSync("git", ["init", "-q", "--bare"], { cwd: origin });
+    spawnSync("git", ["init", "-q", "--bare"], { cwd: backup });
+    r.g("remote", "add", "origin", origin);
+    r.g("remote", "add", "backup", backup);
+    r.g("checkout", "-q", "-b", "feat-7");
+    r.put("keys.js", `const k = "${FAKE.github}";\n`);
+    r.g("add", "keys.js");
+    r.g("commit", "-q", "-m", "add key");
+    r.g("tag", "v7");
+    r.g("checkout", "-q", "main");
+    assert.equal(r.g("push", "-q", "origin", "main", "feat-7", "v7").status, 0);
+    r.g("branch", "-q", "--set-upstream-to=origin/main", "main");
+    const main = { cwd: r.dir };
+    for (const c of ["git push", "git push --tags", "git push origin feat-7", "git push --all origin"])
+      assert.equal(guard(c, r.dir, {}, main).decision, "allow", `${c}: origin already has the key, nothing new leaves`);
+    for (const c of ["git push backup feat-7", "git push --all backup", "git push backup --tags", "git push backup v7", `git push "${backup.replace(/\\/g, "/")}" v7`])
+      assert.equal(guard(c, r.dir, {}, main).decision, "deny", `${c}: the second remote has never seen the key`);
+    r.g("tag", "-d", "v7");
+    r.g("tag", "v8", "feat-7");
+    r.g("push", "-q", "origin", ":refs/heads/feat-7", ":refs/tags/v7");
+    assert.equal(guard("git push --tags", r.dir, {}, main).decision, "deny", "a tag on a commit no remote has");
+  } finally {
+    r.cleanup();
+    rmSync(origin, { recursive: true, force: true });
+    rmSync(backup, { recursive: true, force: true });
+  }
+});
+
 test("bad input and non-git folders never block", () => {
   assert.equal(spawnSync("node", [GUARD], { input: "garbage", encoding: "utf8" }).status, 0);
   const plain = realpathSync(mkdtempSync(join(tmpdir(), "nogit-")));

@@ -128,18 +128,27 @@ test("dark theme: every palette gets a dark twin that passes every pair, is dark
 // Audit 5 (N-4): hover and pressed were mixed toward the text colour, which on a dark accent with white text made the button
 // LESS readable on hover; every option shared one palette; the preview had no dark version and loaded regular weights only;
 // dark shadows (0.02 to 0.05) were invisible on a near-black background.
-test("accent hover and pressed only ever gain contrast with on-accent text, in every palette, light and dark", () => {
+// 2.29.7: on a near-black accent under white text (or a white one under dark text) there is no darker (or lighter) to move to,
+// so hover and pressed came out within a few steps of the resting colour and looked the same. Changed on purpose: there, the
+// states move toward the label instead, and the rule "contrast never drops" becomes "never drops, or stays at 7:1 or more".
+test("accent hover and pressed are visibly different and keep the label readable, in every palette, light and dark", () => {
   const lib = loadLibrary();
   const grab = (block, k) => new RegExp(`--color-${k}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1];
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const apart = (a, b) => Math.max(...rgb(a).map((v, i) => Math.abs(v - rgb(b)[i])));
   for (const palette of lib.palettes) {
     const css = tokensCss({ style: lib.styles[0], palette, fonts: lib.fonts[0] });
     const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
     const dark = css.slice(css.indexOf(':root[data-theme="dark"]'));
     for (const [name, block] of [["light", light], ["dark", dark]]) {
       const on = grab(block, "on-accent");
-      const [rest, hover, active] = ["accent", "accent-hover", "accent-active"].map((k) => contrast(grab(block, k), on));
-      assert.ok(hover >= 4.5 && active >= 4.5, `palette ${palette.No} ${name}: hover ${hover.toFixed(2)}, pressed ${active.toFixed(2)}`);
-      assert.ok(hover >= rest - 0.01 && active >= hover - 0.01, `palette ${palette.No} ${name}: ${rest.toFixed(2)} -> ${hover.toFixed(2)} -> ${active.toFixed(2)}`);
+      const shades = ["accent", "accent-hover", "accent-active"].map((k) => grab(block, k));
+      const [rest, hover, active] = shades.map((c) => contrast(c, on));
+      const at = `palette ${palette.No} ${name}: ${shades.join(" -> ")}`;
+      assert.ok(apart(shades[0], shades[1]) >= 12 && apart(shades[1], shades[2]) >= 12, `${at}: each state at least 12 steps from the one before`);
+      assert.ok(hover >= 4.5 && active >= 4.5, `${at}: hover ${hover.toFixed(2)}, pressed ${active.toFixed(2)}`);
+      const gains = hover >= rest - 0.01 && active >= hover - 0.01;
+      assert.ok(gains || (hover >= 7 && active >= 7), `${at}: ${rest.toFixed(2)} -> ${hover.toFixed(2)} -> ${active.toFixed(2)}`);
     }
   }
 });

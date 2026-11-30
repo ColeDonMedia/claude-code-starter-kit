@@ -15,6 +15,7 @@ import { scanDiff, scanFiles, loadPrivateTerms, placementAdvice, FORBIDDEN_NAME,
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
 import { projectRoot, workDirs } from "../scripts/project-root.mjs";
+import { commonTarget, notOn } from "../scripts/push-target.mjs";
 
 const allow = () => process.exit(0);
 
@@ -53,6 +54,18 @@ const isAdd = Boolean(addMatch) || act.adds.length > 0 || act.broadAdd;
 // Publishing and deploying ship the files in the folder (not git commits), so they scan every tracked file.
 const isDeploy = act.deploy || (/(^|[;&|(]\s*)(npx\s+|pnpm\s+|yarn\s+)?((npm|pnpm|yarn)\s+publish|cargo\s+publish|twine\s+upload|docker\s+push|vercel(\s+deploy)?\b[^;&|]*--prod|netlify\s+deploy\b[^;&|]*--prod|(fly|flyctl)\s+deploy|firebase\s+deploy|wrangler\s+(deploy|publish)|gh\s+release\s+create)\b/.test(command) && !/--dry-run/.test(command));
 if (!isCommit && !isPush && !isPr && !isAdd && !isDeploy && !act.gist) allow();
+const deny = (reason) => {
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
+  process.exit(0);
+};
+// 2.29.7: a command that points git somewhere that cannot be read from the command line (GIT_DIR=, --git-dir, --work-tree,
+// `cd $UNSET`, `cd -`, popd) would be scanned in the wrong place, so it is refused.
+if (act.unknownDir && (isCommit || isPush || isPr || isAdd))
+  deny(
+    "Blocked by the starter-kit secret guard: this command points git at a folder or repository the guard cannot read from the command " +
+      "(GIT_DIR, GIT_INDEX_FILE, --git-dir, --work-tree, or a cd to a variable, to the folder before, or popd), so what it sends could not be scanned. " +
+      "Run it again and write the folder out: cd <folder> && git ..., or git -C <folder> ....",
+  );
 
 // Where the command really runs (audit 6). The root above is for settings and approvals only: a builder's worktree has its own
 // staged changes and commits, `git -C <folder>` and `cd <folder> &&` point somewhere else again, and a file named from a
@@ -108,27 +121,27 @@ for (const dir of folders) {
     if ((act.commitAll || isAdd) && hasHead) scanned(scanDiff(git(["diff", "HEAD", "--no-color", "-U0"], "the changes this commit takes").stdout ?? "", terms), "the changes this commit takes");
   }
   if (isPush || isPr) {
-    // push or PR: everything not yet on the remote
-    let base = null;
-    const up = git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
-    if (up.status === 0) base = `${up.stdout.trim()}..HEAD`;
-    else {
-      const origin = git(["rev-parse", "--verify", "--quiet", "origin/HEAD"]);
-      if (origin.status === 0) base = `${origin.stdout.trim()}..HEAD`;
-    }
+    // push or PR: everything the remote it goes to does not have yet (2.29.7: until then, what the upstream branch or
+    // origin/HEAD did not have, and for named branches what no remote had, so a second remote got commits unchecked).
     // Scan every commit in the range, not just the final tree: a secret that was committed and then removed
-    // is still in history and still leaves with the push. With no remote, the range is the whole history.
-    const ranges = [[base ?? "HEAD"]];
-    // A branch named on the push line (`git push origin feat` while another branch is checked out), or every branch (--all),
-    // leaves too: its commits that no remote has yet.
+    // is still in history and still leaves with the push. With no remote, or a URL, the range is the whole history.
+    const out = (args) => {
+      const r = git(args);
+      return r.status === 0 ? r.stdout.trim() : null;
+    };
+    const not = notOn(commonTarget(out, act.pushTo));
+    const ranges = [["HEAD", ...not]];
+    // A branch named on the push line (`git push origin feat` while another branch is checked out), every branch (--all) and
+    // every tag (--tags) leave too: their commits that remote has not got yet.
     const head = (git(["rev-parse", "--verify", "--quiet", "HEAD"]).stdout ?? "").trim();
     const tips = new Set();
     for (const name of act.pushRefs) {
       const tip = git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]);
       if (tip.status === 0 && tip.stdout.trim() !== head) tips.add(tip.stdout.trim());
     }
-    if (act.pushAll) ranges.push(["--branches", "--not", "--remotes"]);
-    else if (tips.size) ranges.push([...tips, "--not", "--remotes"]);
+    if (act.pushAll) ranges.push(["--branches", ...not]);
+    else if (tips.size) ranges.push([...tips, ...not]);
+    if (act.pushTags) ranges.push(["--tags", ...not]);
     const what = isPr ? "the commits in this pull request" : "the commits about to be pushed";
     const pushed = [];
     const names = [];

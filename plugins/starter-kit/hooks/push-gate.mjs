@@ -12,6 +12,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { switchedOff, within } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
 import { projectRoot, workDirs } from "../scripts/project-root.mjs";
+import { commonTarget, notOn } from "../scripts/push-target.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -94,15 +95,24 @@ const gateOf = (home) => {
 
 // What the command sends from one folder (audit 6; until 2.29.6 this was always the root's HEAD): every local branch for --all,
 // each branch or commit named on the push line, and the commit checked out there for a push that names none, a pull request or
-// a deploy. A branch under --all, or a tag, that a remote already has in full sends nothing new and is left out.
+// a deploy. A branch under --all, or a tag (named, or under --tags), that the remote the push goes to already has in full sends
+// nothing new and is left out (2.29.7: until then, that ANY remote had it; a URL or an unknown remote has nothing).
 const headToo = act.pushHead || act.pr || act.deploy || !act.push;
-const onRemote = (dir, sha) => git(dir, "rev-list", "-n", "1", sha, "--not", "--remotes") === "";
 const tipsIn = (dir, head) => {
+  const target = commonTarget((args) => git(dir, ...args), act.pushTo);
+  const onRemote = (sha) => target !== null && git(dir, "rev-list", "-n", "1", sha, ...notOn(target)) === "";
   const tips = headToo ? [{ sha: head, name: null }] : [];
+  if (act.pushTags) {
+    for (const line of (git(dir, "for-each-ref", "--format=%(objectname) %(*objectname) %(refname:short)", "refs/tags") ?? "").split("\n").filter(Boolean)) {
+      const [obj, peeled, name] = line.split(" ");
+      const sha = peeled || obj;
+      if (!onRemote(sha)) tips.push({ sha, name });
+    }
+  }
   if (act.pushAll) {
     for (const line of (git(dir, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads") ?? "").split("\n").filter(Boolean)) {
       const sha = line.split(" ")[0];
-      if (!onRemote(dir, sha)) tips.push({ sha, name: line.slice(sha.length + 1) });
+      if (!onRemote(sha)) tips.push({ sha, name: line.slice(sha.length + 1) });
     }
   }
   for (const name of act.pushRefs) {
@@ -113,7 +123,7 @@ const tipsIn = (dir, head) => {
     }
     const branch = git(dir, "show-ref", "--verify", "--quiet", `refs/heads/${name}`) !== null;
     const tag = !branch && (name.startsWith("refs/tags/") || git(dir, "show-ref", "--verify", "--quiet", `refs/tags/${name}`) !== null);
-    if (!(tag && onRemote(dir, sha))) tips.push({ sha, name });
+    if (!(tag && onRemote(sha))) tips.push({ sha, name });
   }
   return tips;
 };
@@ -122,6 +132,16 @@ const tipsIn = (dir, head) => {
 // folder is judged. The scan record and the off switch come from the session's project when the folder is inside it or belongs
 // to the same repository (so a CLAUDE.md in a subfolder changes nothing), else from that other project's own set-up.
 const rootRepo = repoOf(root);
+// A command that points git at a folder or repository it cannot read from the command line (GIT_DIR=, --git-dir, --work-tree,
+// `cd $UNSET`, `cd -`, popd) cannot be judged: it is blocked wherever the gate is on (2.29.7).
+if (act.unknownDir && gateOf(root) !== null) {
+  process.stderr.write(
+    "Blocked by the starter kit: this command points git at a folder or repository the pre-ship gate cannot read from the command " +
+      "(GIT_DIR, --git-dir, --work-tree, or a cd to a variable, to the folder before, or popd), so it cannot check what would be sent. " +
+      "Run it again and write the folder out: cd <folder> && git push, or git -C <folder> push. Never skip this check on your own.\n",
+  );
+  process.exit(2);
+}
 let blocked = null;
 for (let dir of workDirs(input.cwd, root, act.dirs)) {
   let home = root;

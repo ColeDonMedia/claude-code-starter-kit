@@ -300,12 +300,15 @@ export function commandsIn(text, ps = false, depth = 0) {
 const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 // `-c alias.p=push` defines an alias for this one command: `git -c alias.p=push p --force` is a push. `config` holds every
 // `-c key=value` given (keys lower-case), e.g. clean.requireforce. `dirs` holds every `-C <folder>` in order (git applies each
-// one from the folder the one before it led to): the folder the command really runs in.
+// one from the folder the one before it led to): the folder the command really runs in. `elsewhere` is true when --git-dir or
+// --work-tree points git at a repository or files other than the folder's own (2.29.7).
 export function gitSubcommand(args, depth = 0) {
   let i = 0;
   const config = {};
   const dirs = [];
+  let elsewhere = false;
   while (i < args.length && args[i].startsWith("-")) {
+    if (/^--(git-dir|work-tree)(=|$)/.test(args[i])) elsewhere = true;
     if (args[i] === "-C" && args[i + 1]) dirs.push(args[i + 1]);
     else if (args[i] === "-c" && args[i + 1]) {
       const m = args[i + 1].match(/^([^=]+)=?([\s\S]*)$/);
@@ -328,8 +331,9 @@ export function gitSubcommand(args, depth = 0) {
     rest = [...inner.rest, ...rest];
     Object.assign(config, inner.config);
     dirs.push(...(inner.dirs ?? []));
+    if (inner.elsewhere) elsewhere = true;
   }
-  return { sub, rest, config, dirs };
+  return { sub, rest, config, dirs, elsewhere };
 }
 
 // Git Bash writes drive C: as /c/ and WSL as /mnt/c/; the same folder, in the spelling the rest of the kit understands (c:/...).

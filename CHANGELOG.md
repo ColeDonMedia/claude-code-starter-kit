@@ -4,6 +4,29 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.29.7] — 2026-11-29
+What 2.29.6 left open, each a failing test first.
+- **The secret scan and the pre-ship gate refuse a command that points git somewhere they cannot read.** `GIT_DIR=`,
+  `GIT_WORK_TREE=`, `GIT_INDEX_FILE=` (also with `export` or PowerShell's `$env:`), `--git-dir`, `--work-tree`, a `cd` to a
+  variable this computer does not have, `cd -` and `popd` used to send the check to the session's own folder. Now such a
+  commit, add, push or pull request is refused with a request to write the folder out. A variable the hook can read
+  (`$HOME`, `${WT}`, `$env:TEMP`, `%USERPROFILE%`) is filled in and followed; `cd "$(git rev-parse --show-toplevel)"` is the
+  same repository.
+- **A push is judged against the remote it goes to.** Both checks used to leave out every commit that ANY remote had, so a
+  branch or tag already on `origin` went to a second remote unchecked. Now the remote is read from the push line, or as git
+  would pick it (the branch's push remote, `remote.pushDefault`, the branch's remote, then `origin`); a URL means nothing is
+  known to be there yet. New helper: `scripts/push-target.mjs`.
+- **`git push --tags`** (and `--mirror`): every tag whose commit that remote lacks must be the scanned commit, and its history
+  is scanned for keys.
+- **The lean check** sees a file moved with a plain `mv` that is not staged yet as a rename. It marks new files in a copy of
+  the index outside the project; your real index is never touched.
+- **Hover and pressed accents are visibly different in every palette.** On a near-black accent under white text (or a white
+  one under dark text) they were a few steps from the resting colour in 17 palette and theme pairs. There they now move a
+  little toward the label; it keeps 7:1 contrast or more. CHANGED TEST RULE: "contrast never drops" became "never drops, or
+  stays at 7:1 or more"; the 4.5:1 floor and a new "each state at least 12 steps from the one before" hold in all 194 palettes.
+- **The speed benchmark runs on its own** (`hooks/bench/gate-speed.bench.mjs`, its own CI step), because beside 800 other
+  tests it failed on a loaded computer and passed alone. Its assertion is unchanged.
+
 ## [2.29.6] — 2026-11-29
 Fixes from an outside audit of 2.29.4 (audit 6). All five findings were re-run against the real hooks and seen failing before
 any fix; each fix began as a failing test.

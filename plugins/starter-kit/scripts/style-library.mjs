@@ -296,8 +296,19 @@ export function designMd({ style, palette, fonts }, refs = "") {
 // Hover and pressed accents move AWAY from the on-accent text colour (darker under light text, lighter under dark text), so the
 // button's label only gains contrast as it is pressed. Until 2.29.1 they moved toward the page's text colour, which on a dark
 // accent with white text made the hover state fail 4.5:1 (audit 5, N-4).
+// 2.29.7: a near-black accent under white text (or a white one under dark text) has nowhere further to go, and its states came
+// out a few steps from the resting colour. When a step would be under 12 (of 255) on every channel, both states move toward
+// the label instead, by the least that still shows: 13 steps on the channel that differs most for hover, twice that for
+// pressed. Those accents start at 10:1 or more, so the label keeps 7:1 (style.test.mjs checks all 194 palettes).
 const lighter = (a, b) => contrast(a, "#000000") > contrast(b, "#000000");
-const stateOf = (q, t) => mix(q.Primary, lighter(q["On Primary"], q.Primary) ? "#000000" : "#ffffff", t);
+const channels = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const apart = (a, b) => Math.max(...channels(a).map((v, i) => Math.abs(v - channels(b)[i])));
+function statesOf(q) {
+  const away = [0.14, 0.26].map((t) => mix(q.Primary, lighter(q["On Primary"], q.Primary) ? "#000000" : "#ffffff", t));
+  if (!HEX.test(q.Primary ?? "") || Math.min(apart(q.Primary, away[0]), apart(away[0], away[1])) >= 12) return away;
+  const t = Math.min(0.5, 13 / Math.max(1, apart(q.Primary, q["On Primary"])));
+  return [t, 2 * t].map((x) => mix(q.Primary, q["On Primary"], x));
+}
 
 export function tokensCss({ style, palette, fonts }) {
   const { palette: p } = safePalette(palette);
@@ -305,7 +316,7 @@ export function tokensCss({ style, palette, fonts }) {
   const { palette: dk } = darkPalette(p);
   const colors = (q, ind) => [
     ["bg", q.Background], ["surface", q.Card], ["text", q.Foreground], ["muted", q["Muted Foreground"]], ["accent", q.Primary],
-    ["accent-hover", stateOf(q, 0.14)], ["accent-active", stateOf(q, 0.26)],
+    ...statesOf(q).map((c, i) => [i ? "accent-active" : "accent-hover", c]),
     ["on-accent", q["On Primary"]], ["secondary", q.Secondary], ["highlight", q.Accent], ["border", q.Border],
     ["input-border", HEX.test(q.Border ?? "") ? ensureContrast(q.Border, q.Background, 3).hex : q["Muted Foreground"]],
     ["focus", q.Ring], ["error", q.Destructive],

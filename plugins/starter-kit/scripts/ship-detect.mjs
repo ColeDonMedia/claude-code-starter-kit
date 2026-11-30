@@ -1,6 +1,7 @@
 // What a command line sends away from this computer, read with the guards' shared command reader (shell-lib.mjs), so a push on
 // the second line, after `FOO=1`, `time` or `command`, inside `bash -c`, or as `git.exe` is still a push. Used by the push gate
 // (nothing ships before the pre-ship scan) and the secret guard (nothing ships with a secret in it). Reads only.
+import { homedir } from "node:os";
 import { commandsIn, gitSubcommand } from "./shell-lib.mjs";
 
 const RUNNERS = new Set(["npx", "pnpx", "bunx"]); // `npx vercel --prod`: the tool is the first argument
@@ -13,41 +14,77 @@ function cdTarget(args) {
     const t = args[i];
     if (/^-(path|literalpath|lp)$/i.test(t)) return args[i + 1] ?? null;
     if (t === "--" || /^\/d$/i.test(t) || /^-[A-Za-z]+$/.test(t)) continue; // cd -P, cmd's cd /d, Set-Location -PassThru
-    return t === "-" ? null : t;
+    return t; // `cd -` (the folder before) is returned as "-" and cannot be read
   }
   return null;
 }
+const POP = new Set(["popd", "pop-location", "popl"]); // goes back to a folder the reader does not keep track of
 
-// What `git push` names: the local side of each refspec (`feat`, `+feat:main`), and whether it sends every branch.
-const PUSH_VALUE_OPTS = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+// A folder as the command names it, with the variables this computer has filled in (`$HOME/app`, `${WT}`, `$env:TEMP\w`,
+// `%USERPROFILE%`). "" for the top of the repository the command already runs in (same git state, so no step), null for a
+// folder that cannot be read: a variable this process does not have, `cd -`, a subexpression or a backtick.
+function readDir(t) {
+  if (t === "-") return null;
+  if (/^\$\(\s*git\s+rev-parse\s+--show-toplevel\s*\)$/.test(t)) return "";
+  let lost = false;
+  const out = t.replace(/\$env:([A-Za-z_]\w*)|\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)|%([A-Za-z_]\w*)%/gi, (m, a, b, c, d) => {
+    const name = a ?? b ?? c ?? d;
+    const v = process.env[name] ?? (name.toUpperCase() === "HOME" ? homedir() : undefined);
+    if (v === undefined) lost = true;
+    return v ?? m;
+  });
+  return lost || /[$`]/.test(out) ? null : out;
+}
+// Git told by the environment to use another repository, work tree or index (`GIT_DIR=x git push`, `export GIT_DIR=x`,
+// `$env:GIT_DIR = 'x'`, cmd's `set GIT_DIR=x`).
+const GIT_ENV = /(^|[\s;&|(])(\$env:)?GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)\s*=/i;
+
+// What `git push` names: the remote (the first plain word, or --repo), the local side of each refspec (`feat`, `+feat:main`),
+// whether it sends every branch, and whether it sends every tag.
+const PUSH_VALUE_OPTS = new Set(["-o", "--push-option", "--receive-pack", "--exec"]);
 function pushNames(rest) {
   const plain = [];
   let all = false;
+  let tags = false;
+  let repo = null;
   for (let i = 0; i < rest.length; i++) {
     if (["--all", "--mirror", "--branches"].includes(rest[i])) all = true;
+    else if (rest[i] === "--tags") tags = true;
+    else if (rest[i] === "--repo") repo = rest[++i] ?? null;
+    else if (rest[i].startsWith("--repo=")) repo = rest[i].slice(7);
     else if (PUSH_VALUE_OPTS.has(rest[i])) i++;
     else if (!rest[i].startsWith("-")) plain.push(rest[i]);
   }
+  if (rest.includes("--mirror")) tags = true;
   const refs = [];
   for (const spec of plain.slice(1)) {
     const src = spec.replace(/^\+/, "").split(":")[0]; // the first plain word is the remote; `:branch` deletes and sends nothing
     if (src.includes("*")) all = true;
     else if (src && spec !== "tag") refs.push(src);
   }
-  return { refs, all };
+  return { refs, all, tags, remote: plain[0] ?? repo };
 }
 
 // { push, pr, gist, deploy, commit, commitAll, adds: [paths], broadAdd, gistFiles: [paths], pushRefs: [names], pushAll, pushHead,
-// dirs } for a whole command line. `dirs` says where the actions run: each entry is a list of folders to step through from the
-// session's own folder (`cd apps && git -C web push` gives ["apps", "web"]; an action with neither gives []). The reader
-// flattens `( ... )` groups and inner shells, so where a `cd` stops applying is not known: an action after one is listed with
-// every run of the folder changes before it, and with none, and the caller checks each of those folders.
+// pushTags, pushTo: [remote words, null for none], dirs, unknownDir } for a whole command line. `dirs` says where the actions run:
+// each entry is a list of folders to step through from the session's own folder (`cd apps && git -C web push` gives
+// ["apps", "web"]; an action with neither gives []). The reader flattens `( ... )` groups and inner shells, so where a `cd` stops
+// applying is not known: an action after one is listed with every run of the folder changes before it, and with none, and the
+// caller checks each of those folders. `unknownDir` is true when an action may run in a folder or repository that cannot be read
+// from the command (GIT_DIR=, --git-dir, --work-tree, `cd $UNSET`, `cd -`, popd): the callers refuse it (2.29.7).
 export function shipActions(command, ps = false) {
-  const a = { push: false, pr: false, gist: false, deploy: false, commit: false, commitAll: false, adds: [], broadAdd: false, gistFiles: [], pushRefs: [], pushAll: false, pushHead: false, dirs: [] };
+  const a = { push: false, pr: false, gist: false, deploy: false, commit: false, commitAll: false, adds: [], broadAdd: false, gistFiles: [], pushRefs: [], pushAll: false, pushHead: false, pushTags: false, pushTo: [], dirs: [], unknownDir: false };
   if (typeof command !== "string") return a;
   const moves = [];
   const listed = new Set();
-  const at = (own = []) => {
+  let lost = GIT_ENV.test(command);
+  const at = (given = [], elsewhere = false) => {
+    const own = [];
+    for (const d of given.map(readDir)) {
+      if (d === null) lost = true;
+      else if (d) own.push(d);
+    }
+    if (lost || elsewhere) a.unknownDir = true;
     const last = moves.slice(-4);
     const runs = [[]];
     for (let i = 0; i < last.length; i++) for (let j = i + 1; j <= last.length; j++) runs.push(last.slice(i, j));
@@ -61,7 +98,13 @@ export function shipActions(command, ps = false) {
   for (let { cmd, args } of commandsIn(command, ps)) {
     if (CD.has(cmd)) {
       const to = cdTarget(args);
-      if (to) moves.push(to);
+      const d = to === null ? "" : readDir(to);
+      if (d === null) lost = true;
+      else if (d) moves.push(d);
+      continue;
+    }
+    if (POP.has(cmd)) {
+      lost = true;
       continue;
     }
     if (RUNNERS.has(cmd) && args.length) [cmd, ...args] = [args[0].toLowerCase(), ...args.slice(1)];
@@ -69,25 +112,27 @@ export function shipActions(command, ps = false) {
     const dry = args.includes("--dry-run") || (cmd === "git" && args.includes("-n") && gitSubcommand(args).sub === "push");
     const has = (...w) => w.every((x, i) => args[i] === x);
     if (cmd === "git") {
-      const { sub, rest, dirs } = gitSubcommand(args);
+      const { sub, rest, dirs, elsewhere } = gitSubcommand(args);
       if (sub === "push" && !dry) {
         a.push = true;
         const named = pushNames(rest);
         a.pushRefs.push(...named.refs);
+        a.pushTo.push(named.remote);
         if (named.all) a.pushAll = true;
-        if (!named.refs.length && !named.all) a.pushHead = true; // names nothing: sends the branch that is checked out
-        at(dirs);
+        if (named.tags) a.pushTags = true;
+        if (!named.refs.length && !named.all) a.pushHead = true; // names nothing (or only --tags): the branch checked out is judged too
+        at(dirs, elsewhere);
       }
       if (sub === "commit") {
         a.commit = true;
         if (rest.some((f) => f === "--all" || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(f))) a.commitAll = true;
-        at(dirs);
+        at(dirs, elsewhere);
       }
       if (sub === "add") {
         const plain = rest.filter((t) => !t.startsWith("-"));
         if (rest.some((t) => ["-A", "--all", "-u", "--update"].includes(t) || /^-[a-zA-Z]*[Au][a-zA-Z]*$/.test(t)) || plain.includes(".")) a.broadAdd = true;
         a.adds.push(...plain.filter((t) => t !== "."));
-        at(dirs);
+        at(dirs, elsewhere);
       }
     } else if (cmd === "gh") {
       const pr = has("pr", "create") || has("pr", "merge") || has("release", "create");

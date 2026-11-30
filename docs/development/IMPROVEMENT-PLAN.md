@@ -34,6 +34,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.29.4 | **Done** (2026-11-29, the owner said "Yes build and push"): G3-5 as a milestone design pass (a step, not a gate) and G3-6 as other-project matches in `code-index --find`. The blocking gate and a shared library stay unbuilt. |
 | Owner request | 2.29.5 | **Done** (2026-11-29, the owner said "Figure out a solution to this"): the builder's instructions were full. Moment-of-use rules moved into script output and the security sheet, `builder-check.mjs` is the one pre-report command, the limit dropped from 1,900 to 1,750 words, and `CLAUDE.md` has a BUILDER RULE for where new builder rules go. No rule removed. Open: T-1 should note which builder rules were skipped, so the file is cut by evidence. |
 | Audit 6 | 2.29.6 | **Done** (2026-11-29): an outside audit of 2.29.4, all five findings re-run and fixed, each a failing test first. The secret scan and pre-ship gate follow the command into worktrees, `cd` and `git -C`; sharing code between projects is now opt-in with approval (this reverses 2.29.4's default); the craft check stops flagging the kit's own palettes. See "Audit 6 of 2.29.4". |
+| Owner request | 2.29.7 | **Done** (2026-11-29, the owner said "Fix these and push"): what 2.29.6 left open. Commands that point git somewhere unreadable are refused; a push is judged against the remote it goes to, `--tags` included; an unstaged `mv` is a rename; hover and pressed accents differ in every palette (a test rule changed on purpose); the speed benchmark runs alone. See "Follow-up to audit 6 — release 2.29.7". |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -753,14 +754,43 @@ test first. Verdicts and decisions are Claude's; the owner has not yet reviewed 
 - **[Done] F5.** Craft check: fixture folders, one size counted once, Tailwind small inputs (native tags and plain classes
   only). Lean check: a rename is the old file. Settings guard: an edit is judged by the file it leaves (counted against the
   file before, so a switch the owner wrote does not refuse every edit).
-- Not covered: `--git-dir`, `--work-tree`, `GIT_DIR=`; `cd` to a variable; a second remote; `git push --tags` with tags on
-  commits not checked out; a gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md; a plain `mv`
-  that is not yet staged still reads as a new file.
-- **Open, found in passing: hover and pressed accents that barely differ.** Within 3 per channel: accent and hover in 3
-  palettes, accent and pressed in 2, hover and pressed in 9 (likely near-black accents). Not fixed.
+- Not covered here (all but the last two fixed in 2.29.7): `--git-dir`, `--work-tree`, `GIT_DIR=`; `cd` to a variable; a
+  second remote; `git push --tags` with tags on commits not checked out; a plain `mv` that is not yet staged; a gist from a
+  non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
+- **Found in passing: hover and pressed accents that barely differ.** Fixed in 2.29.7.
 - Decisions from 2.29.3 to 2.29.5 recorded here for the first time: one pre-report command (`builder-check.mjs`); scripts
   state their own rules at the moment of use; the access check lives in the security sheet; no "always read" sheet; the
   builder's limit is 1,750 words with a swap rule and 7 named scripts; G3-5 is a milestone step, not a gate.
+
+## Follow-up to audit 6 — release 2.29.7
+
+The owner asked to fix what 2.29.6 reported as not covered, and push. Each fix began as a failing test. Decisions:
+- **[Done] Folders git is pointed at.** `ship-detect.mjs` fills in variables this process has (`$X`, `${X}`, `$env:X`, `%X%`;
+  `$HOME` falls back to the home folder) and treats `cd "$(git rev-parse --show-toplevel)"` as no step (same git state).
+  Anything left unread sets `unknownDir`: a variable it lacks, `cd -`, popd, `--git-dir`/`--work-tree` (`gitSubcommand` now
+  reports `elsewhere`), or `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE`/`GIT_COMMON_DIR`/object-directory variables set on the
+  line (a raw match, so `echo GIT_DIR=x` also counts: over-refusing is the safe side). The gate blocks (exit 2) when the
+  session's project is gated; the secret guard denies commit, add, push and pull request. Both say to write the folder out.
+  Such a folder is never guessed or put in `dirs`. The kit's own scripts set `GIT_INDEX_FILE` only inside their own processes.
+- **[Done] Which remote.** `scripts/push-target.mjs`: the remote named on the line, else branch pushRemote, `remote.pushDefault`,
+  branch remote, `origin`; a URL, a path or an unknown name gives none, and then nothing is left out. Several pushes on one line
+  to different remotes also give none. `--remotes` became `--remotes=<target>` in the gate and in every secret-guard range; the
+  guard's main range changed from `@{u}..HEAD` (else `origin/HEAD..HEAD`) to `HEAD --not --remotes=<target>`.
+- **[Done] Tags.** `--tags` and `--mirror` set `pushTags`. The gate checks each tag's peeled commit the target lacks; the guard
+  adds `--tags --not --remotes=<target>`. The checked-out commit is still judged too (over-checking).
+- **[Done] Lean check.** With untracked files, renames are read from a copy of the index (temporary folder, `GIT_INDEX_FILE`,
+  `git add -N`); the real index is untouched (a test compares `git status` before and after).
+- **[Done] Hover and pressed accents.** Some light or dark pairs were under 12 per channel (near-black or white accents with high
+  contrast). There both states move toward the label by 13 steps on the widest channel (hover) and twice that (pressed).
+  Fixed steps of 14% and 26%, then 8% and 16%, each failed one palette (52, then 102) at 7:1. THE TEST RULE CHANGED ON PURPOSE:
+  "contrast never drops" is now "never drops, or stays at 7:1 or more"; 4.5:1 stays, and "each state 12 or more from the one
+  before" is new. Reason: an accent already at the darkest has no darker state to move to.
+- **[Done] Speed benchmark.** Moved, unchanged, to `hooks/bench/gate-speed.bench.mjs` (a subfolder, so the scans of `hooks/*.mjs`
+  for hook rules skip it) and run as its own CI step and release step. Not loosened.
+- **Done outside the repo:** the installed copy's git folder had 10 index files with no pack. `git multi-pack-index write` and
+  `git gc --prune=now` there: no garbage left, one pack, `fsck` clean, working tree unchanged.
+- Still open: a live run (T-1). Not covered: a folder set by a script file the command runs; `cd` into a variable set by an
+  earlier, separate command; a gist from a non-git folder; a stale `CLAUDE_PROJECT_DIR` with a nested CLAUDE.md.
 
 ## Open items added 2026-11-29 (audit 5 of 2.29.0, a design pitch, control levels, teams)
 

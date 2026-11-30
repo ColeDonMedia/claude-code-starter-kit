@@ -1,9 +1,9 @@
 // The merged hook entry point: one process runs the individual hooks. These tests prove it keeps every decision (the whole
-// hook test suite is also run through it with KIT_VIA_GATE=1), reports crashes, and is faster than starting each hook alone.
+// hook test suite is also run through it with KIT_VIA_GATE=1) and reports crashes. Its speed: bench/gate-speed.bench.mjs.
 // Run: node --test plugins/starter-kit/hooks/gate.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -217,38 +217,4 @@ test("a broken input never crashes the gate or blocks anything", () => {
   }
 });
 
-// ---- speed ----
-function timeAll(commands) {
-  return Promise.all(commands.map(([args, input, env]) => new Promise((resolve) => {
-    const t = Date.now();
-    const p = spawn(process.execPath, args, { env: { ...process.env, ...env }, stdio: ["pipe", "ignore", "ignore"] });
-    p.on("close", () => resolve(Date.now() - t));
-    p.stdin.end(input);
-  })));
-}
-test("speed: one merged process answers a shell command faster than the hooks started separately", { timeout: 120000 }, async () => {
-  const s = sandbox({ "package.json": "{}", "CLAUDE.md": "<!-- starter-kit:managed -->\n" });
-  try {
-    const input = JSON.stringify({ ...bash("git status"), cwd: s.dir, session_id: "s" });
-    const env = { CLAUDE_PROJECT_DIR: s.dir, STARTER_KIT_FLIGHT_DIR: s.logs };
-    const names = ["flight-recorder", "safety-guard", "snapshot-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"];
-    const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-    const merged = [];
-    const separate = [];
-    for (let i = 0; i < 5; i++) {
-      const t = Date.now();
-      await timeAll([[[GATE, "pre"], input, env]]);
-      merged.push(Date.now() - t);
-      const u = Date.now();
-      await timeAll(names.map((n) => [[join(HERE, `${n}.mjs`)], input, env]));
-      separate.push(Date.now() - u);
-    }
-    console.log(`# shell command overhead: merged ${median(merged)} ms, separate hooks ${median(separate)} ms`);
-    // On a shared many-core CI machine the separate hooks run truly in parallel, so the comparison only means something on a real
-    // computer like the ones the kit runs on (Windows Node 18 on GitHub: merged 591 ms, separate 314 ms). The ceiling holds everywhere.
-    if (!process.env.CI) assert.ok(median(merged) < median(separate), `merged ${median(merged)} ms should beat separate ${median(separate)} ms`);
-    assert.ok(median(merged) < 3000, `merged hook took ${median(merged)} ms`);
-  } finally {
-    s.done();
-  }
-});
+// The speed comparison lives in bench/gate-speed.bench.mjs and runs as its own step (2.29.7): beside the whole suite it was noise.

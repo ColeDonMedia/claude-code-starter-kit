@@ -38,7 +38,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 
 ## Known risks
 - A snapshot never holds: files git ignores, a git repository inside the project, a database outside the project.
-- The repo auto-runs on every computer: keep two-factor on. `main`, `stable`, `candidate` had no branch rules on 2026-11-28 (G-1).
+- The repo auto-runs on every computer: keep two-factor on. `main`, `stable`: no deletion, no force-push (G-1, 2026-12-01).
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 

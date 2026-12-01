@@ -25,7 +25,7 @@ then stop and report. Do not start the next phase in the same release.
 | Review 3 | 2.25.0 | **Done** (owner: "do all"): twelve guard holes (CHANGELOG). Open: E8's APPROVE is still the scan's word (OC-5); G-1. |
 | Owner request | 2.26.0 | **Done**: lean code, first step of OC-11 (CHANGELOG). Unmeasured live (T-1). |
 | Owner request | 2.27.0 | **Done** (owner: "Yes, build them"): ranks 1-5 of "Vibe coding gaps and safeguards" (CHANGELOG); G-2 closed. Unmeasured live (T-1); the rest are R-1 to R-9. |
-| Audit 4 | 2.27.1 | **Done** (owner: "Fix all"; CHANGELOG). Open: G-1 (owner's GitHub settings); protected paths built with `path.join` are not read by the shell guard. |
+| Audit 4 | 2.27.1 | **Done** (owner: "Fix all"; CHANGELOG). G-1 done 2026-12-01. Open: protected paths built with `path.join` are not read by the shell guard. |
 | Owner request | 2.29.0 | **Done**: design craft (CHANGELOG). Not tried on a real app (T-1); a screenshot rubric after a trial. |
 | Owner request | 2.28.0 | **Done** (owner: "Do all"): icon sets and motion (CHANGELOG). Not tried on a real app (T-1). |
 | Audit 5 | 2.29.1 | **Done**: N-1 to N-6 (CHANGELOG, PLAN-DONE). D15 yes ("Do all and push"). |
@@ -635,7 +635,9 @@ roadmap proof rule, milestone acceptance, the vetting workflow. They are small a
 
 ## Open items added 2026-11-28 (review 3)
 
-- **G-1. Branch rules on GitHub.** `main`, `stable` and `candidate` reported `protected=false`. Add rules for `main` and `stable`:
+- **G-1. DONE 2026-12-01 (owner: "Yes"): ruleset 28483286 on `main` and `stable`, no deletion and no force-push, no bypass.
+  `candidate` is left open on purpose (a failed release may need to be replaced). The tests check is not required (below).
+  Not yet seen: the promote job's push under the rules (the next release shows it).** Before: `main`, `stable` and `candidate` reported `protected=false`. Add rules for `main` and `stable`:
   no force-push, no deletion. These cannot block the promote job's fast-forward push. Requiring the tests check would also stop a
   direct push to main, but could stop the promote job too; try that only with a test release. A repository setting, so it needs
   the owner's yes.
@@ -712,7 +714,7 @@ The owner asked for gaps and token savings, then said "Do all" to the ones that 
   per project. Saving 1: this plan's finished sections moved. Saving 5: three note lines that CLAUDE.md carries; the CLAUDE.md
   template keeps them, because it is the fallback when hooks do not run.
 - Not taken (they trade quality or need evidence): S-12's cut of review rounds, Scope blocks, caps on `builder-check` output,
-  and the note's model routing lines. Owner only: approving this repo's off switch (`trust.mjs`), and G-1.
+  and the note's model routing lines. Owner only: approving this repo's off switch (`trust.mjs`). G-1 done 2026-12-01.
 
 ## Run audit 2026-11-30 — release 2.29.9
 

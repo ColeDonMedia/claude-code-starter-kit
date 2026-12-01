@@ -82,7 +82,16 @@ export const receiptFile = (project, key) => projectStateFile(project, join("rec
 // the snapshots those commands relied on, one per line, per snapshot store (a .git folder): scripts/snapshot-lib.mjs never
 // clears those away until the owner has been shown the list.
 export const handsOffLog = (project) => projectStateFile(project, "hands-off.jsonl");
-export const keptSnapshotsFile = (store) => projectStateFile(store, "kept-snapshots");
+// Keyed by the store's real long name: git names it in full, a caller may name it by a Windows 8.3 short name, and both must
+// find one file (until 2.30.1 they were two, so a kept snapshot could be cleared away).
+const longName = (p) => {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return p; // gone: compare as given
+  }
+};
+export const keptSnapshotsFile = (store) => projectStateFile(longName(store), "kept-snapshots");
 // Take one keep-line per id off a store's keep file: the owner has been shown the list that named them (scripts/control.mjs),
 // or that list could not be written after all (hooks/gate.mjs). Never throws: a line left behind only keeps a snapshot longer.
 export function releaseKept(store, ids) {

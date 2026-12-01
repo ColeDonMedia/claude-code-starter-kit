@@ -4,6 +4,18 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.30.1] — 2026-12-01
+A fix for Windows computers whose temp or project folder has an 8.3 short name (GitHub's Windows runners do: RUNNER~1).
+GitHub failed 2.30.0 on both Windows setups (17 tests), so it was never promoted; no user had it.
+- **The safety guard compared folder names as written.** Git names a project in full; the guard was given the short name. So
+  every snapshot receipt read as another project's: nothing was covered, the question said "not saved", and in hands-off
+  every covered command was refused. The guard now also compares real names (`trust-lib.mjs` `within`, already on its
+  checked import list) wherever it reads a receipt's folders. The two delete-guard tests that failed date from 2.29.10.
+- **A kept snapshot was written under one name and looked for under the other**, so it could be cleared away before the
+  owner saw the list. The keep file is now keyed by the store's real long name.
+- New test (`hands-off.test.mjs`, Windows only): a project named by its short name is covered, listed and its snapshot kept.
+  Seen failing on 2.30.0 for both halves first. The whole suite also ran with a short-named temp folder.
+
 ## [2.30.0] — 2026-11-30
 A setting for runs nobody watches (D20, RA-6; the owner said yes on 2026-11-30). A guard question nobody answers stops a
 build until someone clicks: two real projects waited about 51 hours in three days. Failing tests first

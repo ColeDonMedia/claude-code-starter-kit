@@ -27,7 +27,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODE_EXT, codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
-import { entriesOf, switchedOff, approvedAllows, readReceipt } from "../scripts/trust-lib.mjs";
+import { entriesOf, switchedOff, approvedAllows, readReceipt, within } from "../scripts/trust-lib.mjs";
 import { commandWord, gitRisk, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
@@ -132,6 +132,10 @@ function insideFolder(abs, folder) {
   const rel = relative(folder, abs);
   return !rel.startsWith("..") && !/^[a-z]:/i.test(rel) && !rel.startsWith("/") && !rel.startsWith("\\");
 }
+// The same, for a folder the snapshot hook's receipt names: git gave it its long, real name, while the project folder and the
+// command keep the spelling the session has (C:\Users\RUNNER~1, a link). Compared by real names when the spellings differ
+// (until this fix every saved project looked like "another git project" wherever the temp or project folder had a short name).
+const inSame = (abs, folder) => insideFolder(abs, folder) || within(abs, folder);
 const TEMP_DIRS = [tmpdir(), process.env.TEMP, process.env.TMP, process.env.TMPDIR, "/tmp", "/var/tmp", "/private/tmp", "/private/var/folders"].filter(Boolean).map((d) => resolve(d));
 // Tool caches anywhere: deleting one costs a re-download, never the owner's own files.
 const CACHE_DIRS = new Set([".cache", ".npm", ".pnpm-store", ".yarn", ".gradle", ".m2", ".nuget", ".bun", ".deno", "caches", "_cacache", "ms-playwright", "pip-cache", "go-build"]);
@@ -1128,15 +1132,15 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
   let maybeIgnored = false;
   const ignoredLost = [];
   for (const p of r ? lose : []) {
-    const holders = p ? r.saved.filter((s) => insideFolder(p, s.dir)) : [];
+    const holders = p ? r.saved.filter((s) => inSame(p, s.dir)) : [];
     if (!holders.length) {
       outside = true;
       continue;
     }
     const s = holders.reduce((a, b) => (b.dir.length > a.dir.length ? b : a));
-    const touches = (g) => insideFolder(resolve(s.dir, g), p) || insideFolder(p, resolve(s.dir, g));
+    const touches = (g) => inSame(resolve(s.dir, g), p) || inSame(p, resolve(s.dir, g));
     repoLost ||= s.repos.find(touches) ?? "";
-    allIgnored ||= s.ignored.find((g) => insideFolder(p, resolve(s.dir, g))) ?? "";
+    allIgnored ||= s.ignored.find((g) => inSame(p, resolve(s.dir, g))) ?? "";
     const some = s.ignored.filter(touches);
     ignoredLost.push(...some);
     if (!some.length && s.more) maybeIgnored = true;
@@ -1147,9 +1151,9 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
     ignoredLost.push(...s.ignored);
   }
   // the snapshot lives in a .git folder: gone when the command removes that folder, a part of it, or a folder it is in
-  const gitLost = Boolean(r) && (gitHit || r.saved.some((s) => s.store && wipes.some((w) => w && insideFolder(resolve(s.store), w))));
+  const gitLost = Boolean(r) && (gitHit || r.saved.some((s) => s.store && wipes.some((w) => w && inSame(resolve(s.store), w))));
   // a project the command reaches that is not this one (`git -C <another repository>`)
-  const foreign = (r ? r.saved : []).filter((s) => !insideFolder(resolve(s.dir), root) && !insideFolder(root, resolve(s.dir)) && !(s.store && insideFolder(resolve(s.store), root)));
+  const foreign = (r ? r.saved : []).filter((s) => !inSame(resolve(s.dir), root) && !inSame(root, resolve(s.dir)) && !(s.store && inSame(resolve(s.store), root)));
   const noIndex = Boolean(r) && r.saved.some((s) => s.noIndex);
   const hasIgnored = Boolean(r) && r.saved.some((s) => s.ignored.length || s.more);
   const whyNot = !r

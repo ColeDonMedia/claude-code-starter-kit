@@ -674,6 +674,36 @@ test("the snapshot a hands-off command relied on is kept until the owner has see
   }
 });
 
+// GitHub's Windows computers name the temp folder by its 8.3 short name (RUNNER~1) while git names a project in full: until
+// 2.30.1 every snapshot then read as another project's (nothing covered, the question said "not saved") and the kept snapshot
+// was written under one name and looked for under the other.
+test("on Windows, a project named by its 8.3 short name is the same project: covered, listed, and its snapshot kept", (t) => {
+  if (process.platform !== "win32") return t.skip("8.3 short names are a Windows thing");
+  const p = project({ approve: false });
+  try {
+    const r = spawnSync("cmd", ["/d", "/s", "/c", `"for %I in ("${p.dir}") do @echo %~sI"`], { encoding: "utf8", windowsVerbatimArguments: true });
+    const short = (r.stdout ?? "").trim();
+    if (!short || short.toLowerCase() === p.dir.toLowerCase()) return t.skip("this computer gives the folder no short name");
+    const q = { ...p, dir: short, env: { ...p.env, CLAUDE_PROJECT_DIR: short } };
+    assert.equal(spawnSync("node", [TRUST, "--project", short], { env: q.env, encoding: "utf8" }).status, 0);
+    const before = process.env.KIT_DATA_DIR;
+    try {
+      process.env.KIT_DATA_DIR = p.data; // the folder the hooks were pointed at
+      assert.equal(pre(q, "git reset --hard").out, "", "the snapshot of this very project covers the command");
+      const { ran } = listed(q);
+      assert.equal(ran.length, 1);
+      const id = ran[0].saved[0].id;
+      assert.ok(readFileSync(keptSnapshotsFile(join(short, ".git")), "utf8").includes(id), "the keep-line is found under the short name");
+      assert.ok(readFileSync(keptSnapshotsFile(join(p.dir, ".git")), "utf8").includes(id), "and under the long one");
+    } finally {
+      if (before === undefined) delete process.env.KIT_DATA_DIR;
+      else process.env.KIT_DATA_DIR = before;
+    }
+  } finally {
+    p.done();
+  }
+});
+
 test("a snapshot whose ref is gone is said to be gone, not promised", () => {
   const p = project();
   try {

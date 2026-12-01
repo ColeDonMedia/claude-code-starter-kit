@@ -637,7 +637,7 @@ roadmap proof rule, milestone acceptance, the vetting workflow. They are small a
 
 - **G-1. DONE 2026-12-01 (owner: "Yes"): ruleset 28483286 on `main` and `stable`, no deletion and no force-push, no bypass.
   `candidate` is left open on purpose (a failed release may need to be replaced). The tests check is not required (below).
-  Not yet seen: the promote job's push under the rules (the next release shows it).** Before: `main`, `stable` and `candidate` reported `protected=false`. Add rules for `main` and `stable`:
+  The promote job's push works under the rules (run 46675232197 moved `main` and `stable` to 78c1956).** Before: `main`, `stable` and `candidate` reported `protected=false`. Add rules for `main` and `stable`:
   no force-push, no deletion. These cannot block the promote job's fast-forward push. Requiring the tests check would also stop a
   direct push to main, but could stop the promote job too; try that only with a test release. A repository setting, so it needs
   the owner's yes.

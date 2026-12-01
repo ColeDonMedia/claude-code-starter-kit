@@ -43,6 +43,9 @@
   check for the tells of a generic AI-built page.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is
   listed to fix before launch.
+- **Can run without you watching.** With one setting you approve once ([hands-off](docs/settings.md#hands-off)), the kit
+  stops waiting for a click on its own safety questions. A risky command it has really saved a way back from goes ahead and is
+  listed for you to look over; anything else is refused with its reason, so Claude picks a safer way instead of waiting.
 - **Remembers where it left off.** Say "continue" to resume from the last verified step.
 
 <a id="install"></a>
@@ -387,9 +390,10 @@ The guards prove they are running at the start of each session. Details: [Safety
 
 ## What's proven and what isn't
 
-- **Proven:** over 700 automated tests over the hooks and scripts, including hundreds of disguised attacks thrown at the guards. Every push runs them on Windows, macOS and Linux.
+- **Proven:** over 900 automated tests over the hooks and scripts, including hundreds of disguised attacks thrown at the guards. Every push runs them on Windows, macOS and Linux.
 - **Not yet proven:** a full real-world build from idea to launch. A [trial](docs/trials.md) has built a real app's first milestone
-  (three features, accepted by its owner) on Windows; what it found is fixed, but those fixes haven't run in a live build yet. Found a problem? [Open an issue](https://github.com/ColeDonMedia/claude-code-starter-kit/issues).
+  (three features, accepted by its owner) on Windows; what it found is fixed, but those fixes haven't run in a live build yet.
+  Hands-off has passed its tests but has not had a real unattended run yet. Found a problem? [Open an issue](https://github.com/ColeDonMedia/claude-code-starter-kit/issues).
 
 ## Requirements
 

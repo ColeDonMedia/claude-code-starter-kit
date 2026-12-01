@@ -50,12 +50,20 @@ The newest 20 snapshots and 10 database copies are kept. Claude lists and restor
 What this doesn't cover: a database on another computer (the database guard never lets Claude touch one), a database on a
 server that could not be dumped, a database file outside the project folder, files outside a git project, files git ignores
 (the question names the ones a command removes, such as `.env`), a git repository inside the project (a submodule or a
-clone), old history that `git gc --prune`, `git reflog expire` or a history rewrite removes, a version of a file that was
-staged and then changed again, and anything you run yourself. A few rarer overwrites the guard asks about (copying or moving
+clone), old history that `git gc --prune`, `git reflog expire` or a history rewrite removes, staged content in the rare case
+git cannot save it (an unfinished merge, a project with no commit yet), and anything you run yourself. A few rarer overwrites the guard asks about (copying or moving
 onto an existing code file, `xargs rm -r`) are not snapshotted yet. For each of these the question says "NOT saved first"
 or names what is left out. Off-computer backups of a live app are set up at launch.
 - Allow one rule per project with `{ "guardAllow": ["reset-hard"] }` (rule ids are listed at the top of `hooks/safety-guard.mjs`),
   or turn the guard off with `{ "guard": false }`. Both need your approval on this computer before they count (see below).
+
+### Runs nobody watches (hands-off)
+A question nobody answers stops a build until someone clicks. With `{ "control": "hands-off" }` in `.claude/kit.json`, approved
+on this computer, the kit answers its own questions. Deleting or overwriting code, `git reset --hard`, `git clean` and
+discarding changes go ahead only when the snapshot above really holds what the command removes; each one is listed for you,
+and its snapshot is kept until you have seen the list. Every other question is refused with its reason, your own approvals are
+still asked, and what is blocked stays blocked. The guard itself never reads the setting. Details and limits:
+[Settings, hands-off](settings.md#hands-off).
 
 ## Proof that the guards are running
 

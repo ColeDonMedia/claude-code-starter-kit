@@ -10,13 +10,13 @@
 // git really runs in (`git -C`, a `cd` first, a worktree about to be removed), and a receipt says what was really saved.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { REBUILDABLE, riskOf } from "./delete-lib.mjs";
 import { workDir, workDirs } from "./project-root.mjs";
 import { commandsIn, gitRisk, gitSubcommand } from "./shell-lib.mjs";
 import { folderTrail } from "./ship-detect.mjs";
-import { receiptFile } from "./trust-lib.mjs";
+import { keptSnapshotsFile, receiptFile } from "./trust-lib.mjs";
 
 const PREFIX = "refs/kit-snapshots/";
 const KEEP = 20;
@@ -67,21 +67,75 @@ const ridesWith = (ref, all) => [...ref.matchAll(/-(branch|stash)-/g)].some((m) 
 // does not hold is listed as paths inside the project: `repos` (git repositories of their own: only a pointer is saved) and
 // `ignored` (files git ignores that are not rebuildable, at most 300; `more` when there were more). `run` is the git runner
 // (the tests pass one that refuses). Kept to a handful of git calls: the guard runs this while the person waits.
-export function saveSnapshot(dir, reason, { branches = [], refs: named = [], stashes = false, gaps = false, run = git } = {}) {
-  const info = git(dir, ["rev-parse", "--show-toplevel", "--absolute-git-dir"]);
+// Since 2.30.0 the result also names `store` (the .git folder the snapshot is kept in) and `noIndex` (true when the staged
+// content could not be saved), a file git tracks that an ignore rule also matches is in the snapshot, and content staged and
+// then changed is kept as a commit of its own, the snapshot's second parent (restoreSnapshot, `staged`). With `reuse`, a state
+// that the newest snapshot already holds is not saved again: that snapshot is returned (`reused`), so asking about one
+// unchanged state many times uses one of the newest-20 places, not many. Only the snapshot hook passes it.
+export function saveSnapshot(dir, reason, { branches = [], refs: named = [], stashes = false, gaps = false, reuse = false, run = git } = {}) {
+  const info = git(dir, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"]);
   if (!info.ok) return null;
-  const [top, gitDir] = info.out.split(/\r?\n/);
+  const [top, gitDir, common] = info.out.split(/\r?\n/);
   const root = resolve(top);
+  const store = resolve(dir, common || gitDir); // git may answer relative to the folder it ran in
   const index = join(gitDir, `kit-snapshot-index-${process.pid}`);
   const env = { GIT_INDEX_FILE: index };
+  const who = ["-c", "user.name=starter-kit", "-c", "user.email=snapshot@starter-kit.invalid"];
   try {
     rmSync(index, { force: true });
     if (!git(root, ["add", "-A", "--", "."], env).ok) return null;
+    // a file git tracks that an ignore rule also matches: the fresh index above takes it for ignored and leaves it out
+    const both = git(root, ["ls-files", "-ci", "--exclude-standard", "-z"]).out.split("\0").filter((p) => p && existsSync(join(root, p)));
+    if (both.length) {
+      // The list form needs git 2.25. A git that refuses it gets the names on the command line, a few at a time, and when that
+      // is refused too no snapshot is made: one that misses a tracked file must never be called complete (until the review of
+      // 2.30.0 the answer was not looked at).
+      const literal = { ...env, GIT_LITERAL_PATHSPECS: "1" };
+      if (!run(root, ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], literal, both.join("\0")).ok) {
+        for (let i = 0; i < both.length; i += 50) if (!run(root, ["add", "-f", "--", ...both.slice(i, i + 50)], literal).ok) return null;
+      }
+    }
     const tree = git(root, ["write-tree"], env);
     if (!tree.ok) return null;
-    const head = git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
-    const args = ["-c", "user.name=starter-kit", "-c", "user.email=snapshot@starter-kit.invalid", "commit-tree", tree.out, "-m", `kit snapshot: ${reason}`];
-    if (head.ok) args.push("-p", head.out);
+    const at = git(root, ["rev-parse", "HEAD", "HEAD^{tree}"]);
+    const [head, headTree] = at.ok ? at.out.split(/\r?\n/) : [null, null];
+    // What is staged, when it is neither the working copy nor the last commit. Its tree is written from a COPY of the index, so
+    // the real one is never touched. Git cannot write the tree of an unfinished merge, and a project with no commit yet has no
+    // first parent to hang it next to: `noIndex` then says the staged side is not in this snapshot.
+    let staged = null;
+    let noIndex = false;
+    if (existsSync(join(gitDir, "index"))) {
+      const copy = `${index}-staged`;
+      try {
+        copyFileSync(join(gitDir, "index"), copy);
+        const t = git(root, ["write-tree"], { GIT_INDEX_FILE: copy });
+        if (!t.ok) noIndex = true;
+        else if (t.out !== tree.out && t.out !== headTree) {
+          const c = head ? git(root, [...who, "commit-tree", t.out, "-m", `kit snapshot index: ${reason}`, "-p", head]) : null;
+          if (c?.ok) staged = c.out;
+          else noIndex = true;
+        }
+      } catch {
+        noIndex = true;
+      } finally {
+        rmSync(copy, { force: true });
+      }
+    }
+    // what this snapshot does not hold (see `gaps` above), read from the snapshot's own index
+    const holes = () => {
+      if (!gaps) return { repos: [], ignored: [], more: false };
+      // an entry of mode 160000 is a repository of its own, saved as a pointer and nothing else
+      const repos = run(root, ["ls-files", "-s", "-z"], env).out.split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("\t") + 1));
+      const found = run(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]).out.split("\0").map((p) => p.replace(/\/+$/, "")).filter((p) => p && !rebuilt(p));
+      return { repos, ignored: found.slice(0, GAP_MAX), more: found.length > GAP_MAX };
+    };
+    if (reuse && !staged && !branches.length && !named.length && !stashes) {
+      const last = newest(root);
+      if (last && last.tree === tree.out && last.parents === (head ?? "")) return { id: last.id, ref: last.ref, commit: last.commit, lost: [], ...holes(), store, noIndex, reused: true };
+    }
+    const args = [...who, "commit-tree", tree.out, "-m", `kit snapshot: ${reason}`];
+    if (head) args.push("-p", head);
+    if (staged) args.push("-p", staged);
     const commit = git(root, args);
     if (!commit.ok) return null;
     const id = `${stamp()}-${randomBytes(2).toString("hex")}-${slug(reason)}`;
@@ -124,21 +178,22 @@ export function saveSnapshot(dir, reason, { branches = [], refs: named = [], sta
       if (!run(root, ["update-ref", main, commit.out]).ok) return null;
       for (const [ref, sha] of refs) if (ref !== main && !run(root, ["update-ref", ref, sha]).ok) lost.push(from.get(ref));
     }
-    let repos = [];
-    let ignored = [];
-    let more = false;
-    if (gaps) {
-      // from the snapshot's own index: an entry of mode 160000 is a repository of its own, saved as a pointer and nothing else
-      repos = run(root, ["ls-files", "-s", "-z"], env).out.split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("\t") + 1));
-      const found = run(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]).out.split("\0").map((p) => p.replace(/\/+$/, "")).filter((p) => p && !rebuilt(p));
-      more = found.length > GAP_MAX;
-      ignored = found.slice(0, GAP_MAX);
-    }
-    prune(root);
-    return { id, ref: main, commit: commit.out, lost, repos, ignored, more };
+    const missing = holes();
+    prune(root, store);
+    return { id, ref: main, commit: commit.out, lost, ...missing, store, noIndex };
   } finally {
     rmSync(index, { force: true });
   }
+}
+
+// The newest working-copy snapshot: { id, ref, commit, tree, parents } (parents as git prints them, space-separated), or null.
+function newest(root) {
+  const r = git(root, ["for-each-ref", "--sort=-refname", "--format=%(refname)%09%(objectname)%09%(tree)%09%(parent)%09%(contents:subject)", PREFIX]);
+  if (!r.ok || !r.out) return null;
+  const rows = r.out.split("\n").map((l) => l.split("\t"));
+  const names = new Set(rows.map(([ref]) => ref));
+  const hit = rows.find(([ref, , , , subject]) => subject?.startsWith("kit snapshot:") && !ridesWith(ref, names));
+  return hit ? { id: hit[0].slice(PREFIX.length), ref: hit[0], commit: hit[1], tree: hit[2], parents: hit[3] ?? "" } : null;
 }
 
 // Working-copy snapshots, newest first: [{ id, ref, time, reason }]. Branch and stash refs ride along with their snapshot.
@@ -154,10 +209,18 @@ export function listSnapshots(dir) {
     .map(([ref, time, subject]) => ({ id: ref.slice(PREFIX.length), ref, time, reason: subject.replace(/^kit snapshot:\s*/, "") }));
 }
 
-function prune(root) {
+// A snapshot a hands-off command relied on, which the owner has not been shown yet (trust-lib.mjs, keptSnapshotsFile), is
+// never cleared away and does not use up one of the newest-20 places.
+function prune(root, store) {
   const all = git(root, ["for-each-ref", "--sort=-refname", "--format=%(refname)", PREFIX]).out.split("\n").filter(Boolean);
   const names = new Set(all);
-  const main = all.filter((r) => !ridesWith(r, names));
+  let kept = new Set();
+  try {
+    kept = new Set(readFileSync(keptSnapshotsFile(store), "utf8").split(/\r?\n/).filter(Boolean));
+  } catch {
+    /* no list: nothing is waiting to be shown */
+  }
+  const main = all.filter((r) => !ridesWith(r, names) && !kept.has(r.slice(PREFIX.length)));
   const drop = [];
   for (const old of main.slice(KEEP)) {
     const base = old.slice(PREFIX.length);
@@ -167,12 +230,15 @@ function prune(root) {
 }
 
 // Put the snapshot's files back (all of them, or one path). The current state is saved first, so a restore can be undone.
-// Files created after the snapshot are left alone; nothing is deleted.
-export function restoreSnapshot(dir, id, path = ".") {
+// Files created after the snapshot are left alone; nothing is deleted. With `staged`, the files come back as they were STAGED
+// when the snapshot was saved (content staged and then changed, 2.30.0); a snapshot that holds no such content says so.
+export function restoreSnapshot(dir, id, path = ".", { staged = false } = {}) {
   const root = repoRoot(dir);
   if (!root) throw new Error("not a git project");
-  const ref = id.startsWith(PREFIX) ? id : `${PREFIX}${id}`;
-  if (!git(root, ["rev-parse", "--verify", "-q", ref]).ok) throw new Error(`no snapshot called ${id}`);
+  const main = id.startsWith(PREFIX) ? id : `${PREFIX}${id}`;
+  if (!git(root, ["rev-parse", "--verify", "-q", main]).ok) throw new Error(`no snapshot called ${id}`);
+  const ref = staged ? `${main}^2` : main;
+  if (staged && !git(root, ["log", "-1", "--format=%s", ref]).out.split(/\r?\n/).some((l) => l.startsWith("kit snapshot index:"))) throw new Error(`snapshot ${id} holds no staged content of its own (nothing was staged apart from the working copy and the last commit when it was saved)`);
   saveSnapshot(root, `before restoring ${id}`);
   const tmp = join(git(root, ["rev-parse", "--absolute-git-dir"]).out, "kit-restore-index");
   try {
@@ -189,7 +255,7 @@ export function restoreSnapshot(dir, id, path = ".") {
   } finally {
     rmSync(tmp, { force: true });
   }
-  return ref;
+  return main;
 }
 
 // ---------- what to save before a command (the snapshot hook) ----------
@@ -265,7 +331,7 @@ export function clearReceipt(root, key) {
 // dumps, dbMissed } (trust-lib.mjs, readReceipt, says what each means). A receipt that says nothing was saved is written
 // before the saving starts, so a crash is never read as a save. Any receipt already there for this command is cleared first,
 // whatever the command: one left by something else (a script, an older run) must never be believed (2.29.11).
-export function saveBefore({ command, cwd, root, key, ps = false }) {
+export function saveBefore({ command, cwd, root, key, ps = false, reuse = false }) {
   clearReceipt(root, key);
   const receipt = { key, saved: [], missed: [], unknown: false, db: 0, dumps: 0, dbMissed: false };
   let plan;
@@ -315,12 +381,12 @@ export function saveBefore({ command, cwd, root, key, ps = false }) {
   }
   const reason = command.replace(/\s+/g, " ").slice(0, 60);
   for (const t of targets.values()) {
-    const snap = saveSnapshot(t.top, reason, { branches: [...t.branches], refs: [...t.refs], stashes: t.stashes, gaps: true });
+    const snap = saveSnapshot(t.top, reason, { branches: [...t.branches], refs: [...t.refs], stashes: t.stashes, gaps: true, reuse });
     if (!snap) {
       missed.add("git could not save a snapshot");
       continue;
     }
-    receipt.saved.push({ dir: t.top, id: snap.id, repos: snap.repos, ignored: snap.ignored, more: snap.more, whole: t.whole });
+    receipt.saved.push({ dir: t.top, id: snap.id, repos: snap.repos, ignored: snap.ignored, more: snap.more, whole: t.whole, store: snap.store, noIndex: snap.noIndex });
     if (snap.lost.some((n) => t.must.has(n) || n.startsWith("stash@{"))) missed.add("the tip of a branch, ref or stash it drops could not be kept (its name could not be read from the command, or git refused)");
     // git's own setting can send a reset or a checkout into the repositories inside this one, with nothing on the command line
     const into = t.nested || (t.git && snap.repos.length > 0 && git(t.top, ["config", "--type=bool", "--get", "submodule.recurse"]).out === "true");

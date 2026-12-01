@@ -102,6 +102,16 @@ export function parse(cmd, ps = false) {
       } else cur += c;
       continue;
     }
+    if (c === "$" && cmd[i + 1] === "(") {
+      // An unquoted $( … ) is one word, as both shells read it, and what is inside it is a command too. Until 2.30.0 its
+      // bracket ended the command here, so `find $(pwd) -delete` was read as a find with no folder and a delete nobody saw.
+      const end = matchParen(cmd, i + 1);
+      subs.push(cmd.slice(i + 2, end));
+      cur += cmd.slice(i, end + 1);
+      has = true;
+      i = Math.min(end, cmd.length - 1);
+      continue;
+    }
     if (ps && c === "`") {
       // PowerShell: a backtick escapes the next character, and a backtick at the end of a line continues the command
       const n = cmd[i + 1];
@@ -126,7 +136,9 @@ export function parse(cmd, ps = false) {
       continue;
     }
     const loop = ps && c === "(" && opensForeach(tokens, cur);
-    if (ps && c === "(" && ((cur === "" && tokens.length) || loop)) {
+    // `Remove-Item @('src', '.git')`: an array written out is such a group too (until 2.30.0 its bracket ended the command)
+    const list = ps && c === "(" && cur === "@" && tokens.length > 0;
+    if (ps && c === "(" && ((cur === "" && tokens.length) || loop || list)) {
       // `Set-Content ('.claude\last-full-'+'scan') x`: a parenthesised group inside a command is one argument (and its contents
       // are read as commands as well, as `$( )` is). A `foreach` loop's header is such a group, with or without a space before it.
       if (loop) endToken();
@@ -181,12 +193,20 @@ export function parse(cmd, ps = false) {
       i++;
     } else if (c === "&" && (cmd[i + 1] === ">" || cmd[i - 1] === ">")) cur += c;
     else if (!ps && c === "`") {
-      // an unquoted backtick opens or closes a command substitution: the word it replaces is marked, so `rm -rf \`echo /\`` has a
-      // target that can't be read, instead of no target at all
-      endToken();
-      cur = "`";
-      has = true;
-      endSeg(false);
+      // an unquoted pair of backticks is a command substitution: one word that can't be read (`rm -rf \`echo /\`` has such a
+      // target, instead of no target at all), and its inside is a command too. A backtick with no partner ends the command.
+      const end = cmd.indexOf("`", i + 1);
+      if (end > i) {
+        subs.push(cmd.slice(i + 1, end));
+        cur += cmd.slice(i, end + 1);
+        has = true;
+        i = end;
+      } else {
+        endToken();
+        cur = "`";
+        has = true;
+        endSeg(false);
+      }
     } else if (c === ";" || c === "&" || c === "\n" || c === "(" || c === ")" || c === "`") endSeg(false);
     else if (c === " " || c === "\t" || c === "\r") endToken();
     else {
@@ -355,7 +375,8 @@ export function gitSubcommand(args, depth = 0) {
 // `branches` (names whose tip the command drops or moves), `refs` (the same, as full ref names: `update-ref -d`, a
 // remote-tracking branch), `stashes` (true: every stash entry), `worktree` (the folder of a worktree it removes), `ignored`
 // (true: it deletes files git ignores, which no snapshot holds), `history` (true: it removes old commits no branch points to,
-// which no snapshot holds either), `nested` (true: it also reaches into git repositories inside this one). The order is the
+// which no snapshot holds either), `nested` (true: it also reaches into git repositories inside this one), `moves` (true: it
+// reads another commit, which can replace a file git ignores here). The order is the
 // guard's: the first rule that fits wins. Pushes are not here (they change another computer; the guard and the push gate judge those).
 export function gitRisk(args) {
   const risk = riskInGit(args);
@@ -382,20 +403,37 @@ function riskInGit(args) {
     const i = rest.findIndex((a) => (/^-[a-zA-Z]+$/.test(a) && a.includes(ch)) || a === long);
     return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith("-") ? [rest[i + 1]] : [];
   };
+  // `moves` (2.30.0): the command reads ANOTHER commit, not only the one checked out. A file git ignores here can be a tracked
+  // file there, and git then replaces it without a word; no snapshot holds an ignored file.
+  const other = (name) => name !== undefined && !/^(HEAD|@)$/.test(name);
+  const moved = (yes) => (yes ? { moves: true } : {});
   if (sub === "push") return null;
-  if (sub === "reset" && longOpt("--hard", 4)) return { id: "reset-hard", why: "git reset --hard throws away uncommitted work" };
+  if (sub === "reset" && longOpt("--hard", 4)) return { id: "reset-hard", why: "git reset --hard throws away uncommitted work", ...moved(plain.some(other)) };
   if (sub === "clean" && (hasShort("f") || flags.includes("--force") || config["clean.requireforce"] === "false") && !flags.includes("--dry-run") && !hasShort("n")) return { id: "clean", why: "git clean -f permanently deletes untracked files", ignored: hasShort("x") || hasShort("X") };
-  if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) return { id: "discard-changes", why: "git checkout can discard uncommitted changes" };
+  if (sub === "checkout" && (plain.some((p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p)) || rest.includes("--") || flags.includes("--force") || hasShort("f") || (plain.length >= 2 && !hasShort("b") && !hasShort("B") && !hasShort("t") && !flags.some((f) => /^--(orphan|track|detach)/.test(f))))) {
+    // before `--` a plain word is a commit; with no `--`, a forced checkout of a name that is not a path is one, and so is the
+    // first of two or more words (it cannot be told from a path here, so it counts)
+    const dd = rest.indexOf("--");
+    const isPath = (p) => /^(\.|\.[\\/]|:\/|:\(top\))$/.test(p);
+    const moves = dd >= 0 ? rest.slice(0, dd).some((a) => !a.startsWith("-") && other(a)) : ((flags.includes("--force") || hasShort("f")) && plain.some((p) => !isPath(p) && other(p))) || plain.length >= 2;
+    return { id: "discard-changes", why: "git checkout can discard uncommitted changes", ...moved(moves) };
+  }
   if (sub === "update-ref" && (hasShort("d") || flags.includes("--delete"))) return { id: "rewrite-history", why: "git update-ref -d deletes a branch or snapshot ref", refs: plain.slice(0, 1) };
   if (sub === "prune" && flags.some((f) => /^--expire=/.test(f) && tooRecent(f.slice(9)))) return { id: "rewrite-history", why: "permanently removes recoverable git history", history: true };
-  if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) return { id: "discard-changes", why: "git restore discards uncommitted changes in those files" };
+  if (sub === "restore" && !flags.includes("--staged") && !hasShort("S") && plain.length) {
+    // `--source=<commit>`, `--source <commit>`, `-s <commit>`, `-s<commit>`
+    const si = rest.findIndex((a) => /^(-s|--so(u(r(ce?)?)?)?)$/.test(a));
+    const eq = rest.find((a) => /^--so(u(r(ce?)?)?)?=/.test(a)) ?? rest.find((a) => /^-s./.test(a));
+    const source = si >= 0 ? rest[si + 1] : eq ? eq.replace(/^--[a-z]+=|^-s/, "") : undefined;
+    return { id: "discard-changes", why: "git restore discards uncommitted changes in those files", ...moved(other(source)) };
+  }
   if (sub === "branch" && (hasShort("D") || (flags.includes("--delete") && flags.includes("--force")))) {
     // `-r` deletes remote-tracking branches: the names are under refs/remotes, not refs/heads
     const remote = hasShort("r") || flags.includes("--remotes");
     return { id: "branch-D", why: "git branch -D deletes a branch even if it is unmerged", ...(remote ? { refs: plain.map((p) => `refs/remotes/${p}`) } : { branches: plain }) };
   }
   if (sub === "stash" && ["drop", "clear"].includes(plain[0])) return { id: "stash-drop", why: "dropping stashes loses saved work", stashes: true };
-  if (sub === "switch" && (hasShort("f") || flags.includes("--force") || flags.includes("--discard-changes"))) return { id: "discard-changes", why: "git switch --force discards uncommitted changes" };
+  if (sub === "switch" && (hasShort("f") || flags.includes("--force") || flags.includes("--discard-changes"))) return { id: "discard-changes", why: "git switch --force discards uncommitted changes", ...moved(plain.length > 0 || rest.includes("-")) };
   if ((sub === "switch" && (hasShort("C") || flags.includes("--force-create"))) || (sub === "checkout" && hasShort("B")) || (sub === "branch" && (hasShort("f") || flags.includes("--force")))) {
     // `git branch -f -m old new` and `-c -f old new` overwrite the LAST name; `git branch -f name <commit>` moves the first
     const renames = ["m", "M", "c", "C"].some(hasShort) || flags.some((f) => /^--(move|copy)$/.test(f));

@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
+import { CODE_EXT, codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
 import { entriesOf, switchedOff, approvedAllows, readReceipt } from "../scripts/trust-lib.mjs";
 import { commandWord, gitRisk, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
@@ -97,11 +97,14 @@ function normTarget(t) {
   t = t.replace(/^["']|["']$/g, "");
   // the home folder under any of its names, `${HOME:?}` and `${HOME:-/x}` included (HOME is set whenever this runs)
   t = t.replace(/^\$\{(HOME|USERPROFILE)(:?[-?=+][^}]*)?\}/i, "~").replace(/^\$(HOME|USERPROFILE)(?![\w])/i, "~");
+  // $PWD is the folder the command is in, under another name: `rm -rf "$PWD"` is `rm -rf .` (until 2.30.0 it passed unasked)
+  t = t.replace(/^\$(PWD|\{PWD\})(?=$|[\\/])/i, ".");
   if (/^(\/|~)/.test(t) && !/^~[^/\\]/.test(t) && !/^[a-z]:/i.test(t)) return nativePath(posix.normalize(t.replace(/\\/g, "/")));
   return t;
 }
-// A path no check can read: a command's output, a variable that isn't known, `~name`, a brace list.
-const KNOWN_PREFIX = /^(\$PWD|\$\{PWD\}|\$OLDPWD|\$TMPDIR|\$\{TMPDIR\}|\$TEMP|\$TMP|\$env:TEMP|\$env:TMP|%TEMP%|%TMP%|~)(?=[\\/]|$)/i;
+// A path no check can read: a command's output, a variable that isn't known, `~name`, a brace list. $OLDPWD (the folder the
+// shell was in before) is one of those since 2.30.0: nothing here knows where that was.
+const KNOWN_PREFIX = /^(\$PWD|\$\{PWD\}|\$TMPDIR|\$\{TMPDIR\}|\$TEMP|\$TMP|\$env:TEMP|\$env:TMP|%TEMP%|%TMP%|~)(?=[\\/]|$)/i;
 const unresolvable = (t) => /`|\$\(|\$[A-Za-z_{]|\$$|%[A-Za-z_]\w*%|^~[^/\\]|\{[^}]*,[^}]*\}|\$env:/i.test(t.replace(KNOWN_PREFIX, ""));
 
 // ---------- where a path really is ----------
@@ -113,6 +116,10 @@ function absPath(raw) {
   let t = String(raw).replace(/^["']|["']$/g, "").replace(/\\/g, "/");
   t = t.replace(/^(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=$|\/)/i, HOME);
   t = t.replace(/^(\$env:TEMP|\$env:TMP|%TEMP%|%TMP%|\$TMPDIR|\$\{TMPDIR\})(?=$|\/)/i, tmpdir().replace(/\\/g, "/"));
+  if (/^\$(PWD|\{PWD\})(?=$|\/)/i.test(t)) {
+    if (here === null) return null;
+    t = t.replace(/^\$(PWD|\{PWD\})/i, here.replace(/\\/g, "/"));
+  }
   if (/[$`%]/.test(t)) return null;
   if (isWin) t = nativePath(t);
   const absolute = /^([a-z]:)?\//i.test(t);
@@ -147,33 +154,149 @@ const PROTECTED_BRANCH = /^(main|master|trunk|develop|production|prod|release\/.
 // The places a delete, a move or an overwrite takes files from (null: not known until it runs). The closing sentence says
 // they are saved only when each is inside a project the snapshot hook really saved (RA-8, 2.29.10).
 const lose = [];
+// Folders a command removes whole, hidden folders included (null: not known). A snapshot is kept in the project's own .git, so
+// a command that removes that folder removes the snapshot with it, and "saved first" would be false (2.30.0). `gitHit`: the
+// command names a part of .git that holds the history, the branches or the snapshots.
+const wipes = [];
+let gitHit = false;
+let movesOut = false; // code moved to a place outside the project, where it can replace a file no snapshot holds
+const GIT_STORE = /(^|\/)\.git\/(refs|objects|logs|packed-refs)(\/|$)/i;
+// A wildcard as a test: `*.js` matches app.js. A bracket is read as the set of characters it is (`.[g]it` is .git, `*.[jt]s`
+// is app.js: until 2.30.0's second review a bracket was taken for plain text, so such a name bounded nothing it was said to).
+// A class written `[[:alpha:]]`, or anything that cannot be read, counts as fitting every name.
+const EVERY_NAME = /^[\s\S]*$/;
+function globRe(pattern) {
+  let re = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "*") re += ".*";
+    else if (c === "?") re += ".";
+    else if (c === "[") {
+      let j = i + 1;
+      if (pattern[j] === "!" || pattern[j] === "^") j++;
+      if (pattern[j] === "]") j++;
+      const end = pattern.indexOf("]", j);
+      if (end < 0) {
+        re += "\\[";
+        continue;
+      }
+      const body = pattern.slice(i + 1, end);
+      if (/\[[:=.]/.test(body)) return EVERY_NAME;
+      const not = body[0] === "!" || body[0] === "^";
+      re += `[${not ? "^" : ""}${body.slice(not ? 1 : 0).replace(/[\\\]^]/g, "\\$&")}]`;
+      i = end;
+    } else re += c.replace(/[.+^${}()|\]\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp(`^${re}$`, "i");
+  } catch {
+    return EVERY_NAME;
+  }
+}
+const hasWild = (s) => /[*?[]/.test(s);
+// Does this word name `name`? Plain text: the same name in any letters (a Windows or Mac disk does not tell .GIT from .git).
+// A wildcard: one that fits it. In bash a wildcard reaches a name that starts with a dot only when it starts with a dot
+// itself; PowerShell and find's -name make no such difference (`dots`: the dot is a character like any other).
+const fits = (word, name, dots) => (hasWild(word) ? (dots || !name.startsWith(".") || word.startsWith(".")) && globRe(word).test(name) : word.toLowerCase() === name.toLowerCase());
+// A path with every part that fits .git written as .git, and the part after it as the part of the history it fits, so
+// `.g?t/ref*` is read as .git/refs (2.30.0's second review: a wildcard or other letters got past every check on the name).
+function gitShape(raw) {
+  const parts = String(raw).replace(/^["']|["']$/g, "").replace(/\\/g, "/").split("/");
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i] || !fits(parts[i], ".git", ps)) continue;
+    parts[i] = ".git";
+    const part = parts[i + 1] ? ["refs", "objects", "logs", "packed-refs"].find((n) => fits(parts[i + 1], n, true)) : undefined;
+    if (part) parts[i + 1] = part;
+  }
+  return parts.join("/");
+}
+const inGitStore = (raw) => {
+  const abs = absPath(raw);
+  return GIT_STORE.test(gitShape(raw)) || Boolean(abs && GIT_STORE.test(gitShape(abs)));
+};
+const gitStoreAsk = (raw) => {
+  gitHit = true;
+  add("ask", "rm-git", `DELETES PART OF THE GIT HISTORY: "${raw}" is inside .git, where every commit, branch and kit snapshot is kept`);
+};
+// A relative path whose folder is not known is still harmless when it names something a tool rebuilds (`node_modules/.cache`).
+const rebuilt = (t) => {
+  const parts = String(t).replace(/\\/g, "/").split("/").filter(Boolean);
+  return !parts.includes("..") && parts.some((p) => REBUILDABLE.has(p) || CACHE_DIRS.has(p.toLowerCase()));
+};
+// Something relative, in a folder the command line does not name (`cd "$(git rev-parse --show-toplevel)" && rm -rf src`).
+// Until 2.30.0's second review nothing was checked there, because no path could be worked out, so it passed unasked.
+const lostHere = (t) => here === null && !unresolvable(t) && absPath(t) === null;
+// A name that bounds nothing worth keeping (`-name node_modules`), and one that could be code or a folder of it: no ending
+// at all (`src`, `*`), or the ending of a code file.
+const junkName = (p) => REBUILDABLE.has(p) || CACHE_DIRS.has(p.toLowerCase());
+const codeName = (p) => !/\.[A-Za-z0-9_-]+$/.test(p) || CODE_EXT.test(p);
+// What a stuck git command leaves behind in .git, which is safe to clear by name (`find .git -name '*.lock' -delete`).
+const gitLeftover = (p) => /^(?:[\w.*-]*\.(?:lock|sample)|gc\.log|[\w*]*_HEAD|MERGE_MSG|MERGE_MODE|COMMIT_EDITMSG)$/.test(p);
+// Names a pattern must not match if a find from the project folder is to leave the history alone.
+const GIT_NAMES = ["objects", "refs", "logs", "packed-refs", "pack-1a.pack", "pack-1a.idx", "1a".repeat(19)];
 const findings = [];
 const add = (level, id, reason) => {
+  if (findings.some((f) => f.id === id && f.reason === reason)) return; // reached twice (two checks, or a $( … ) read twice): said once
   if (NEVER_ALLOWED.has(id)) findings.push({ level, id, reason });
   else if (!guardOff && !allowed.has(id)) findings.push({ level, id, reason });
 };
 
+// -r, -rf, -Recurse; GNU rm also takes any prefix of --recursive (`--recur`). PowerShell's -Force, -Verbose and -ErrorAction
+// contain an r but are not -Recurse (a prefix of one of them is not either).
+function isRecursive(args) {
+  return args.some((a) => (/^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) && !(a.length >= 3 && PS_PLAIN_PARAMS.some((n) => n.startsWith(a.toLowerCase())))) || (/^--r/.test(a) && "--recursive".startsWith(a)) || /^\/s$/i.test(a));
+}
+// A word that is a further step of a PowerShell pipeline (`Where-Object`, `?`, `sort`): after one, what comes out can't be read.
+const PIPE_STAGE = /^(?:[?%]|where|select|sort|foreach|group|measure|tee|(?:where|select|sort|foreach|group|measure|tee|out|format|get|set|new|remove|test|split|join|resolve|convert\w*|compare|export|import|invoke|write|read|add|copy|move|rename)-[a-z]+)$/i;
 function checkRm(cmd, args) {
-  // -r, -rf, -Recurse; GNU rm also takes any prefix of --recursive (`--recur`). PowerShell's -Force, -Verbose and -ErrorAction
-  // contain an r but are not -Recurse (a prefix of one of them is not either).
-  const recursive = args.some((a) => (/^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) && !(a.length >= 3 && PS_PLAIN_PARAMS.some((n) => n.startsWith(a.toLowerCase())))) || (/^--r/.test(a) && "--recursive".startsWith(a)) || /^\/s$/i.test(a));
-  if (!recursive) return;
+  const recursive = isRecursive(args);
   // `/s` and `/q` are switches only for Windows' own rd and del; for rm, `/c` is Git Bash's drive C:.
   const cmdExe = ["rd", "rmdir", "del", "erase"].includes(cmd);
-  const targets = args.filter((a) => !a.startsWith("-") && !(cmdExe && /^\/[a-z]$/i.test(a)));
+  // PowerShell names several folders in one comma list: `Remove-Item -Recurse src,.git` (until 2.30.0 that was read as one name,
+  // so neither part was checked). Each part is read, and the whole too, for a folder whose own name holds a comma.
+  const targets = args.filter((a) => !a.startsWith("-") && !(cmdExe && /^\/[a-z]$/i.test(a))).flatMap((a) => (ps && a.includes(",") ? [...new Set([...a.split(",").map((x) => x.trim()).filter(Boolean), a.replace(/,+$/, "")])] : [a]));
+  // One file is enough inside .git: a branch or a snapshot is one small file under refs (2.30.0), so this is read with or without -r.
+  for (const raw of targets) if (inGitStore(raw)) gitStoreAsk(raw);
+  // PowerShell: `Remove-Item -Recurse (Get-ChildItem -Force)`. The files come from a listing in brackets, which the reader
+  // hands over as one word; with a further step inside the brackets, what comes out of them can't be read at all. A lone
+  // `(Get-ChildItem)` arrives as the bare name, so a word that is a listing's name is read as that listing (a folder that is
+  // really called `dir` or `ls` is asked about too: the safe side).
+  if (ps) {
+    for (const a of args) {
+      const words = a.startsWith("-") ? [] : a.split(/\s+/).filter(Boolean);
+      if (!words.length || !LISTERS.has(words[0].toLowerCase())) continue;
+      if (words.slice(1).some((w) => PIPE_STAGE.test(w))) {
+        add("ask", "rm-unknown", `\`${cmd}\` deletes what a pipeline in brackets hands it (${words[0]} ...), which can't be read before it runs`);
+        lose.push(null);
+      } else checkListing(words.slice(1), recursive);
+    }
+  }
+  if (!recursive) return;
   for (const raw of targets) {
     const t = normTarget(raw);
     if (ROOTY.some((re) => re.test(t))) add("deny", "rm-root", `\`${cmd} -r\` on "${raw}" would wipe a system, home or drive folder`);
     else if (WIDE.test(t)) {
       add("ask", "rm-wide", `\`${cmd} -r\` on "${raw}" deletes everything in the current folder`);
-      lose.push(here);
+      // `..` is the folder above. `.`, `..` and `.*` take a hidden .git with them; a bare `*` does only in PowerShell, where a
+      // name that starts with a dot is not hidden by that alone.
+      const at = /^\.\.[\\/]?$/.test(t) ? (here === null ? null : dirname(here)) : here;
+      lose.push(at);
+      if (ps || !/^(\.[\\/])?\*$/.test(t)) wipes.push(at);
     } else {
       const leaf = basename(t.replace(/[\\/]+\*?$/, "").replace(/\\/g, "/"));
-      if (leaf === ".git") add("ask", "rm-git", `DELETES THE GIT HISTORY: "${raw}" holds every commit of this project`);
+      // .git under any spelling the shell or the disk takes for it: `.git*`, `.g?t`, `.[g]it`, `.GIT` (2.30.0's second review)
+      if (fits(leaf, ".git", ps)) {
+        gitHit = true;
+        add("ask", "rm-git", `DELETES THE GIT HISTORY: "${raw}" holds every commit of this project`);
+      }
       if (unresolvable(t) && !REBUILDABLE.has(leaf) && !CACHE_DIRS.has(leaf.toLowerCase())) add("ask", "rm-unknown", `\`${cmd} -r\` on "${raw}": what that names is not known until it runs, so it can't be checked`);
-      else {
+      else if (lostHere(t) && !rebuilt(t)) {
+        add("ask", "rm-unknown", `\`${cmd} -r\` on "${raw}" runs in a folder that is not known until it runs, so what it deletes can't be checked`);
+        lose.push(null);
+      } else {
         checkOutside(raw);
         checkCodeDelete(raw);
+        if (!/[*?]/.test(t)) wipes.push(absPath(t)); // a folder named whole goes with everything in it, a .git included
       }
     }
   }
@@ -182,34 +305,208 @@ const PS_PLAIN_PARAMS = ["-force", "-verbose", "-erroraction", "-errorvariable",
 
 // `find / -delete`, `find ~ -exec rm -rf {} +`: the same wipe, spelled differently.
 function checkFind(args) {
+  // find's own options come before the folders (`find -L . -delete`; -D takes a word), and with no folder named it starts where
+  // the command is. Until 2.30.0's second review either one left nothing for any check to read.
+  let first = 0;
+  while (first < args.length && /^-([LHP]|O\d*|D)$/.test(args[first])) first += args[first] === "-D" ? 2 : 1;
   const roots = [];
-  for (const a of args) {
-    if (a.startsWith("-") || a === "(" || a === "!") break;
+  for (; first < args.length; first++) {
+    const a = args[first];
+    if (a.startsWith("-") || a === "(" || a === "\\(" || a === "!") break;
     roots.push(a);
   }
-  const destructive = args.includes("-delete") || args.some((a, i) => /^-(exec|execdir)$/.test(a) && /^(rm|shred|unlink)$/.test(basename(String(args[i + 1] ?? "").replace(/\\/g, "/"))));
-  if (!destructive) return;
-  const ni = args.findIndex((a) => a === "-name" || a === "-iname");
-  const pattern = ni >= 0 ? String(args[ni + 1] ?? "").replace(/^["']|["']$/g, "") : undefined;
-  if (pattern === ".git") add("ask", "rm-git", "DELETES GIT HISTORY: find is aimed at every .git folder");
-  for (const r of roots) {
-    if (ROOTY.some((re) => re.test(normTarget(r)))) add("deny", "rm-root", `\`find ${r} ... delete\` would wipe a system, home or drive folder`);
-    else {
-      checkOutside(r);
-      checkCodeDelete(r === "." || r === "./" ? "." : r, pattern);
+  if (!roots.length) roots.push(".");
+  const expr = args.slice(first);
+  const runsRm = (k) => /^-(exec|execdir|ok|okdir)$/.test(expr[k]) && /^(rm|shred|unlink)$/.test(basename(String(expr[k + 1] ?? "").replace(/\\/g, "/")));
+  // Where the first thing that deletes stands: only the tests before it decide what it is handed (`find . -delete -name
+  // '*.tmp'` deletes everything; until the second review a name anywhere on the line was taken to bound it).
+  const at = expr.findIndex((a, k) => a === "-delete" || runsRm(k));
+  if (at < 0) return;
+  // An rm that find runs with -r takes each thing it is handed with everything inside it, so a name then picks whole folders
+  // (`find . -name src -exec rm -rf {} +`). -delete removes what matched, one by one.
+  let whole = false;
+  expr.forEach((_, k) => {
+    if (!runsRm(k)) return;
+    for (let j = k + 2; j < expr.length && ![";", "\\;", "+"].includes(expr[j]); j++) if (/^-[a-zA-Z]*[rR]/.test(expr[j]) || (/^--r/.test(expr[j]) && "--recursive".startsWith(expr[j]))) whole = true;
+  });
+  // The names that bound what is deleted (undefined: nothing does). Until 2.30.0 only the first -name was read, so `find .
+  // -name '*.js' -o -path './.git/*' -delete` and `find . -not -name '*.md' -delete` were taken for small deletes. Now a name
+  // counts only when find must match it: one plain -name among tests that are all joined by "and", or one bracket that holds
+  // nothing but names joined by -o. Anything else find can combine (-o, a comma, other brackets, a name turned round by ! or
+  // -not, anything joined on after the delete) is read as no test at all, so the whole folder counts.
+  const unq = (a) => String(a ?? "").replace(/^["']|["']$/g, "");
+  const isName = (a) => a === "-name" || a === "-iname";
+  const isOr = (a) => a === "-o" || a === "-or" || a === ",";
+  const isOpen = (a) => a === "(" || a === "\\(";
+  const isClose = (a) => a === ")" || a === "\\)";
+  const isNot = (a) => a === "!" || a === "-not";
+  const joins = (a) => isOr(a) || isOpen(a) || isClose(a);
+  const negated = (i) => isNot(expr[i - 1]) || (isOpen(expr[i - 1]) && isNot(expr[i - 2]));
+  const tests = expr.slice(0, at);
+  let patterns;
+  if (expr.slice(at).some(joins)) patterns = undefined;
+  else if (!tests.some(joins)) {
+    const i = tests.findIndex((a, k) => isName(a) && !negated(k));
+    if (i >= 0) patterns = [unq(tests[i + 1])];
+  } else {
+    const a = tests.findIndex(isOpen);
+    const b = tests.findIndex(isClose);
+    const inside = a >= 0 && b > a ? tests.slice(a + 1, b) : [];
+    const rest = a >= 0 && b > a ? [...tests.slice(0, a), ...tests.slice(b + 1)] : tests;
+    const namesOnly = inside.length % 3 === 2 && inside.every((x, k) => (k % 3 === 0 ? isName(x) : k % 3 === 1 || x === "-o" || x === "-or"));
+    if (namesOnly && !isNot(tests[a - 1]) && !rest.some(joins)) patterns = inside.filter((_, k) => k % 3 === 1).map(unq);
+  }
+  if (patterns?.some((p) => fits(p, ".git", true))) {
+    gitHit = true;
+    add("ask", "rm-git", "DELETES GIT HISTORY: find is aimed at every .git folder");
+  }
+  // a test on the whole path that picks out .git (`-path './.git/*'`, `-regex '.*/\.git/refs/.*'`), unless it is turned round
+  const pathHit = expr.find((a, i) => /^-i?(path|wholename|regex)$/.test(a) && !negated(i) && /(^|[/*])\.git([/*]|$)/.test(unq(expr[i + 1]).replace(/\\/g, "")));
+  if (pathHit) {
+    gitHit = true;
+    add("ask", "rm-git", `DELETES PART OF THE GIT HISTORY: find is aimed at what is inside .git (${pathHit}), where every commit, branch and kit snapshot is kept`);
+  }
+  for (const r of roots) checkListed(r, patterns, whole, true);
+}
+
+// One folder that a find, or a PowerShell listing handed to a delete, takes files from. patterns: the names that bound what is
+// taken (undefined: nothing does). whole: each thing picked goes with everything inside it. deep: it reaches below the folder's
+// own entries. byFind: a find (the wording). Both go through here since 2.30.0's second review.
+function checkListed(r, patterns, whole, byFind, deep = true) {
+  const what = byFind ? "find" : "the listing";
+  if (ROOTY.some((re) => re.test(normTarget(r)))) return add("deny", "rm-root", byFind ? `\`find ${r} ... delete\` would wipe a system, home or drive folder` : `deletes everything listed under "${r}", a system, home or drive folder`);
+  // `find src/* -delete`, `Get-ChildItem * | Remove-Item`: a wildcard in the last part picks among what the folder before it
+  // holds (until the second review a path with a wildcard in it was not looked at by any check)
+  let folder = r === "./" ? "." : r;
+  let top;
+  const m = String(r).replace(/^["']|["']$/g, "").match(/^(.*?)([^\\/]*[*?][^\\/]*)[\\/]*$/);
+  if (m && !/[*?]/.test(m[1])) {
+    folder = m[1].replace(/[\\/]+$/, "") || (m[1] ? "/" : ".");
+    top = m[2];
+  }
+  const t = normTarget(folder);
+  const abs = unresolvable(t) ? null : absPath(folder);
+  // With no name to bound it, or one that fits git's own files, a find from a folder reaches into the .git under it.
+  const gitName = (p) => fits(p, ".git", true) || GIT_NAMES.some((n) => globRe(p).test(n));
+  const reachesGit = patterns === undefined || patterns.some(gitName);
+  if (abs === null) {
+    // A folder that can't be read (a variable, a command's output, or relative to a folder an earlier cd left unknown): asked
+    // about unless names bound it to things no code or history file is called. Rebuildable folders pass, as everywhere.
+    if (rebuilt(t)) return;
+    if (!patterns?.every(junkName) && (patterns === undefined || whole || patterns.some((p) => gitName(p) || codeName(p)))) {
+      add("ask", "rm-unknown", byFind ? `\`find ${r} ... delete\`: the folder it starts from is not known until it runs, so what it deletes can't be checked` : `deletes what is listed under "${r}", a folder that is not known until it runs, so it can't be checked`);
+      lose.push(null);
+      return;
     }
   }
+  const holdsGit = Boolean(abs && existsSync(join(abs, ".git")));
+  const leaf = top ?? basename(t.replace(/[\\/]+$/, "").replace(/\\/g, "/"));
+  // aimed at .git itself (under any spelling), or run from a folder that holds one with nothing to keep it out (`find .
+  // -delete`, `find . -type f -delete`): until 2.30.0 neither was asked about, the second only where the folder also held code
+  const isGit = fits(leaf, ".git", ps) && (top === undefined || abs === null || holdsGit);
+  if (isGit) {
+    // clearing what a stuck git command left behind, by name, is the one thing in there that is routine
+    if (whole || !patterns?.every(gitLeftover)) {
+      gitHit = true;
+      add("ask", "rm-git", `DELETES THE GIT HISTORY: ${what} deletes what is in "${r}", which holds every commit of this project`);
+    }
+  } else if (top === undefined && deep && reachesGit && holdsGit) {
+    gitHit = true;
+    add("ask", "rm-git", `DELETES THE GIT HISTORY: nothing keeps ${byFind ? "this find" : what} out of the .git folder in "${r}", which holds every commit of this project`);
+  } else if (inGitStore(r)) gitStoreAsk(r);
+  checkOutside(folder);
+  checkCodeDelete(folder, patterns, whole, top);
+  if (deep && reachesGit && (top === undefined || isGit)) wipes.push(abs);
+}
+
+// PowerShell: what a listing (Get-ChildItem and its short names, Get-Item) is aimed at: its folders, the names that bound it
+// (-Filter, -Include) and whether it goes below the folder. A short parameter name that could be read two ways is taken for a
+// switch, so the word after it is checked as a folder (the safe side).
+const LIST_VALUE = [["-exclude", 3], ["-attributes", 3], ["-stream", 3], ["-erroraction", 7], ["-errorvariable", 7], ["-warningaction", 9], ["-warningvariable", 9], ["-informationaction", 13], ["-informationvariable", 13], ["-outvariable", 5], ["-outbuffer", 5], ["-pipelinevariable", 3]];
+const VALUE_ALIAS = new Set(["-ea", "-ev", "-wa", "-wv", "-infa", "-iv", "-ov", "-ob", "-pv"]);
+const param = (p, full, min) => p.length >= min && full.startsWith(p);
+function listerAim(args) {
+  const words = [];
+  for (const a of args) {
+    // `dist, node_modules` and `dist ,node_modules`: a comma joins the words on both sides of it into one list
+    if (words.length && !a.startsWith("-") && (words[words.length - 1].endsWith(",") || a.startsWith(","))) words[words.length - 1] += a;
+    else words.push(a);
+  }
+  const list = (v) => String(v ?? "").split(",").map((x) => x.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  const isPath = (p) => param(p, "-path", 3) || param(p, "-literalpath", 2) || p === "-lp" || param(p, "-pspath", 3);
+  const nameOf = (w) => w.toLowerCase().replace(/:.*$/, "");
+  const named = words.some((w) => w.startsWith("-") && isPath(nameOf(w))); // then the first plain word is the filter
+  const roots = [];
+  const names = [];
+  let recursive = false;
+  let plain = 0;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (!w.startsWith("-")) {
+      if (plain++ === (named ? 0 : 1)) names.push(...list(w));
+      else roots.push(...list(w));
+      continue;
+    }
+    const p = nameOf(w);
+    const colon = w.indexOf(":");
+    const value = () => (colon > 0 ? w.slice(colon + 1) : words[++i]);
+    if (isPath(p)) roots.push(...list(value()));
+    else if (param(p, "-filter", 5) || param(p, "-include", 4)) names.push(...list(value()));
+    else if (param(p, "-recurse", 2) || p === "-s") recursive = true;
+    else if (param(p, "-depth", 4)) {
+      value();
+      recursive = true;
+    } else if (VALUE_ALIAS.has(p) || LIST_VALUE.some(([full, min]) => param(p, full, min))) value();
+  }
+  return { roots: roots.length ? roots : ["."], patterns: names.length ? names : undefined, recursive };
+}
+// `Get-ChildItem src | Remove-Item -Recurse`, `Remove-Item (Get-ChildItem -Force)`: what the listing finds is what is deleted.
+// Until 2.30.0's second review only a listing of a system, home or drive folder was read. delRecursive: the delete takes
+// folders whole; without it a folder that holds anything stays, but the files the listing names still go.
+function checkListing(args, delRecursive) {
+  const aim = listerAim(args);
+  if (aim.patterns?.some((p) => fits(p, ".git", true))) {
+    gitHit = true;
+    add("ask", "rm-git", "DELETES GIT HISTORY: the listing is aimed at every .git folder");
+  }
+  for (const r of aim.roots) checkListed(r, aim.patterns, delRecursive, false, aim.recursive || delRecursive);
+}
+// The folders or files a PowerShell delete names itself (none: it deletes what is piped into it).
+function ownTargets(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!a.startsWith("-")) out.push(a);
+    else if (a.includes(":")) {
+      if (/^-(pa|l)/i.test(a)) out.push(a.slice(a.indexOf(":") + 1));
+    } else if (/^-(pa|l)/i.test(a)) out.push(args[++i] ?? "");
+    else if (!/^-[rf]+$/i.test(a) && !["-recurse", "-force", "-whatif", "-confirm", "-verbose", "-debug"].some((n) => n.startsWith(a.toLowerCase()))) i++; // a parameter that takes a value
+  }
+  return out;
 }
 
 // ---------- deleting code ----------
-// Asks before a delete takes code with it. namePattern: find's -name glob, when one is given.
-function checkCodeDelete(raw, namePattern) {
+// Asks before a delete takes code with it. namePatterns: the names that bound what is deleted (find's -name, a listing's
+// -Filter). whole: what a name picks goes with everything inside it, so the name may be any folder on the way to a file.
+// top: a wildcard that picks which of the folder's own entries are taken (`find src/* -delete`).
+function checkCodeDelete(raw, namePatterns, whole, top) {
   const t = raw.replace(/^["']|["']$/g, "").replace(/[\\/]+\*?$/, "");
   if (!t || /[*?]/.test(t) || REBUILDABLE.has(basename(t.replace(/\\/g, "/")))) return;
-  const glob = namePattern ? new RegExp(`^${namePattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i") : null;
+  const globs = namePatterns?.length ? namePatterns.map(globRe) : null;
+  const first = top === undefined ? null : globRe(top);
   const abs = absPath(t); // home and temp spellings filled in; Git Bash's /c/... read as C:/...
   if (!abs) return;
-  const files = codeFilesAt(abs).filter((f) => !glob || glob.test(basename(f)));
+  // The folder's own name, as written, is one a name can pick too (`find src -name src -exec rm -rf {} +`); `.` is not.
+  const own = basename(t.replace(/\\/g, "/"));
+  const self = first || own === "." || own === ".." ? [] : [own];
+  // The names are compared inside the search, so the fifty that are counted are fifty that fit.
+  const hit = (rel) => {
+    const parts = rel.split("/");
+    if (first && !((ps || !parts[0].startsWith(".") || top.startsWith(".")) && first.test(parts[0]))) return false;
+    if (!globs) return true;
+    return (whole ? [...self, ...parts] : parts.slice(-1)).some((p) => globs.some((g) => g.test(p)));
+  };
+  const files = codeFilesAt(abs, 50, globs || first ? hit : undefined);
   if (files.length) add("ask", "rm-code", `DELETES CODE: "${raw}" holds ${files.length >= 50 ? "50 or more" : files.length} code file${files.length === 1 ? "" : "s"} (${files.slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""})`);
   if (files.length) lose.push(abs);
 }
@@ -234,8 +531,11 @@ function checkMove(cmd, args) {
     }
     const files = codeFilesAt(srcAbs);
     if (files.length && outside) {
-      add("ask", "rm-code", `MOVES CODE out of the project: "${src}" (${files.slice(0, 3).join(", ")}) to "${dest}"`);
+      // The code that moves is in the snapshot. A file the move lands on is not: it is outside the project, so nothing of the
+      // kit's holds it, and hands-off never lets such a move through (2.30.0).
+      add("ask", "rm-code", `MOVES CODE out of the project: "${src}" (${files.slice(0, 3).join(", ")}) to "${dest}" (a file it replaces outside the project is in NO snapshot)`);
       lose.push(srcAbs);
+      movesOut = true;
     }
   }
 }
@@ -332,8 +632,10 @@ function readsSecret(cmd, args) {
   return touchesSecretFile(args, cmd) || isSecretFile(cmd);
 }
 
-// What the snapshot cannot hold, to say next to "saved first": `git clean -x` deletes files git ignores.
+// What the snapshot cannot hold, to say next to "saved first": `git clean -x` deletes files git ignores, and a command that
+// reads another commit (`moves`, 2.30.0) can replace one.
 let cleansIgnored = false;
+let movesCommit = false;
 function checkGit(args) {
   const { sub, rest } = gitSubcommand(args);
   const flags = rest.filter((a) => a.startsWith("-"));
@@ -357,6 +659,7 @@ function checkGit(args) {
   if (!risk) return;
   add("ask", risk.id, risk.why);
   if (risk.ignored) cleansIgnored = true;
+  if (risk.moves) movesCommit = true;
 }
 
 // Code passed inline to python, node, perl, ruby, php: only what it deletes or hands to a shell matters. Printing
@@ -480,13 +783,36 @@ const UNRESOLVED_TARGET = /[$`*?]|%\w+%|^~[^\\/]/;
 function inspectCode(code, depth) {
   code = joinConcat(code);
   for (const p of PROTECTED) if (p.re.test(code) && CODE_WRITES.test(code)) add("deny", p.id, `code that changes protected files: ${p.why}`);
-  for (const m of code.matchAll(/(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync|remove_tree|rm_rf|rm_r|rimraf)\(\s*(["'])((?:(?!\1).)*)\1/g)) {
+  // Until 2.30.0's second review node's rm, rmdir and unlink, Python's os.remove and os.rmdir and Ruby's remove_dir and rm_f
+  // were not on this list. `remove` counts only on a module that deletes files: `list.remove('src')` deletes nothing.
+  for (const m of code.matchAll(/(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync|remove_tree|rm_rf|rm_r|rm_f|rimraf|remove_dir|remove_file|remove_entry_secure|remove_entry|removedirs|\b(?:os|Deno|fs|fse|fsp|FileUtils)\.remove|(?<![\w$])(?:rm|rmdir|unlink))\(\s*(["'])((?:(?!\1).)*)\1/g)) {
     const t = normTarget(m[2]);
     if (ROOTY.some((re) => re.test(t))) add("deny", "rm-root", `inline code deletes "${m[2]}", a system, home or drive folder`);
-    else checkCodeDelete(m[2]);
+    else if (WIDE.test(t)) {
+      // the folder itself, by code: the same wipe as `rm -r .` (until 2.30.0 asked about only where the folder held code)
+      add("ask", "rm-wide", `inline code deletes "${m[2]}": everything in the current folder`);
+      const at = /^\.\.[\\/]?$/.test(t) ? (here === null ? null : dirname(here)) : here;
+      lose.push(at);
+      if (!/^(\.[\\/])?\*$/.test(t)) wipes.push(at);
+    } else {
+      // the history removed by code: .git itself, or the part of it that holds the commits, branches and snapshots. Until
+      // 2.30.0 neither was asked about, and a delete of .git next to a delete of code was called saved.
+      const leaf = basename(t.replace(/[\\/]+\*?$/, "").replace(/\\/g, "/"));
+      if (fits(leaf, ".git", true)) {
+        gitHit = true;
+        add("ask", "rm-git", `DELETES THE GIT HISTORY: inline code deletes "${m[2]}", which holds every commit of this project`);
+      } else if (inGitStore(m[2])) gitStoreAsk(m[2]);
+      if (lostHere(t) && !rebuilt(t)) {
+        add("ask", "rm-unknown", `inline code deletes "${m[2]}" in a folder that is not known until it runs, so what it removes can't be checked`);
+        lose.push(null);
+      } else {
+        checkCodeDelete(m[2]);
+        if (!/[*?]/.test(t)) wipes.push(absPath(t)); // a folder named whole goes with everything in it, a .git included
+      }
+    }
   }
   // a folder removed by code, named by something computed (`rmtree(os.path.expanduser('~'))`, `rm_rf(Dir.home)`), can't be checked
-  if (/\b(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|remove_tree|rm_rf|rm_r|rimraf)\(\s*[^"'\s)]/.test(code)) add("ask", "rm-unknown", "inline code deletes a folder whose path is computed, so what it removes can't be checked here");
+  if (/(?:\b(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|remove_tree|remove_dir|remove_entry_secure|remove_entry|rm_rf|rm_r|rimraf)|(?<![\w$])(?:rm|rmdir))\(\s*[^"'\s)]/.test(code)) add("ask", "rm-unknown", "inline code deletes a folder whose path is computed, so what it removes can't be checked here");
   // a command run from code: `system("rm -rf /")`, and the list form `run(['rm', '-rf', '/'])` or `execFileSync('rm', ['-rf', '/'])`
   for (const m of code.matchAll(/(?:system|popen|exec\w*|spawn\w*|run|call|check_output|check_call|Popen|shell_exec|passthru)\(\s*((?:\[?\s*(["'])(?:(?!\2).)*\2\s*,?\s*\]?\s*,?\s*)+)/g)) {
     const words = [...m[1].matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((x) => x[2]);
@@ -646,6 +972,11 @@ function analyze(text, depth = 0) {
       const src = commandWord(segs[idx - 1].tokens);
       if (LISTERS.has(src.cmd)) {
         for (const a of src.args.filter((x) => !x.startsWith("-"))) if (ROOTY.some((re) => re.test(normTarget(a)))) add("deny", "rm-root", `deletes everything listed under "${a}", a system, home or drive folder`);
+        if (ps) checkListing(src.args, isRecursive(args));
+      } else if (ps && isRecursive(args) && !ownTargets(args).length) {
+        // `'src','.git' | Remove-Item -Recurse`: what comes down the pipe is not a listing this guard can read
+        add("ask", "rm-unknown", `\`${cmd}\` deletes whatever is piped into it, which can't be read before it runs`);
+        lose.push(null);
       }
     }
     if (seg.pipeIn && idx > 0 && INTERPRETERS.has(cmd)) {
@@ -713,7 +1044,7 @@ function analyze(text, depth = 0) {
       } catch {
         /* unreadable */
       }
-      const list = entriesOf(tcfg).map((e) => e.replace(/^auto-runner$/, "the project's own test runner (tests execute project code)").replace(/^verify:/, "run: ").replace(/^related:/, "run on each edit: ").replace(/^switch:/, "TURN OFF protection: ").replace(/^allow:/, "ALLOW risky action: ").replace(/^rigor:/, "LOWER review strength (cheaper models): rigor ").replace(/^share:code$/, "SHOW this project's code to your other projects on this computer"));
+      const list = entriesOf(tcfg).map((e) => e.replace(/^auto-runner$/, "the project's own test runner (tests execute project code)").replace(/^verify:/, "run: ").replace(/^related:/, "run on each edit: ").replace(/^switch:/, "TURN OFF protection: ").replace(/^allow:/, "ALLOW risky action: ").replace(/^rigor:/, "LOWER review strength (cheaper models): rigor ").replace(/^share:code$/, "SHOW this project's code to your other projects on this computer").replace(/^control:hands-off$/, "RUN HANDS-OFF: the kit answers its own safety questions without asking you (a risky command it has really saved a way back from runs; every other one is refused)"));
       add("ask", "trust-commands", `approve letting "${target}" run these automatically on your computer — ${list.join("; ")}`);
     } else if (["rm", "rmdir", "rd", "del", "erase", "remove-item", "ri"].includes(cmd)) checkRm(cmd, args);
     else if (["cd", "chdir", "pushd", "set-location", "sl"].includes(cmd)) {
@@ -782,9 +1113,13 @@ const why = chosen.map((f) => `${f.reason} [${f.id}]`).join("; ");
 // 2.29.10 it promised a snapshot for every command below, whether or not the snapshot hook had saved one).
 const SNAP = new Set(["rm-code", "rm-wide", "reset-hard", "clean", "discard-changes", "stash-drop", "branch-D", "branch-reset", "worktree-force", "sql-drop", "db-reset", "rewrite-history"]);
 const DB = new Set(["sql-drop", "db-reset"]);
+// Hands-off (2.30.0): the gate (hooks/gate.mjs) lets a question go unasked only when this guard marks it `covered`: every
+// rule it raised is one a snapshot fully undoes, and the receipt proves that snapshot. The guard itself always asks.
+const UNDOABLE = new Set(["rm-code", "reset-hard", "clean", "discard-changes"]);
+let covered = null;
 let saved = "";
 if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
-  const r = readReceipt(root, input.cwd, command);
+  const r = readReceipt(root, input.cwd, command, 60_000, input.tool_use_id);
   // What a snapshot never holds, from the receipt (2.29.11): a git repository inside the project (only a pointer to it is
   // saved) and files git ignores. Each place the command takes files from is looked up in the innermost project saved.
   let outside = false;
@@ -811,6 +1146,12 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
     repoLost ||= s.repos[0] ?? "";
     ignoredLost.push(...s.ignored);
   }
+  // the snapshot lives in a .git folder: gone when the command removes that folder, a part of it, or a folder it is in
+  const gitLost = Boolean(r) && (gitHit || r.saved.some((s) => s.store && wipes.some((w) => w && insideFolder(resolve(s.store), w))));
+  // a project the command reaches that is not this one (`git -C <another repository>`)
+  const foreign = (r ? r.saved : []).filter((s) => !insideFolder(resolve(s.dir), root) && !insideFolder(root, resolve(s.dir)) && !(s.store && insideFolder(resolve(s.store), root)));
+  const noIndex = Boolean(r) && r.saved.some((s) => s.noIndex);
+  const hasIgnored = Boolean(r) && r.saved.some((s) => s.ignored.length || s.more);
   const whyNot = !r
     ? "the kit's snapshot step did not run for this command, or snapshots are switched off"
     : r.unknown
@@ -819,6 +1160,8 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
         ? r.missed[0]
         : !r.saved.length
           ? "this is not a git project"
+          : gitLost
+            ? "the snapshot is kept in the project's .git folder, and this command removes that too"
           : outside
             ? "what it removes is outside the project that was saved"
             : repoLost
@@ -839,11 +1182,18 @@ if (level === "ask" && chosen.some((f) => SNAP.has(f.id))) {
   if (!whyNot && cleansIgnored) parts.push("Files git ignores are NOT in the snapshot, and this command deletes them.");
   else if (!whyNot && ignoredLost.length) parts.push(`Files git ignores are NOT in the snapshot, and this removes some (${ignoredLost[0]}${ignoredLost.length > 1 ? ` and ${ignoredLost.length - 1} more` : ""}).`);
   else if (!whyNot && maybeIgnored) parts.push("Files git ignores are NOT in the snapshot, and this may remove some.");
+  else if (!whyNot && movesCommit && hasIgnored) parts.push("Files git ignores are NOT in the snapshot, and moving to another commit can replace one that the other commit holds.");
+  if (!whyNot && noIndex) parts.push("What was staged apart from the files as they are now could NOT be saved separately (git cannot write it during an unfinished merge, or before the first commit).");
+  if (foreign.length) parts.push(`It runs in another git project ("${foreign[0].dir}"), outside this project.`);
   saved = ` ${parts.join(" ")}`;
+  if (chosen.every((f) => UNDOABLE.has(f.id)) && r && !whyNot && r.saved.length && !cleansIgnored && !ignoredLost.length && !maybeIgnored && !noIndex && !(movesCommit && hasIgnored) && !foreign.length && !movesOut) covered = r.saved.map((s) => ({ dir: s.dir, id: s.id, store: s.store }));
 }
 const reason =
   level === "deny"
     ? `Blocked by the starter-kit safety guard: ${why}. Choose a safer way. If the user truly wants this exact command, they must run it themselves or allow the rule id in .claude/kit.json ("guardAllow") — never edit that file on your own.`
     : `Starter-kit safety guard: ${why}. Approve only if you meant this.${saved}`;
-process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: level, permissionDecisionReason: reason } }));
+// `kitRules` and `kitCovered` are for the kit's own gate, which takes them off again before Claude Code sees the answer; they
+// are written only when the gate says it is listening (KIT_GATE_KEYS), so this hook run on its own prints what it always did.
+const kit = level === "ask" && process.env.KIT_GATE_KEYS === "1" ? { kitRules: [...new Set(chosen.map((f) => f.id))], ...(covered ? { kitCovered: covered } : {}) } : {};
+process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: level, permissionDecisionReason: reason, ...kit } }));
 process.exit(0);

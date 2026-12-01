@@ -4,6 +4,113 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.30.0] — 2026-11-30
+A setting for runs nobody watches (D20, RA-6; the owner said yes on 2026-11-30). A guard question nobody answers stops a
+build until someone clicks: two real projects waited about 51 hours in three days. Failing tests first
+(`hands-off.test.mjs`, 30 tests; fuzz round 9: 44 new must-ask entries and 15 must-pass; round 10 after the second review).
+- **`{ "control": "hands-off" }` in `.claude/kit.json`.** It counts only once the owner has approved it on this computer
+  (`trust.mjs`, like an off-switch). Without it nothing changes; the default level is called "guided".
+- **A risky command with a proven snapshot gets no question from the kit.** Four rules only: deleting or overwriting code
+  inside the project, `git reset --hard`, `git clean`, and discarding changes. And only when the snapshot hook's receipt
+  for that very tool call shows everything was saved: no file git ignores is lost, the staged content was saved, the
+  command stays in this project, and it does not remove the `.git` folder the snapshot is kept in. The kit only withdraws
+  its own question: Claude Code's permission mode and allow rules still decide whether the owner is asked.
+- **Every other guard question is refused with its reason** instead of waiting for a click. The refusal keeps the guard's
+  words, tells the agent to pick a safer way or to write the step down for the owner, and names the Write or Edit tool
+  when a shell redirect onto a code file was refused (carried from RA-2). The owner's own approvals (`trust.mjs`) are still
+  asked, and what was blocked is still blocked, word for word.
+- **The owner's list.** Each command let through (with the snapshot that brings the work back, and whether it ran) and
+  each refusal (repeats counted) goes on a list in the kit's data folder. `control.mjs --list` shows it;
+  `/starter-kit:accept` shows it at the milestone and puts it away (`--shown`, kept, never erased) once the verdict is
+  recorded. A snapshot on the list is not cleared away until then. When the list cannot be written, the question is asked
+  after all and the snapshot is not held back for it: nothing runs without a record. Beside the line that restores the
+  files, the list gives the line for content that was staged, and for a branch that was moved to an older commit
+  (`git merge --ff-only <commit>`, on that same branch). Putting the list away either finishes or changes nothing; one
+  that was cut short is still read and is put away the next time.
+- **The safety guard is as it was.** It always asks and never reads the setting. It adds which rules fired, and whether
+  the snapshot covers them, only when the gate asks, and the gate removes that before anything reaches Claude Code.
+  The gate is the one place that reads the setting. The guard's checked import list is unchanged.
+- **Snapshots hold more.** Content that was staged and then changed is saved beside the files
+  (`snapshot.mjs --restore <id> --staged` brings it back); a file git tracks that also matches an ignore rule is saved;
+  the snapshot hook no longer saves the same state twice (RA-8 (b)). A receipt belongs to one tool call, so the same
+  command run twice is two proofs, not one read twice.
+- **Five gaps found on the way**, each closed with a failing test first:
+  1. A delete that takes the project's `.git` with it (`rm -rf .`, `rm -rf ..`, PowerShell `Remove-Item -Recurse *`) no
+     longer says "saved first": the snapshot is kept inside the folder being removed.
+  2. Deleting inside `.git/refs`, `.git/objects`, `.git/logs` or `packed-refs` now asks (rule `rm-git`), a folder or one
+     file, also through `find`. What git itself says to remove when stuck (`index.lock`, `rebase-merge`, `MERGE_HEAD`)
+     still passes.
+  3. A git command that moves to another commit (`reset --hard <commit>`, `checkout <commit> -- .`, `restore --source`,
+     a forced `switch`) says it can replace a file git ignores, and is refused at hands-off when the project has one.
+  4. During an unfinished merge, or before the first commit, git cannot save the staged content: the question says so.
+  5. `rm -rf ..` counts the folder above the project as what is lost.
+- **An independent review before release found more**, each closed with a failing test first unless noted:
+  1. Inline code that deletes `.git` or a part of it (`node -e "…rmSync('.git')"`, `shutil.rmtree('.git')`) was let
+     through with no question in a project, and without a snapshot. It asks now (`rm-git`), and inline code that deletes
+     the current folder asks `rm-wide` in any folder (that half was not seen failing first).
+  2. `find` with a second condition or a negated name (`find . -name '*.js' -o -path './.git/*' -delete`,
+     `find . -not -name '*.md' -delete`) was read as bounded by its first name. A `find` is now bounded only when find
+     must match the name: one plain `-name`, or one bracket of names joined by `-o`. A `-path` or `-regex` that names
+     `.git`, and `find .git -delete`, ask `rm-git`. An un-named `find` from a folder that holds `.git` asks even where
+     the folder has no code.
+  3. A move out of the project was called saved. The file it lands on outside is in no snapshot, so it is never
+     covered, and the question says so.
+  4. Older than this release: `rm -rf "$PWD"`, `$PWD/*` and `${PWD}/` passed with no question (now read as the folder
+     the command runs in); `$OLDPWD` counted as known (now asks as an unknown target; its fuzz entries were added just
+     after the fix); a PowerShell comma list (`Remove-Item -Recurse src,.git`) was read as one name (now part by part).
+  5. A list that could not be written left its snapshots held back for ever; a put-away that failed halfway left the
+     list under a name nothing read. Both are fixed (above).
+  6. The forced add of a file git tracks and also ignores was not checked. A git that refuses the list form gets each
+     file by name, and a snapshot that would miss one is not made.
+- **A second independent review, and probing after it, found more roads to `.git` and to code**, each closed with a
+  failing test first:
+  1. A wildcard that fits `.git` (`rm -rf src .git*`, `.??*`); a `find` name in other letters (`-iname .GIT`); a `find`
+     whose name comes after the delete, or with no folder named; node's `fs.rm`, `rm_f`, `remove_dir` and their kin in
+     inline code. All ask `rm-git` or `rm-unknown` now.
+  2. A delete in a folder the command line does not name (`cd "$(git rev-parse --show-toplevel)" && rm -rf src`). An
+     unquoted `$(…)` is now read as one word in both shells, and a recursive delete in an unknown folder asks `rm-unknown`.
+  3. A PowerShell listing handed to a delete (`Get-ChildItem -Force | Remove-Item -Recurse -Force`, a bracketed listing,
+     `@('src','.git')`) was not read at all. It is read as a delete of the folder listed. A listing of a code folder
+     piped to a recursive delete is saved first and, at hands-off, listed.
+  4. A code folder picked by name (`find . -name app -exec rm -rf {} +`), a `find` aimed at a wildcard (`find * -delete`),
+     and a project with more than fifty code files (the name was compared with the first fifty only) deleted code with no
+     question. The name is now checked inside the search.
+  5. **The list is put away only as far as it was shown.** `--list` ends with a line carrying a mark (how many lines, and
+     a fingerprint of them); `--shown --through <mark>` puts away those and what became of them. A command let through
+     after the list was printed stays, with its snapshot, and its outcome is still recorded. A mark that no longer fits
+     changes nothing, and so does `--through` with its mark cut off. `--shown` alone still puts away everything. A check
+     of this code found that a put-away stopped at the wrong moment could drop the lines that were to stay: they are now
+     written whole first, under a name every reader trusts over the older parts.
+- **Over-cautious on purpose:** a `find <folder> … -delete` the kit cannot bound counts as removing the whole folder,
+  `.git` included, even when `.git` is left out: `find . -type d -empty -delete` asks in any git project and is refused
+  at hands-off. Inline code that deletes `'*'` or one code file asks. PowerShell `Remove-Item -Recurse *` counts as
+  taking `.git` without `-Force`; a listing piped into a recursive delete asks unless the folder is named and readable;
+  a folder really named `dir`, `ls` or `gi` deleted recursively in PowerShell asks. A recursive delete, or a `find`, in a
+  folder the kit cannot work out asks. A command that moves to another commit is refused at hands-off in any project
+  with a valuable ignored file (an `.env` is enough).
+- **Two reviews each found more, so read this as a screen, not a proof.** The guard reads commands by pattern. At
+  hands-off only a question it raises and can prove covered is let through; a command it does not recognise at all runs
+  at any level, as before this release. Known and open: `find … -exec sh -c 'rm -rf …'` and `-exec sudo rm`; a wildcard
+  in the middle of a path; bash extended globs and `dotglob`; `File.delete`-style calls and `Path('.git').rmdir()` in
+  inline code; `find . -name main -delete` from the project folder (a branch file under `.git/refs` has that name); a
+  listing several stages before the delete, or filtered and piped to a plain delete; an agent can run
+  `control.mjs --shown` itself (no question was added, because the point is no prompts; the put-away file keeps
+  everything); a put-away cut short between its steps can write the same lines twice.
+- **Limits, written in `docs/settings.md`:** the snapshot is taken just before the command starts, so work written while
+  a long or background command runs is not in it, and a command line with several parts is saved once. The approval of
+  hands-off stays on this computer when the line is removed from `kit.json`: the line put back switches it on again
+  with no new question (true of every approval; nothing blocks an edit of `kit.json`). Run `trust.mjs` again to
+  withdraw it. `reuse` of a snapshot is also used at guided, as intended.
+- **Not built:** a per-computer default (CL-2), `hands-on` (CL-4), and the other stops hands-off is meant to remove
+  (CL-3: the design choice, review rounds). Still open from RA-8: the guard does not check that the snapshot named by a
+  receipt exists (the list does); a script that can write files can forge a receipt; `git branch -M` onto an existing
+  branch; `git update-ref --stdin`; a nested repository with no commit; moving or renaming `.git` or parts of it
+  (`mv .git .git-old`); a copy or move onto a code file and `xargs rm -r` are asked about but not snapshotted (refused
+  at hands-off). Not timed: the gate's extra work per command, and the list reading its whole file for each outcome.
+- **Not verified:** no live run. Untried: what auto mode's own classifier does with a command the kit lets through; that
+  the after-the-command event really carries the tool call's id (seen only in the documentation's examples), which the
+  "it ran" mark needs; that a refused call fires no after-event.
+
 ## [2.29.12] — 2026-11-30
 Smaller causes of permission prompts and lost work from the same run audit (RA-2 and RA-7). Failing tests first.
 - **The kit's own scripts keep running without a prompt after an update.** Setup used to write a permission rule that named

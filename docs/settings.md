@@ -35,9 +35,48 @@ protection, you approve it in a permission prompt.
 | `{ "autoGate": false }` | Turns off the push gate. |
 | `{ "auto": false }` | Turns off everything automatic. |
 | `{ "rigor": "prototype" }` | Lets small builds be reviewed on the builder's own model, and the red team run on Sonnet (cheaper). The security review stays on Opus. |
+| `{ "control": "hands-off" }` | For long runs nobody watches: the kit stops asking its own safety questions. See below. |
 
 Commands a project supplies also run only after your approval: the `verify` list (its check commands) and a custom
 `relatedTests` command.
+
+### Hands-off
+
+Without it (the default, "guided") the kit asks you before a risky command. With `{ "control": "hands-off" }`, approved on this
+computer, it answers those questions itself:
+
+- **Runs with no question, and is listed for you:** deleting or overwriting code inside the project, `git reset --hard`,
+  `git clean`, and discarding changes (`git checkout -- .`, `git restore`), but only when the kit has really saved a snapshot
+  of the project first and that snapshot holds what the risky part of the command removes. `/starter-kit:accept` shows you the
+  list at the next milestone, with the lines that bring the work back (the files, what was staged, and the commit a branch was
+  on); `node control.mjs --list --project .` shows it any time. A snapshot on the list is kept until you have seen it. The
+  list ends with the line that puts away what it showed (`--shown --through <mark>`); anything newer stays for next time.
+- **Refused with its reason, so Claude picks a safer way instead of waiting:** every other safety question. That includes
+  deleting a branch or a stash, a forced push, reading a file that holds secrets, a database drop or reset, a delete outside the
+  project, a move that lands outside the project, a change to the project's Claude Code settings, and any of the commands above
+  when the snapshot would miss something (a file git ignores, staged content that could not be saved, a command aimed at another
+  project, or a delete that can reach the project's `.git`, where the snapshots live). Each refusal is on the same list.
+- **Still asked:** your own approvals (this file's switches, a plan). **Still blocked:** everything that was blocked before.
+
+It only withdraws the kit's own questions. Whether a command needs your click at all is decided by Claude Code's permission mode
+and the project's allow rules, which the kit never changes.
+
+What to know before a long run:
+
+- **It leans to refusing.** A delete the kit cannot bound counts as the whole folder: `find . -type d -empty -delete` is refused
+  in a git project, because nothing in it says `.git` is spared. A `find` is bounded only by one plain `-name`, or one bracket
+  of names joined by `-o`. A delete in a folder the kit cannot work out, and a PowerShell listing piped into a recursive
+  delete of an unnamed folder, are refused too.
+- **It is a screen, not a proof.** The kit reads commands by pattern. Hands-off lets through only what it recognises and has
+  saved; a command it does not recognise as risky runs at any level (for example `find … -exec sh -c 'rm -rf …'`). Claude can
+  also put the list away itself; nothing is erased by that (`hands-off-shown.jsonl` in the kit's data folder keeps it).
+- **The snapshot is taken just before the command starts.** Work written while a long or background command is still running
+  is not in it. A command line with several parts is saved once, before the first part.
+- **Not covered:** renaming or moving `.git` or a part of it with `mv`, and `git update-ref --stdin`. Neither is asked about
+  today, hands-off or not.
+- **To go back to guided,** remove the line and run `trust.mjs --project .` again. Removing the line alone switches hands-off
+  off, but your approval stays on this computer, so the same line put back (by anyone, Claude included) switches it on again
+  without asking you. The same holds for every approval in this table.
 
 ## Sharing code between your own projects
 

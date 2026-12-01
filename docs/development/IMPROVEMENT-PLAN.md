@@ -36,7 +36,7 @@ then stop and report. Do not start the next phase in the same release.
 | Audit 6 | 2.29.6 | **Done**: F1–F5 (CHANGELOG, PLAN-DONE); 2.29.4's code-sharing default reversed. |
 | Owner request | 2.29.7 | **Done** (owner: "Fix these and push"): what 2.29.6 left open (CHANGELOG, PLAN-DONE). |
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
-| Run audit | 2.29.12 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review); RA-2 and RA-7, the smaller prompt causes (2.29.12) (CHANGELOG). Owner said yes on 2026-11-30 to D20 (RA-6): build next. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
+| Run audit | 2.30.0 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review); RA-2 and RA-7, the smaller prompt causes (2.29.12); RA-6 (D20), the `hands-off` guard setting (2.30.0) (CHANGELOG). No live run of any of them yet. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -742,11 +742,53 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
   reader to prove the inline code only parses its input. Not worth it for 0.3 hours.
 - **RA-5. Reading `.env`.** Deliberate. Today's way out is the owner's: `"guardAllow": ["secret-read"]` in that project's
   `kit.json`, approved with `trust.mjs`. A narrower rule (key names only, values hidden) would need its own reader.
-- **RA-6. Guard questions in a hands-off run (D20, belongs to CL-3 and OC-4).** A question nobody answers is the real cost: an
-  overnight stall each time. Proposal: at `control: hands-off` (approved on this computer), a command the snapshot hook has
-  really saved a way back from is allowed and listed for the milestone; every other question becomes a refusal with its
-  reason, so the agent picks another way instead of waiting. Needs RA-8 first. Today's stopgap is `guardAllow` per project,
-  the owner's to approve.
+- **[Done] RA-6. Guard questions in a hands-off run (D20, belongs to CL-3 and OC-4)** (2.30.0). A question nobody answers
+  is the real cost: an overnight stall each time. Built: `"control": "hands-off"` in `kit.json`, counting once approved on
+  this computer (`control:hands-off` in `trust-lib.mjs`). The safety guard always asks and never reads the setting; it
+  marks its rules and whether the snapshot covers them (only when the gate asks). `gate.mjs` answers: covered (`rm-code`,
+  `reset-hard`, `clean`, `discard-changes`, with this tool call's receipt, nothing ignored lost, staged content saved, no
+  other repository, `.git` not removed) means the question is withdrawn and the command listed; `trust-commands` stays a
+  question; every other ask from any guard is refused with its reason. The list is append-only (`hands-off.jsonl` in the
+  project's state folder); `control.mjs --list` and `--shown`; `/starter-kit:accept` shows it. A listed snapshot is kept
+  until shown. Not let through when the list cannot be written. **Decided on the way:** the kit withdraws its question
+  and prints no decision, so Claude Code's permission mode still decides; refusals store the guard's reason, never the
+  command text; branch, stash and worktree deletes are refused, not covered (their snapshot holds the tip, but the review
+  wanted the first release narrow). **Found and closed:** a delete that takes `.git` was called saved; deletes inside
+  `.git/refs`, `objects`, `logs`, `packed-refs` were not asked about (rule `rm-git`); moving to another commit can replace
+  an ignored file; staged content was not in the snapshot; `rm -rf ..`. **An independent review before release, all
+  closed:** inline code deleting `.git`; `find` with a second condition or a negated name; a move out of the project
+  called saved; `$PWD`, `$OLDPWD` and PowerShell comma lists (older than 2.30.0); keep-lines left when the list could not
+  be written; a put-away that could fail halfway; the list's restore line missing staged content and a moved branch; the
+  unchecked forced add. **Decided after the review:** a move out of the project is never covered; a `find` is bounded
+  only by one plain `-name` or one bracket of names joined by `-o`, anything else counts as the whole folder; `$PWD` is
+  the folder the command runs in, `$OLDPWD` unknown; put-away releases keep-lines last, so a stop in between only keeps
+  a snapshot longer. **Open:** (a) an approval of `control:hands-off` outlives the line in `kit.json` (the line put back
+  switches it on again; nothing blocks an edit of `kit.json`; true of every approval; `trust.mjs` run again withdraws it;
+  a fix would be `trust.mjs` dropping entries `kit.json` no longer asks for, or the file guard asking on `kit.json`);
+  (b) the snapshot is taken before the command starts, so a background or long command can remove later work;
+  (c) `mv .git .git-old` and moving parts of `.git` are not asked about; (d) `releaseKept` rewrites the keep file, so a
+  keep-line added in that instant could be lost; (e) the list is read whole for each outcome. **A second review and
+  probing, all closed (fuzz round 10):** wildcards and `find` names that fit `.git`; a `find` with its name after the
+  delete or no folder; deletes in a folder the command does not name (unquoted `$(…)` is one word now; rule
+  `rm-unknown`); PowerShell listings handed to a delete; more delete functions in inline code; a code folder picked by
+  name; a `find` at a wildcard; the fifty-file cap (the name filter now runs inside the walker); a lone bracketed
+  listing; the put-away mark (`--shown --through <count>-<hash>`: only what `--list` showed goes, the rest stays under a
+  `.showing` name that `readList` and the gate's outcome mark both read). **Decided then:** the mark carries a hash, not
+  only a count; `--shown` without a mark still works; no question for `--shown` (the owner wants no prompts);
+  `remove` counts as a delete only on a known module; listing rules are PowerShell-only; a lone `dir`/`ls`/`gci`/`gi`
+  word in a PowerShell delete is read as a listing; with a recursive delete a name bounds which things are picked, not
+  what is inside them; `find . -name x` never picks `.` itself. **Open from it:** (f) an agent can run `--shown` itself;
+  (g) a put-away cut short can write lines twice, and an append in that instant can be lost on POSIX; (h) when the list
+  cannot be written the question is asked, not refused; (i) not read: `find -exec sh -c`, `-exec sudo rm`, a wildcard
+  mid-path, extended globs, `dotglob`, `File.delete`-style calls, `Path('.git').rmdir()`, shell variables in inline
+  code paths, `find . -name main -delete` (a ref file has that name), a listing several stages before the delete or
+  filtered into a plain delete; (j) a plain delete fed by a listing, and inline code using the new function names, are
+  asked but not snapshotted (refused at hands-off); (k) the name-bounded search is not timed on a very large project.
+  Two reviews each found more: the guard is a screen, not a proof. **Not built:** the
+  per-computer default (CL-2), `hands-on` (CL-4), the other stops (CL-3). **Not verified:** no live run; auto mode's
+  classifier on a let-through command; `tool_use_id` in the after-event; whether the snapshot hook saves for every form
+  the guard now flags (where it does not, the command is refused at hands-off). `guardAllow` per project stays the way to
+  allow one rule outright.
 - **[Done] RA-7. Smaller prompt causes from the same audit** (2.29.12). (1) The kit's allow rule named a version folder and
   stopped matching after an update: `doctor.mjs --allow-rule` prints rules with no version (`kitAllowRules`), setup adds
   those, the doctor notes an old one, and the session note asks the owner once per version before replacing it. (2) Agents
@@ -781,6 +823,11 @@ permission mode; one project was in auto, the other in bypass. Guard questions h
   repository with no commit makes every snapshot of the outer project fail (the question says "NOT saved"); (g) a script
   that can write files can still forge a receipt (settle with RA-6); (h) a path ending in `/mysql` or `/psql` beside
   destructive SQL words makes the question say the database was not copied (over-cautious).
+  **After 2.30.0:** (b) is closed for the snapshot hook (the same state is not saved twice), and content staged then
+  changed is now in the snapshot. (a) is refused at hands-off with a hint to use the file tools. Still open: (c) (the
+  owner's list checks the ref, the guard does not), (d), (e), (f), (g) (not settled: a receipt is now tied to one tool
+  call, which narrows it, but a script that writes files can still plant one), (h), and new: moving or renaming parts of
+  `.git` with `mv` is not read; staged content in a repository with no commit is not saved (the question says so).
 - Not verified: whether the auto-mode classifier itself also asked for anything; why `version-seen` reads 2.27.0 on a
   computer that runs 2.29.4.
 
@@ -846,7 +893,9 @@ into its own command file.
 - **CL-1. `control`: `hands-off`, `guided` (default, today's flow), `hands-on`.** A second dial next to `rigor`: `rigor` is how
   careful, `control` is how often the owner is asked. One script (`control.mjs`, like `model-route.mjs` for models) is the only
   place that answers "does the flow stop here?"; command and procedure files ask it instead of hard-coding the stop. It prints
-  the level, each stop, and where the value came from.
+  the level, each stop, and where the value came from. **Started in 2.30.0 (RA-6):** `control.mjs` exists and prints the
+  level and where it comes from, for `hands-off` and `guided` only, and the one stop it removes is the guards' questions.
+  The stop table, `hands-on` and the command files asking it are not built.
 - **CL-2. Where the level lives.** A per-computer default in the kit's data folder (like the model ceiling), and a per-project
   value in `kit.json`. A project file may make the flow stricter freely; making it looser than this computer's default needs the
   same approval as an off-switch. Not the plugin's `userConfig` option: it reaches hooks as an environment value, and N-2 shows
@@ -940,7 +989,7 @@ What a team hits today (from the code; no second clone was run):
 | D17 | May the UI review run on the stronger model (Opus, about twice Sonnet's usage) at design-system setup and at each milestone sweep only? | Yes for those two moments; everyday UI reviews stay on Sonnet. Revisit with the trial's numbers. |
 | D18 | Agencies with several programmers on one repository: a separate plugin, or a team mode in this one? | **Claude's choice, not yet the owner's:** team mode in this plugin (`"team": true`). Write `docs/teams.md` now; build TM-1 to TM-3 after the control dial; call it done only after two clones have tried it. |
 | D19 | At `hands-off`, may the kit choose the design direction itself and show it at the first milestone, instead of asking you to pick from three? | Yes at `hands-off` only; `guided` keeps the choice. |
-| D20 | A guard's question stops a build until someone clicks, in every permission mode (two projects waited about 51 hours in three days). At `hands-off`, may a risky command the kit has already saved a way back from run without the click, and every other one be refused with its reason instead of waiting? | **Owner, 2026-11-30: yes, build it** (after RA-8): at `hands-off` only, switched on per computer; `guided` keeps the questions (RA-6). This is the one exception to CL-5. |
+| D20 | A guard's question stops a build until someone clicks, in every permission mode (two projects waited about 51 hours in three days). At `hands-off`, may a risky command the kit has already saved a way back from run without the click, and every other one be refused with its reason instead of waiting? | **Owner, 2026-11-30: yes, build it** (after RA-8): at `hands-off` only, switched on per computer; `guided` keeps the questions (RA-6). This is the one exception to CL-5. **Built in 2.30.0**, no live run yet. |
 
 ## Definition of done for the whole plan
 

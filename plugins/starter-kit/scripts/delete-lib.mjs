@@ -8,8 +8,10 @@ export const REBUILDABLE = new Set(["node_modules", "dist", "build", "out", ".ne
 export const CODE_EXT = /\.(m?[jt]sx?|c[jt]s|svelte|vue|astro|py|rb|go|rs|java|kts?|scala|php|cs|c|cc|cpp|cxx|h|hpp|swift|dart|sql|html?|css|scss|sass|less|lua|ex|exs|erl|sh|ps1|json|ya?ml|toml|prisma|graphql|md)$/i;
 
 // The code files at a path (a file, or a folder searched up to 8 levels down, skipping rebuildable folders and .git).
-// Stops counting at `limit`. Returns [] for a path that doesn't exist.
-export function codeFilesAt(abs, limit = 50) {
+// Stops counting at `limit`. Returns [] for a path that doesn't exist. `hit`: a test on a file's path below the folder; with
+// one, only the files it picks count toward the limit (until 2.30.0 a caller took the first fifty and compared names after,
+// so in a project with more than fifty code files a name could match nothing that had been looked at).
+export function codeFilesAt(abs, limit = 50, hit) {
   const out = [];
   let st;
   try {
@@ -17,7 +19,7 @@ export function codeFilesAt(abs, limit = 50) {
   } catch {
     return out;
   }
-  if (!st.isDirectory()) return CODE_EXT.test(abs) ? [basename(abs)] : out;
+  if (!st.isDirectory()) return CODE_EXT.test(abs) && (!hit || hit(basename(abs))) ? [basename(abs)] : out;
   const walk = (dir, rel, depth) => {
     if (depth > 8 || out.length >= limit) return;
     let entries = [];
@@ -31,7 +33,7 @@ export function codeFilesAt(abs, limit = 50) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
         if (!REBUILDABLE.has(e.name) && e.name !== ".git") walk(join(dir, e.name), r, depth + 1);
-      } else if (CODE_EXT.test(e.name)) out.push(r);
+      } else if (CODE_EXT.test(e.name) && (!hit || hit(r))) out.push(r);
     }
   };
   walk(abs, "", 0);
@@ -61,8 +63,9 @@ export function riskOf(command) {
     const args = m[1].split(/\s+/).filter(Boolean);
     const targets = args.filter((a) => !a.startsWith("-") && !/^\/[a-z]$/i.test(a)).map((a) => a.replace(/^["']|["']$/g, "").replace(/[\\/]+\*?$/, ""));
     const recursive = args.some((a) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(a) || /^--recursive$|^\/s$|^-recurse$/i.test(a));
-    // a folder that isn't rebuildable, or any single code file (unsaved edits in it would be lost)
-    if (recursive ? targets.some((t) => !REBUILDABLE.has(basename(t.replace(/\\/g, "/")))) : targets.some((t) => CODE_EXT.test(t))) del = true;
+    // a folder that isn't rebuildable, or any single code file (unsaved edits in it would be lost). A recursive delete that
+    // names nothing takes what is handed to it (`Get-ChildItem src | Remove-Item -Recurse`), which can be anything (2.30.0).
+    if (recursive ? !targets.length || targets.some((t) => !REBUILDABLE.has(basename(t.replace(/\\/g, "/")))) : targets.some((t) => CODE_EXT.test(t))) del = true;
   }
   if (/\bfind\s[^;&|]*-delete\b|\bfind\s[^;&|]*-exec\s+rm\b|\b(rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync)\(/.test(c)) del = true;
   // `> file.js`, Set-Content / Out-File onto a code file: the old contents are replaced

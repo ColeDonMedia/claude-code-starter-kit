@@ -62,6 +62,9 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
 5. **Say exactly what to try**, in plain words and in order, taken from the acceptance criteria of that milestone's features:
    "Create an account. Sign out and back in. Save a recipe and find it in your list." Five to eight steps at most, each one a thing a
    non-programmer can do and see. Include what they should see if it works, and one line on what the user tester already walked.
+5b. **Say what ran without a question** (a project at hands-off): run `node "${CLAUDE_PLUGIN_ROOT}/scripts/control.mjs" --list --project .`
+   and tell the owner what it lists, in plain words: each risky command the kit let run with no question (with the line that
+   brings the work back as it was), and each question it refused instead of asking. Nothing listed: say so in one line.
 6. **Ask for a verdict:** works, or what's wrong or different from what they wanted. For anything with a screen also ask:
    "Which screen feels least like the apps you like, and what feels off?" Taste is theirs: write their answer into
    `DESIGN.md` (References or a "Never" list) so every later screen follows it. Wait for their answer.
@@ -74,4 +77,7 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    - They want changes: add each as an unticked feature under the milestone (so it can't be accepted until built), write what they said
      in `HANDOFF.md`, and carry on with `/starter-kit:feature`. Ask again when the changes are done.
    - If a change alters what the project is for, update the plan and tell them what it adds or delays.
+   - Once their answer is recorded, run the line the list in step 5b ended with
+     (`node "${CLAUDE_PLUGIN_ROOT}/scripts/control.mjs" --shown --through <its mark> --project .`): what they saw is put away
+     (kept, not erased) and its snapshots are no longer held back; anything let through since stays for the next time.
 8. Before any launch the check `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs" --acceptance` must report nothing waiting.

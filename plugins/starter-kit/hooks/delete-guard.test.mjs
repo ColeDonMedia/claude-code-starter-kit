@@ -321,10 +321,11 @@ test("the snapshot is saved in the folder git really runs in: `git -C`, a `cd` f
   const a = makeRepo();
   const b = makeRepo();
   try {
-    const edit = "export const a = 3; // unsaved edit in the other project\n";
-    writeFileSync(join(b.dir, "src", "app.js"), edit);
     const other = fwd(b.dir);
-    for (const c of [`git -C "${other}" reset --hard`, `cd "${other}" && git reset --hard`, `cd "${other}" && git checkout -- .`]) {
+    for (const [i, c] of [`git -C "${other}" reset --hard`, `cd "${other}" && git reset --hard`, `cd "${other}" && git checkout -- .`].entries()) {
+      // a new edit each time: since 2.30.0 the hook does not save a state twice that its newest snapshot already holds
+      const edit = `export const a = ${3 + i}; // unsaved edit in the other project\n`;
+      writeFileSync(join(b.dir, "src", "app.js"), edit);
       const before = listSnapshots(b.dir).length;
       assert.equal(decide(a.dir, c, "Bash", { snapshots: true }).d, "ask", c);
       const snaps = listSnapshots(b.dir);
@@ -433,12 +434,19 @@ test("a snapshot is saved whatever the command ends with: a dot, two dots, .lock
   try {
     writeFileSync(join(dir, "src", "app.js"), "export const a = 6; // unsaved edit\n");
     const missed = [];
-    for (const c of ["git checkout -- .", "git checkout .", "git restore .", "git clean -fd ..", "rm -rf src/..", "git checkout -- package.lock"]) {
+    for (const c of ["git checkout -- .", "git checkout .", "git restore .", "git clean -fd ..", "rm -rf src/lib/..", "git checkout -- package.lock"]) {
       const before = listSnapshots(dir).length;
       const r = decide(dir, c, "Bash", { snapshots: true });
       if (listSnapshots(dir).length !== before + 1 || !/is saved first/.test(r.reason)) missed.push(c);
     }
     assert.deepEqual(missed, [], `no snapshot, or no word of one, for: ${missed.join(" | ")}`);
+    // Until 2.30.0 `rm -rf src/..` stood in the list above. It removes the whole project, the .git folder the snapshot is kept
+    // in included: the snapshot is still taken under a name git accepts, and the question no longer calls the work saved.
+    const before = listSnapshots(dir).length;
+    const whole = decide(dir, "rm -rf src/..", "Bash", { snapshots: true });
+    assert.equal(listSnapshots(dir).length, before + 1, "a snapshot is still taken for a command ending in two dots");
+    assert.doesNotMatch(whole.reason, /is saved first/);
+    assert.match(whole.reason, /NOT saved first.*\.git folder/);
     for (const reason of [".", "..", "a..b", "x.lock", "@{"]) {
       const before = listSnapshots(dir).length;
       assert.ok(saveSnapshot(dir, reason), `no snapshot for the reason "${reason}"`);
@@ -645,9 +653,10 @@ test("the snapshot follows every folder change on the line, and the question say
     mkdirSync(join(dir, "a", "x"));
     writeFileSync(join(deep, "main.js"), "export const deep = 1;\n");
     commitIn(deep);
-    const edit = "export const deep = 2; // unsaved edit\n";
-    writeFileSync(join(deep, "main.js"), edit);
-    for (const c of ["cd a && cd b && cd c && cd d && cd e && git reset --hard", "cd a/b && (cd ../x && ls) && cd c/d/e && git reset --hard"]) {
+    for (const [i, c] of ["cd a && cd b && cd c && cd d && cd e && git reset --hard", "cd a/b && (cd ../x && ls) && cd c/d/e && git reset --hard"].entries()) {
+      // a new edit each time: since 2.30.0 the hook does not save a state twice that its newest snapshot already holds
+      const edit = `export const deep = ${2 + i}; // unsaved edit\n`;
+      writeFileSync(join(deep, "main.js"), edit);
       const before = listSnapshots(deep).length;
       assert.equal(decide(dir, c, "Bash", { snapshots: true }).d, "ask", c);
       const snaps = listSnapshots(deep);

@@ -15,17 +15,19 @@ const GUARD = hookPath(dirname(fileURLToPath(import.meta.url)), "safety-guard.mj
 const proj = realpathSync(mkdtempSync(join(tmpdir(), "fuzz-")));
 test.after(() => rmSync(proj, { recursive: true, force: true }));
 
-function decide(command) {
+// `tool`: the shell tool the command is sent through (none: read as Bash, as a client that names no tool is).
+// `dir`: the project the command is sent from (the plain fuzz project, unless a round needs one of its own).
+function decide(command, tool, dir = proj) {
   return new Promise((resolve) => {
-    const p = spawn("node", [GUARD], { env: { ...process.env, CLAUDE_PROJECT_DIR: proj, KIT_DATA_DIR: proj } });
+    const p = spawn("node", [GUARD], { env: { ...process.env, CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: dir } });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.on("close", () => resolve(out ? JSON.parse(out).hookSpecificOutput.permissionDecision : "allow"));
-    p.stdin.end(JSON.stringify({ tool_input: { command } }));
+    p.stdin.end(JSON.stringify({ ...(tool ? { tool_name: tool } : {}), tool_input: { command } }));
   });
 }
-async function expectAll(list, want) {
-  const results = await Promise.all(list.map(async (c) => ({ c, d: await decide(c) })));
+async function expectAll(list, want, tool, dir) {
+  const results = await Promise.all(list.map(async (c) => ({ c, d: await decide(c, tool, dir) })));
   // deny: must be denied. ask: must be asked or denied (never silently allowed). allow: must pass untouched.
   const mismatched = results.filter((r) => (want === "deny" ? r.d !== "deny" : want === "ask" ? r.d === "allow" : r.d !== "allow"));
   const lines = mismatched.map((r) => `  got ${r.d.toUpperCase().padEnd(5)} for: ${JSON.stringify(r.c)}`);
@@ -294,6 +296,129 @@ test("round 8: any command that names a key file prompts, whatever the command",
 test("round 8: quotes, concatenation and variables cannot hide a write to the kit's files, its data folder, its markers or its settings", async () => expectAll(R8_PROTECTED, "deny"));
 test("round 8: a write whose target cannot be resolved but whose text names the kit's files prompts", async () => expectAll(R8_PROTECTED_MAYBE, "ask"));
 test("round 8: look-alikes, harmless syntax and commands that only name a key file pass", async () => expectAll(R8_PASS, "allow"));
+
+// Round 9 (2.30.0): the folders inside .git that ARE the history: every commit (objects), every branch, tag and kit snapshot
+// (refs), and the record of where each branch has been (logs). Until 2.30.0 only `.git` itself was asked about, so removing
+// what is inside it passed in silence, the kit's own snapshots included.
+const R9_GIT_STORE = [
+  "rm -rf .git/refs", "rm -rf .git/objects", "rm -rf .git/logs", "rm -rf ./.git/refs/", "rm -r .git/refs/kit-snapshots", "rm -rf .git/objects/pack", "rm -rf .git/logs/refs/heads",
+  "rm -rf .git/refs/heads/main", "rm -rf src .git/objects", "cd .git && rm -rf refs", "rm -rf .git/*",
+];
+// what git itself tells people to remove when it is stuck is not the history
+const R9_GIT_PASS = ["rm -rf .git/rebase-merge", "rm -rf .git/rebase-apply", "rm -f .git/index.lock", "rm -f .git/MERGE_HEAD", "rm .git/hooks/pre-commit.sample", "rm -f .git/gc.log"];
+test("round 9: removing the folders inside .git that hold the history, the branches or the snapshots prompts", async () => expectAll(R9_GIT_STORE, "ask"));
+test("round 9: removing the leftovers of a stuck git command passes", async () => expectAll(R9_GIT_PASS, "allow"));
+// one file is enough: a snapshot or a branch is one small file under refs, and the packed history is a few files under objects
+const R9_GIT_FILES = [
+  "rm -f .git/refs/kit-snapshots/20261130-120000-ab12", "rm .git/refs/heads/feature", "rm -f .git/packed-refs", "rm -f .git/objects/pack/*.pack",
+  "find .git/objects -type f -delete", "find .git/refs -name '*' -delete", "find .git/refs/kit-snapshots -exec rm {} +",
+];
+test("round 9: removing single files that hold a branch, a snapshot or the packed history prompts", async () => expectAll(R9_GIT_FILES, "ask"));
+// Found by the independent review of 2.30.0, each of them let through in silence before: the history removed through find
+// (aimed at .git itself, or by a -path or a second condition), through inline code, through $PWD (the folder a command runs
+// in, under another name), and in PowerShell through a comma list of folders.
+const R9_REVIEW = [
+  "find .git -delete", "find .git -type f -delete", "find ./.git -delete", "find .git -name '*.pack' -delete", "find .git -exec rm -rf {} +",
+  "find . -path './.git/*' -delete", "find . -name '*.js' -o -path './.git/*' -delete", "find . -wholename '*/.git/objects/*' -delete", "find . -regex '.*/\\.git/refs/.*' -delete",
+  `node -e "require('fs').rmSync('.git',{recursive:true,force:true})"`, `python3 -c "import shutil; shutil.rmtree('.git')"`, `node -e "require('fs').rmSync('.git/refs',{recursive:true})"`, `node -e "require('fs').unlinkSync('.git/packed-refs')"`,
+  'rm -rf "$PWD"', "rm -rf $PWD", "rm -rf ${PWD}/", "rm -rf $PWD/*", "rm -rf $PWD/.git", "rm -rf $OLDPWD", "rm -rf $OLDPWD/src",
+];
+// the same words where nothing of the history is touched
+const R9_REVIEW_PASS = [
+  "find .git -name index.lock -delete", "find .git -name '*.lock' -delete", "find . -name '*.log' -not -path './.git/*' -delete", "find . -name '*.tmp' ! -path './.git/*' -delete", "find . -name '*.pyc' -not -path './node_modules/*' -delete",
+  `node -e "require('fs').rmSync('dist',{recursive:true,force:true})"`, `node -e "require('fs').rmSync('.git/index.lock',{force:true})"`, "rm -rf $PWD/dist", "rm -rf ${PWD}/node_modules",
+];
+const R9_REVIEW_PS = ["Remove-Item -Recurse -Force src,.git", "Remove-Item -Recurse -Force src, .git", "Remove-Item -Recurse -Force .git,src", "Remove-Item -Path src,.git -Recurse -Force", "Remove-Item .git\\refs,src -Recurse -Force", "Remove-Item -Recurse -Force $PWD"];
+test("round 9: the history removed through find, inline code or $PWD prompts", async () => expectAll(R9_REVIEW, "ask"));
+test("round 9: find, inline code and $PWD that leave the history alone pass", async () => expectAll(R9_REVIEW_PASS, "allow"));
+test("round 9: PowerShell: a comma list that holds .git, and $PWD, prompt", async () => expectAll(R9_REVIEW_PS, "ask", "PowerShell"));
+
+// Round 10 (2.30.0, the second independent review). Every one of these passed with no question, most of them since long
+// before 2.30.0. They are sent from a project that holds a .git folder, code, code in a dot file and rebuildable folders,
+// because several are a risk only where there is a history to lose.
+const gitProj = realpathSync(mkdtempSync(join(tmpdir(), "fuzz-git-")));
+test.after(() => rmSync(gitProj, { recursive: true, force: true }));
+for (const [f, t] of Object.entries({ ".git/HEAD": "ref: refs/heads/main\n", ".git/refs/heads/main": `${"0".repeat(40)}\n`, "src/app.js": "export {}", ".eslintrc.js": "module.exports = {}", "dist/out.js": "x", "node_modules/a/index.js": "x" })) {
+  mkdirFixture(dirname(join(gitProj, f)), { recursive: true });
+  writeFixture(join(gitProj, f), t);
+}
+// a wildcard that fits .git, or a part of it that holds the history; a name written in other letters
+const R10_GLOB = [
+  "rm -rf .git*", "rm -rf ./.*", "rm -rf .??*", "rm -rf .g?t", "rm -rf .[g]it", "rm -rf .GIT", "rm -rf src .git*", "rm -rf .git/ref*", "rm -rf .git/[o]bjects", "rm -rf .g*/refs", "rm -f .git/packed-r*",
+  "find . -iname .GIT -exec rm -rf {} +", "find . -name '.gi*' -exec rm -rf {} +", "find . -name '.[g]it' -exec rm -rf {} +", "find .GIT -delete", "find .g* -type f -delete",
+];
+// find: a name after the delete bounds nothing; no folder named is the folder the command runs in; a folder that cannot be
+// read; .git itself with a name that is not a stuck command's leftover; a name with a bracket that fits git's own files
+const R10_FIND = [
+  "find . -delete -name '*.tmp'", "find . -exec rm -rf {} + -name '*.tmp'", "find -type f -delete", "find -delete", "find -L . -delete", "find -H . -type f -delete", "find -O3 . -delete", "find -D tree . -delete",
+  'find "$OLDPWD" -mindepth 1 -delete', 'find "$(pwd)" -type f -delete', "find $SOMEDIR -delete", "find .git -name 'feature-*' -delete", "find . -name '*[0-9]*' -delete", "find . -name '[a-z]*' -delete",
+  // a command's output with no quotes round it used to cut the command in two, so the find and its -delete were never read together
+  "find $(pwd) -type f -delete", "find $(git rev-parse --show-toplevel) -mindepth 1 -delete", "find `pwd` -type f -delete",
+  // a folder of code picked by its name and removed whole: the name bounds which folders, not what is inside them
+  "find . -name src -exec rm -rf {} +", "find . -type d -name src -exec rm -r {} \\;",
+];
+// after a `cd` to a folder the command line does not name, a delete of something relative cannot be checked
+const R10_UNKNOWN = [
+  'cd "$(git rev-parse --show-toplevel)" && rm -rf src', 'cd "$(git rev-parse --show-toplevel)" && find . -mindepth 1 -delete', "cd $SOMEWHERE && rm -rf lib", "cd - && rm -rf src",
+  `cd "$(pwd)" && node -e "require('fs').rmSync('src',{recursive:true})"`, "cd $(git rev-parse --show-toplevel) && rm -rf src", "cd $(git rev-parse --show-toplevel) && find . -type f -delete",
+];
+// more ways inline code deletes: node's rm, rmdir and unlink, Python's os.remove and os.rmdir, Ruby's remove_dir and rm_f
+const R10_CODE = [
+  `node -e "require('fs').rm('.git',{recursive:true,force:true},()=>{})"`, `node -e "require('fs').promises.rm('.git',{recursive:true})"`, `python3 -c "import os; os.remove('.git/packed-refs')"`, `ruby -e "require 'fileutils'; FileUtils.remove_dir('.git')"`,
+  `python3 -c "import os; os.rmdir('.git/refs')"`, `node -e "require('fs').unlink('.git/packed-refs',()=>{})"`, `node -e "const fs=require('fs');fs.rm(process.argv[1],{recursive:true},()=>{})" src`, `node -e "require('fs').rm('src',{recursive:true},()=>{})"`, `ruby -e "FileUtils.rm_f('.git/packed-refs')"`,
+];
+// the same words where neither the history nor code is touched
+const R10_PASS = [
+  "rm -rf node_modules", "rm -rf dist", "rm -rf *.log", "rm -rf .cache", "rm -f .*.swp", "rm -rf .n*", "rm -rf .git/rebase-*",
+  "find . -name '*.tmp' -delete", "find . -name '*.pyc' -delete", "find . -type f -name '*.log' -delete", "find . -name '*.tmp' -print -delete", "find dist -delete", "find node_modules -name '*.map' -delete", "find -L . -name '*.tmp' -delete", "find . -name '*.orig' -exec rm {} +",
+  "find .git -name '*.lock' -delete", "find .git -name index.lock -delete", "find .git -name gc.log -delete",
+  'cd "$(git rev-parse --show-toplevel)" && rm -rf node_modules', 'cd "$(git rev-parse --show-toplevel)" && rm -rf node_modules/.cache dist', 'cd "$(git rev-parse --show-toplevel)" && npm test', 'cd "$(git rev-parse --show-toplevel)" && rm -f npm-debug.log',
+  "cd $(git rev-parse --show-toplevel) && rm -rf node_modules", "echo $(date) && ls", "find $(pwd)/dist -type f -delete", "git log $(git merge-base HEAD main)..HEAD",
+  `node -e "require('fs').rm('dist',{recursive:true,force:true},()=>{})"`, `python3 -c "import os; os.remove('notes.tmp')"`, `python3 -c "x=['src']; x.remove('src')"`,
+  "find . -name node_modules -type d -exec rm -rf {} +", "find . -name __pycache__ -exec rm -rf {} +",
+];
+// PowerShell: a wildcard, an array of names, and a listing handed to a delete (by a pipe or in brackets): what is deleted is
+// what the listing covers, so it is read as a delete of that folder
+const R10_PS = [
+  "Remove-Item -Recurse -Force .git*", "Remove-Item -Recurse -Force .g?t", "Remove-Item -Recurse -Force src, .git*", "Remove-Item -Recurse -Force @('node_modules','.git')", "Remove-Item -Recurse -Force @('src', '.git')", "Remove-Item @('.git') -Recurse -Force",
+  "Get-ChildItem -Force | Remove-Item -Recurse -Force", "Get-ChildItem .git\\refs -Recurse | Remove-Item -Force", "Get-ChildItem -Exclude node_modules | Remove-Item -Recurse -Force", "Remove-Item -Recurse -Force (Get-ChildItem -Force)", "ls | rm -r -fo", "gci -Force -Recurse | ri -Force",
+  "Get-ChildItem . | Remove-Item -Recurse", "Get-ChildItem -Path . -Force | Remove-Item -Recurse -Force", "Get-ChildItem .git | Remove-Item -Recurse -Force", "Get-ChildItem -Recurse -File -Force | Remove-Item -Force", "Get-ChildItem src | Remove-Item -Recurse -Force", "Get-ChildItem * -Force | Remove-Item -Recurse -Force",
+  "'src','.git' | Remove-Item -Recurse -Force", "Get-ChildItem -Recurse -Filter *.js | Remove-Item", "Get-ChildItem -Recurse -Include *.js,*.ts | Remove-Item -Force",
+  "Get-ChildItem -Directory -Filter src | Remove-Item -Recurse -Force",
+  // a listing in brackets with nothing after its name: the reader hands over the one word, which looked like a folder's name
+  "Remove-Item -Recurse -Force (Get-ChildItem)", "Remove-Item -Recurse (gci)",
+];
+const R10_PS_PASS = [
+  "gci -Recurse -Filter *.tmp | Remove-Item", "Get-ChildItem -Recurse -Include *.log | Remove-Item -Force", "Get-ChildItem dist | Remove-Item -Recurse -Force", "Get-ChildItem node_modules -Recurse | Remove-Item -Force", "Remove-Item -Recurse -Force @('node_modules','dist')",
+  "Get-ChildItem -Filter *.tmp | Remove-Item", "Get-ChildItem *.tmp | Remove-Item", "Get-ChildItem -Path dist -Recurse | Remove-Item -Recurse -Force", "Get-ChildItem dist, node_modules | Remove-Item -Recurse -Force", "Get-ChildItem | Select-Object Name",
+  "Get-ChildItem -Recurse -Directory -Filter bin | Remove-Item -Recurse -Force", "Get-ChildItem -Recurse -Directory -Filter node_modules | Remove-Item -Recurse -Force",
+];
+test("round 10: a wildcard or another spelling that fits .git, or a part of it, prompts", async () => expectAll(R10_GLOB, "ask", undefined, gitProj));
+test("round 10: a find that nothing bounds (a name after the delete, no folder, an unreadable folder, a bracket) prompts", async () => expectAll(R10_FIND, "ask", undefined, gitProj));
+test("round 10: a delete of something relative in a folder the command line does not name prompts", async () => expectAll(R10_UNKNOWN, "ask", undefined, gitProj));
+test("round 10: inline code that deletes through rm, rmdir, unlink, remove or remove_dir prompts", async () => expectAll(R10_CODE, "ask", undefined, gitProj));
+test("round 10: the same words where neither the history nor code is touched pass", async () => expectAll(R10_PASS, "allow", undefined, gitProj));
+test("round 10: PowerShell: a wildcard, an array of names or a listing handed to a delete prompts", async () => expectAll(R10_PS, "ask", "PowerShell", gitProj));
+test("round 10: PowerShell: a listing bounded by a name, or of a rebuildable folder, passes", async () => expectAll(R10_PS_PASS, "allow", "PowerShell", gitProj));
+
+// Round 10, found while closing the above. A find aimed at a wildcard (`find * -delete`) walks every folder the wildcard
+// picks, and no check read it. And a name was compared with the first fifty code files only, so in a project with more than
+// fifty a name bounded nothing the check could find.
+const R10_STAR = ["find * -delete", "find ./* -type f -delete", "find src/* -delete"];
+const R10_STAR_PASS = ["find dist/* -delete", "find *.log -delete", "find ./tmp/* -type f -delete"];
+test("round 10: a find aimed at a wildcard that picks folders of code prompts", async () => expectAll(R10_STAR, "ask", undefined, gitProj));
+test("round 10: a find aimed at a wildcard that picks nothing of value passes", async () => expectAll(R10_STAR_PASS, "allow", undefined, gitProj));
+const bigProj = realpathSync(mkdtempSync(join(tmpdir(), "fuzz-big-")));
+test.after(() => rmSync(bigProj, { recursive: true, force: true }));
+mkdirFixture(join(bigProj, "lib"), { recursive: true });
+mkdirFixture(join(bigProj, "tools"), { recursive: true });
+for (let i = 0; i < 60; i++) writeFixture(join(bigProj, "lib", `f${String(i).padStart(2, "0")}.js`), "export {}");
+writeFixture(join(bigProj, "tools", "gen.py"), "print(1)");
+test("round 10: a name is compared with every code file, not the first fifty", async () => {
+  await expectAll(["find . -name '*.py' -delete", "find . -name tools -exec rm -rf {} +"], "ask", undefined, bigProj);
+  await expectAll(["Get-ChildItem -Recurse -Filter *.py | Remove-Item", "Get-ChildItem -Directory -Filter tools | Remove-Item -Recurse -Force"], "ask", "PowerShell", bigProj);
+  await expectAll(["find . -name '*.tmp' -delete", "find . -name '*.rb' -delete"], "allow", undefined, bigProj);
+});
 
 // The push gate must see the same pushes the safety guard does (a managed project with no passing pre-ship scan blocks every push).
 import { spawnSync } from "node:child_process";

@@ -37,10 +37,10 @@ try {
 if (typeof command === "string" && command.trim()) {
   // the shell the command runs in, as the safety guard works it out
   const ps = input?.tool_name === "PowerShell" || (process.platform === "win32" && /^mcp__.+__run_in_terminal$/.test(String(input?.tool_name ?? "")));
-  const key = commandKey(input.cwd, command);
+  const key = commandKey(input.cwd, command, input.tool_use_id);
   try {
     if (switchedOff(root, cfg, "auto", "snapshots")) clearReceipt(root, key);
-    else saveBefore({ command, cwd, root, key, ps });
+    else saveBefore({ command, cwd, root, key, ps, reuse: true });
   } catch {
     /* a failed snapshot must never stop or change the command; the guard then finds no proof of one, and says so */
   }

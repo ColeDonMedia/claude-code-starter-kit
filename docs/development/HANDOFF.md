@@ -10,7 +10,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   23 hook scripts (`gate.mjs` runs the rest), 84 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.29.9 is live. 2.29.10 to 2.30.0 were pushed; GitHub failed 2.30.0 on Windows (8.3 short names); 2.30.1 compares real names.
+  2.30.1 is live on `main`/`stable`. GitHub had failed 2.30.0 on Windows (8.3 short names); 2.30.1 compares real names.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
@@ -43,7 +43,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 
 ## Do this first next session
-0. Check that GitHub promoted 2.30.1 (Windows too). Then one live hands-off run in a real project (the owner sets
+0. 2.30.1 is live (GitHub run 46661339064, all six setups). Next: one live hands-off run in a real project (the owner sets
    `"control": "hands-off"` and approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT lines and false BLOCKING lines; run the doctor. 2. Run `recipes` once by hand (Chromium). 3. V9/V10.

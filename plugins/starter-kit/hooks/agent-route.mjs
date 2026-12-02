@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getCeiling, minimum, rank } from "../scripts/model-route.mjs";
+import { roundCapRefusal } from "../scripts/build-state.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
@@ -47,6 +48,12 @@ if (caller === "starter-kit:conductor") {
   if (!type.startsWith("starter-kit:")) deny(`the conductor starts only the starter kit's own agents, not "${type || "unnamed"}".`);
   if (type === "starter-kit:conductor") deny("a conductor never starts another conductor.");
 } else if (caller.startsWith("starter-kit:")) deny(`the ${caller.slice(12)} agent may not start other agents.`);
+
+// The hard stop on review rounds: from round 6 on, no builder without the owner's go-ahead for that round (scripts/build-state.mjs).
+if (type === "starter-kit:implementer") {
+  const why = roundCapRefusal(root);
+  if (why) deny(why);
+}
 
 if (!type.startsWith("starter-kit:") || !asked || rank(asked) < 0 || forced) process.exit(0);
 const role = type.slice("starter-kit:".length);

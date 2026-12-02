@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { dataDir, projectKey } from "./trust-lib.mjs";
 
 export const STAGES = ["brief", "build", "review", "merge", "prove", "records", "done"];
-const FIELDS = ["item", "stage", "round", "main", "base", "branch", "worktree", "lastGood", "builder", "question"];
+const FIELDS = ["item", "stage", "round", "main", "base", "branch", "worktree", "lastGood", "builder", "question", "ownerRound"];
+const NUMBERS = new Set(["round", "ownerRound"]);
 const AFTER_MERGE = new Set(["prove", "records", "done"]); // the branch is deleted once merged
 
 export const statePath = (root) => join(dataDir(), "state", createHash("sha1").update(projectKey(root)).digest("hex").slice(0, 12) + ".json");
@@ -53,7 +54,7 @@ export function setFields(root, pairs) {
     }
     if (!FIELDS.includes(k)) throw new Error(`unknown field "${k}"; fields: ${FIELDS.join(", ")}, reviewed.<agent>`);
     if (k === "stage" && !STAGES.includes(v)) throw new Error(`unknown stage "${v}"; stages: ${STAGES.join(", ")}`);
-    s[k] = k === "round" ? Number(v) || 0 : v;
+    s[k] = NUMBERS.has(k) ? Number(v) || 0 : v;
     if (k === "round") newRound = s.round;
   }
   // Each review round's start (the branch tip and the time), so worth-it.mjs can tell what each round cost and changed.
@@ -63,6 +64,24 @@ export function setFields(root, pairs) {
   }
   writeState(root, s);
   return readState(root);
+}
+
+// The hard stop under the feature workflow's stop rule (procedures/feature.md, "When to stop"): from review round ROUND_CAP on, a
+// builder starts only with the owner's go-ahead for that very round (`--set ownerRound=<n>`, set when the owner answers KEEP
+// GOING). The highest round ever recorded counts, so a round lowered or left unrecorded does not reopen the loop. Only review
+// rounds count: the first build, and fixes after the merge, are not rounds. hooks/agent-route.mjs refuses the launch.
+export const ROUND_CAP = 6;
+export function roundCapRefusal(root) {
+  const s = readState(root);
+  if (!s || !s.item || s.stage !== "review") return null;
+  const round = Math.max(Number(s.round) || 0, ...(s.rounds ?? []).map((r) => Number(r.n) || 0));
+  if (round < ROUND_CAP || (Number(s.ownerRound) || 0) >= round) return null;
+  const here = dirname(fileURLToPath(import.meta.url));
+  return (
+    `"${String(s.item).slice(0, 80)}" is at review round ${round}, and from round ${ROUND_CAP} on a builder starts only with the owner's go-ahead. ` +
+    `Run node "${join(here, "worth-it.mjs")}" --project . and stop with NEEDS OWNER (its RECOMMEND line, the reasons, the other choices). ` +
+    `If the owner answers KEEP GOING, record it with node "${join(here, "build-state.mjs")}" --project . --set ownerRound=${round}, then start the builder again.`
+  );
 }
 
 // What the dispatcher does next: start or resume, and whether the workflow runs in a fresh conductor or in the main conversation.

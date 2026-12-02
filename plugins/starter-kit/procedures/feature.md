@@ -93,7 +93,8 @@ If a reviewer says CHANGES REQUESTED:
   ACCEPT THE REST, send the builder only what blocks an acceptance criterion, put the rest under `PROJECT.md` "Harden before launch"
   (with the tests that show them, marked as known) and a decision in `DECISIONS.md`, then merge as usual; SPLIT IT, the same, with
   the rest as a new unticked roadmap item; START SMALLER, report BLOCKED with the branch kept and a proposed split; KEEP GOING, run
-  the round.
+  the round. From round 6 on this is enforced: the kit refuses to start a builder until the owner's KEEP GOING for that round is
+  recorded with `build-state.mjs --project . --set ownerRound=<the round>`.
 
 An agent whose report comes back marked partial (it hit its turn limit) is resumed once; if it is partial again, report that
 instead of trusting half a build or half a review.

@@ -4,6 +4,17 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.31.0] — 2026-12-02
+A hard stop on review rounds, for runs nobody watches. The feature workflow already said round 6 always goes to the owner, but
+only in its instructions: a run that drifted from them could send a builder round after round. Failing tests first
+(`round-cap.test.mjs`, 7 tests).
+- **From review round 6 on, the kit refuses to start a builder** until the owner's KEEP GOING for that round is recorded
+  (`build-state.mjs --set ownerRound=<n>`). Each later round needs its own go-ahead. The refusal says what to do: run
+  `worth-it.mjs` and stop with NEEDS OWNER. Reviewers and the red team still run, so the round's findings reach the owner.
+- The highest round ever recorded counts, so a round set lower by mistake does not reopen the loop. The first build, fixes
+  after the merge and a new roadmap item are not review rounds and are not affected.
+- The check sits in the existing agent-launch check (`agent-route.mjs`), not a new hook.
+
 ## [2.30.1] — 2026-12-01
 A fix for Windows computers whose temp or project folder has an 8.3 short name (GitHub's Windows runners do: RUNNER~1).
 GitHub failed 2.30.0 on both Windows setups (17 tests), so it was never promoted; no user had it.

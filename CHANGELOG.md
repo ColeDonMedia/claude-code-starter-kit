@@ -11,8 +11,9 @@ Four changes, each with failing tests first (`bounds-check.test.mjs`, 17 tests; 
 - **Declared boundaries, checked on every change.** `PROJECT.md` gets a `## Boundaries` list: what each area may use
   (`- src/billing/ may use: src/lib/`) and the one owner of each kind of stored data (`- src/db/invoices.ts only used by:
   src/billing/`). New `bounds-check.mjs` checks every import against it, built on the existing code index (any language it
-  reads, nothing to install). The reviewer runs it with `--base`: BROKEN, STALE and UNREAD lines are BLOCKS unless the change
-  edits the list and says why in `DECISIONS.md`. The pre-ship scan runs it over the whole project. New projects' `CLAUDE.md`
+  reads, nothing to install). The reviewer runs it with `--base`: an import the list forbids is BLOCKS, and so is a change that
+  loosens the list without a `DECISIONS.md` line saying why; an out-of-date or unreadable line blocks only the change that caused
+  it (the checkpoint fixes the rest). The pre-ship scan runs it over the whole project. New projects' `CLAUDE.md`
   says to keep to the list and to reach stored data only through its owner.
 - **One owner per kind of data.** The `only used by` lines make a second path to the same data a BROKEN line. A second store
   that never imports the owner (a raw query, a hand-made cache key) is invisible to the script; the reviewer reads the diff for it.

@@ -53,8 +53,8 @@ same data, features reaching into each other, checks on GitHub that get slower e
 
 - **Declared boundaries.** `PROJECT.md` has a `## Boundaries` list: what each area may use (`- src/billing/ may use: src/lib/`)
   and the one owner of each kind of stored data (`- src/db/invoices.ts only used by: src/billing/`). `bounds-check.mjs` checks every
-  import against it, in any language the code index reads. The reviewer runs it on every change (a broken rule blocks, unless the
-  change edits the list and says why in `DECISIONS.md`), and the pre-ship scan runs it over the whole project.
+  import against it, in any language the code index reads. The reviewer runs it on every change (a broken rule blocks, and so does
+  loosening the list without a line in `DECISIONS.md` saying why), and the pre-ship scan runs it over the whole project.
 - **One owner per kind of data.** The `only used by` lines make a second path to the same data an error. A second store that never
   imports the owner (a raw query, a hand-made cache key) is invisible to the script, so the reviewer reads the diff for it.
 - **An architecture pass at every checkpoint** (every three features), over the whole project rather than the last change: the

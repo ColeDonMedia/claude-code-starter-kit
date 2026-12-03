@@ -264,7 +264,13 @@ test("bounds-check is wired into the reviewer, the checkpoint, the pre-ship scan
   const { readFileSync } = await import("node:fs");
   const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
   const read = (f) => readFileSync(join(PLUGIN, f), "utf8");
-  assert.match(read("agents/reviewer.md"), /bounds-check\.mjs" --project \. --base <MAIN>[\s\S]{0,200}BROKEN, STALE or UNREAD line is BLOCKS/);
+  // With --base only BROKEN is limited to the change; STALE and UNREAD cover the whole list (the CLI test above), so the reviewer
+  // blocks on those only when this change caused them, or an old stale line would block every unrelated review.
+  const reviewer = read("agents/reviewer.md");
+  assert.match(reviewer, /bounds-check\.mjs" --project \. --base <MAIN>[\s\S]{0,200}Every BROKEN line is BLOCKS/);
+  assert.match(reviewer, /loosens `## Boundaries`[\s\S]{0,120}without a DECISIONS\.md line[\s\S]{0,40}is BLOCKS/);
+  assert.match(reviewer, /STALE and UNREAD lines cover the whole list[\s\S]{0,200}BLOCKS only when this change caused it[\s\S]{0,200}otherwise LATER/);
+  assert.doesNotMatch(reviewer, /BROKEN, STALE or UNREAD line is BLOCKS/);
   const flow = read("procedures/feature.md");
   assert.match(flow, /\*\*architecture pass\*\*[\s\S]{0,400}bounds-check\.mjs" --project \.[\s\S]{0,300}--suggest[\s\S]{0,300}only used by/);
   assert.match(flow, /circular dependencies `arch-map\.mjs` counts/);

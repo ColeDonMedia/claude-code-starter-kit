@@ -39,6 +39,7 @@ then stop and report. Do not start the next phase in the same release.
 | Run audit | 2.30.1 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review); RA-2 and RA-7, the smaller prompt causes (2.29.12); RA-6 (D20), the `hands-off` guard setting (2.30.0; 2.30.1 fixes Windows 8.3 short names, found by GitHub) (CHANGELOG). No live run of any of them yet. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner request | 2.31.0 | **Done** (owner: "Do 4 then", 2026-12-02): the review-round stop (round 6 to the owner) is enforced in code, not only written in the workflow (CHANGELOG). No live build has reached round 6 under it. |
 | Owner request | 2.32.0 | **Done** (owner: "Do all", 2026-12-02): architecture debt, AD-1 to AD-4 ("Architecture debt" below; CHANGELOG). Not run in a real build (T-1). |
+| Owner request | 2.33.0 | **Done** (owner: "Yes", 2026-12-03): UI building blocks UB-1 to UB-3 ("UI building blocks" below; CHANGELOG). Cards not used in a real build (T-1). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -990,6 +991,21 @@ each look fine: features reaching into each other, two places writing the same d
   `gh run list` against `CI budget:` in CLAUDE.md. The `/starter-kit:init` template now passes it. Run in `/starter-kit:full-scan`
   and `/starter-kit:maintain`. Docs-only changes are NOT skipped on purpose: the launch check needs a run on the pushed commit.
 - Not verified: none of the four has run in a real project build (T-1).
+
+## UI building blocks — release 2.33.0 (owner request, 2026-12-03: "Yes")
+
+From a list of 21 popular UI libraries, three were taken; the rest were left out: 12 are React-only (the web preset is SvelteKit),
+the look comes from DESIGN.md tokens, and a default library in every project is the overbuilding the reviewer blocks.
+- [x] **UB-1. Data tables card** (`cards/data-tables.md`): server-side paging past about 1,000 rows, the view in the URL, TanStack
+  Table (`@tanstack/svelte-table` v9, Svelte 5 only) and TanStack Virtual only past about 1,000 rows on one screen, a tiebreak on
+  the id, escaped search text, four states, no sideways scroll at 375 px.
+- [x] **UB-2. File uploads card** (`cards/file-uploads.md`): type from the first bytes, generated names, nosniff and download-only
+  serving, an access check per download, Uppy with tus (`@tus/server` or `tusd`) or S3 multipart for big files, location data
+  removed, limits, background jobs, cleanup.
+- [x] **UB-3. One Lighthouse pass in `/starter-kit:launch`** (`scripts/lighthouse-check.mjs`): accessibility, best practices or
+  SEO below 90 blocks; performance is a NOTE for `/starter-kit:speed`. Chromium from the project's Playwright; `lighthouse@13.7.0`
+  pinned (Node 22.19+). One real run on Windows against a test page found its contrast and alt-text faults.
+- Left out: Tiptap (only if a plan needs rich text; then a card). Not verified: no real build has used either card (T-1).
 
 ## Owner decisions (ask once, with the recommendation)
 

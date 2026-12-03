@@ -218,7 +218,7 @@ Details: [Which model does what](how-it-works.md#which-model-does-what).
   reason, then the least code that passes, then a tidy-up. It never weakens or deletes a test to make it pass.
 - If the feature is "set up from a recipe", it runs the recipe's steps exactly as written, in a fresh empty folder, copies the result in
   without touching the project's own files, and checks the tests and build pass before any feature code.
-- **Pattern cards:** when the feature touches separating customers' data, payments, sign-in, roles, background jobs or email, the
+- **Pattern cards:** when the feature touches separating customers' data, payments, sign-in, roles, background jobs, email, data tables or file uploads, the
   builder and reviewers get that card: a short checklist with the tests that prove it. A broken card rule blocks the merge.
 - It never guesses a library's API from memory. It reads **the installed copy first** (its types, README and changelog match the exact
   version and cost nothing), then a docs tool if one is installed, then the official docs for the version in the lockfile.
@@ -381,8 +381,8 @@ paste a secret into the chat, never writes one into a file, and asks before anyt
 6. **Backups that have been restored:** daily backups, then an actual test restore. A backup nobody has restored is only a hope.
 7. **A practised rollback:** how to undo a bad deploy, tried once on staging.
 8. **The front door:** domain, HTTPS, redirects, security headers and CORS, checked on the staging address.
-9. **Finishing touches:** favicon, page descriptions and link previews, a friendly "page not found" and "something went wrong" page, and the
-   UI items left on the "Harden before launch" list.
+9. **Finishing touches:** favicon, page descriptions and link previews, a friendly "page not found" and "something went wrong" page, a Lighthouse score of 90
+   or more for accessibility, best practices and SEO, and the UI items left on the "Harden before launch" list.
 10. **Costs and limits:** the cost check again on today's prices (anything older than 30 days is re-checked, and what changed since
     the plan is reported), a spending alert on every paid service, the upgrade points as numbers to watch, and what happens when each
     free tier runs out.

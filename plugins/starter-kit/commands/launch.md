@@ -89,6 +89,10 @@ What separates a finished app from a prototype at first sight. Run the browser t
 previews) to the whole-app sweep and prints the launch list to go through by hand. Do each item, and check two things on the local
 copy yourself: a mistyped address shows the app's own "page not found" page with a way home, and a forced server error shows a
 friendly "something went wrong" page, never a stack trace or a blank screen (add a browser test for both, calling `checkpoint()`).
+Then one scored pass with Lighthouse on the home page and each public page (it cannot sign in):
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/lighthouse-check.mjs" --url <the local copy's address> --project .` (it uses the project's
+Playwright Chromium and needs Node 22.19+). Accessibility, best practices or SEO below 90 is BLOCKING; a performance NOTE goes to
+`/starter-kit:speed`, which owns speed.
 Every BLOCKING line is fixed before launch; also clear the UI items in PROJECT.md `Harden before launch`, or tell the owner which
 are left and why.
 

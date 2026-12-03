@@ -108,7 +108,8 @@ It works in five places:
 - **Milestone acceptance** runs the sweep across all screens (the same action named two ways, mixed date formats, Cancel on
   different sides, pages sharing a title) before you are asked to try it.
 - **Launch** checks the finishing touches: the tab icon, page descriptions, link previews, and real "not found" and "something went
-  wrong" pages.
+  wrong" pages, then one scored Lighthouse pass: accessibility, best practices or SEO below 90 blocks launch (performance
+  is left to `/starter-kit:speed`).
 
 The checkpoint and judge measure more than 40 things in the real browser: text that wraps or is cut off, controls that are covered, off-screen,
 too small, crowded, unnamed or duplicated, links to nowhere, visible "undefined", "NaN" or "Lorem ipsum", broken or stretched

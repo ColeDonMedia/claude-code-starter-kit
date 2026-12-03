@@ -4,6 +4,24 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.33.0] — 2026-12-03
+UI building blocks, taken only when a feature needs them. Of a list of 21 popular UI libraries, three earned a place; most were
+left out because they are React-only (the web preset is SvelteKit), the look already comes from `DESIGN.md`, and a library added
+to every project by default is the overbuilding the reviewer blocks. Failing tests first (`cards.test.mjs`, 3 more;
+`lighthouse-check.test.mjs`, 10).
+- **Data tables card** (`cards/data-tables.md`), handed to the builder and reviewers when a feature lists, sorts, filters or pages
+  records: the server pages past about 1,000 rows, the view lives in the URL, one table engine (TanStack Table,
+  `@tanstack/svelte-table` v9, which needs Svelte 5), TanStack Virtual only past about 1,000 rows on one screen, a tiebreak on the
+  id so paging never repeats a row, escaped search text, four distinct states, and no sideways scroll on a phone.
+  "Table" alone does not match: a database table is not a screen.
+- **File uploads card** (`cards/file-uploads.md`): the server reads the type from the file's first bytes, stores under generated
+  names, serves with `nosniff` and as a download, checks access on every download (404 for others), resumes big files with Uppy
+  and tus (`@tus/server` or `tusd`) or S3 multipart, strips photo location data, and cleans up.
+- **One Lighthouse pass at launch.** New `lighthouse-check.mjs` runs a pinned Lighthouse (13.7.0, needs Node 22.19+) with the
+  project's own Playwright Chromium against the local copy: accessibility, best practices or SEO below 90 is BLOCKING with the
+  failing audits named; performance below 90 is only a NOTE, since `/starter-kit:speed` already measures speed against the
+  project's budget. `/starter-kit:launch` runs it in "Finishing touches". Tried once for real on Windows against a test page.
+
 ## [2.32.0] — 2026-12-02
 Architecture that doesn't rot. AI builds fast, and each feature could quietly add structure debt that no check saw: features
 reaching into each other, a second place storing the same data, circular dependencies, GitHub checks getting slower and dearer.

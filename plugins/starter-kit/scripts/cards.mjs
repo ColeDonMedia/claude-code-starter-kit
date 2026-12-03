@@ -1,5 +1,6 @@
 // Pattern cards: short checklists, with the tests that prove them, for the parts of an app that most often go wrong (keeping
-// customers' data apart, payments and webhooks, sign-in, roles, background jobs, email). They live in ../cards/ and are handed to
+// customers' data apart, payments and webhooks, sign-in, roles, background jobs, email,
+// data tables, file uploads). They live in ../cards/ and are handed to
 // the builder and reviewers only for features that touch that area, so they cost nothing elsewhere.
 // Run: node cards.mjs --match "<feature title, goal and criteria>"     (prints the matching cards' paths, or NO CARDS)
 //      node cards.mjs --list
@@ -16,6 +17,9 @@ export const TRIGGERS = {
   "roles-permissions": /\b(roles?|permissions?|admins?|access control|rbac|invit(e|es|ation|ations)|members?|owners? only|who can)\b/i,
   "background-jobs": /\b(background|queues?|jobs?|scheduled|cron|workers?|retr(y|ies)|nightly|hourly|exports?|imports?|reports? generation)\b/i,
   email: /\b(e-?mails?|newsletters?|smtp|mailers?|unsubscribe|password resets?|invitation emails?|receipts?)\b/i,
+  // "table" alone also means a database table, so only list-like wording counts.
+  "data-tables": /\b(data ?tables?|data ?grids?|tables? (of|listing|showing|with)|lists? (of|all|every)|sort(able|ing|s)?|filter(s|ed|ing|able)?|paginat\w*|paging|infinite scroll|search results|long lists?|virtual(i[sz]ed)? lists?|logs? viewer)\b/i,
+  "file-uploads": /\b(upload(s|ed|ing)?|attachments?|file (inputs?|pickers?)|avatars?|profile (photos?|pictures?)|photos?|drag(-| and )drop|import(s|ing)? (a |from )?(csv|spreadsheets?|excel))\b/i,
 };
 
 export function listCards() {

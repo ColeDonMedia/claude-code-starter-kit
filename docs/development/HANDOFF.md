@@ -10,11 +10,11 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   23 hook scripts (`gate.mjs` runs the rest), 87 helper scripts, 8 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.32.0 is live on `main`/`stable` (run 47029651295); 2.33.0 is committed locally, not pushed. GitHub failed 2.30.0 on Windows.
+  2.33.0 is live on `main`/`stable` (run 47135774751; macOS 20 rerun after a GitHub runner shortage). GitHub failed 2.30.0 on Windows.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.33.0 (local; owner: "Yes"): cards `data-tables` (TanStack) and `file-uploads` (Uppy, tus); `lighthouse-check.mjs`
+- 2.33.0 (live; owner: "Yes"): cards `data-tables` (TanStack) and `file-uploads` (Uppy, tus); `lighthouse-check.mjs`
   in launch 6b (a11y, best practices, SEO under 90 block; performance is a NOTE for /speed).
 - 2.32.0 (live; owner: "Do all"): architecture debt. `bounds-check.mjs` checks imports against `## Boundaries` in
   PROJECT.md (reviewer, checkpoint, full-scan); `only used by` lines give each kind of data one owner; the checkpoint runs an
@@ -43,7 +43,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 ## Do this first next session
-0. Push 2.33.0 to `candidate` once the owner says yes; check all six setups pass. Then one live hands-off run in a real project (the owner
+0. One live hands-off run in a real project (the owner
    sets `"control": "hands-off"`, approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT and false BLOCKING lines, and the `## Boundaries` list the first checkpoint writes. 2. Run `recipes` once by

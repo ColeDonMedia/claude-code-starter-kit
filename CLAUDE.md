@@ -64,10 +64,15 @@ the owner's trial runs in a normal session (`docs/trials.md`) and by the hook ca
 - No project names, frameworks or package managers hard-coded in agents or commands; they read the project's CLAUDE.md.
 - The CLAUDE.md template for projects lives inside `commands/init.md` — edit it there.
 - Commands, agents and the session note refer to the kit's scripts as `${CLAUDE_PLUGIN_ROOT}/scripts/…`; never a personal path.
-- Run all tests after any change: `node --test plugins/starter-kit/hooks/*.test.mjs plugins/starter-kit/scripts/*.test.mjs`,
-  and the hook tests again through the merged runner: `KIT_VIA_GATE=1 node --test plugins/starter-kit/hooks/*.test.mjs`.
-  Then the speed benchmark alone, with nothing else running: `node --test plugins/starter-kit/hooks/bench/gate-speed.bench.mjs`.
-  Add a test for every bug you fix.
+- Tests before a push (lean, 2026-12-03): GitHub's `candidate` run is the full gate (six setups; nothing goes live unless all
+  pass), so locally run only what the change can affect, about a minute:
+  `node plugins/starter-kit/scripts/scoped-tests.mjs --project . --base <last pushed commit>` and the files it lists (the full
+  suite when it says FULL SUITE); then `builder-check`, `lean-check` and `docs` tests in `plugins/starter-kit/scripts/`, and
+  `claude plugin validate plugins/starter-kit`.
+  Run everything locally only when the change touches `plugins/starter-kit/hooks/` (a broken guard blocks work on this computer):
+  `node --test plugins/starter-kit/hooks/*.test.mjs plugins/starter-kit/scripts/*.test.mjs` (about 16 minutes, in the background),
+  the hook tests again with `KIT_VIA_GATE=1`, then the speed benchmark alone: `node --test plugins/starter-kit/hooks/bench/gate-speed.bench.mjs`.
+  If the `candidate` run fails, fix it locally, rerun that test, and push again. Add a test for every bug you fix.
 - The session note in `hooks/session-start.mjs` is how Claude learns which command to run; a new command must be routed there.
 - MODEL RULE: models are chosen in one place, `scripts/model-route.mjs`. Agent files carry its starting models (a test compares
   them) and `hooks/agent-route.mjs` enforces its minimums. A project file can make the kit more careful, never less without the

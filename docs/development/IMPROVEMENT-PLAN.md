@@ -38,6 +38,7 @@ then stop and report. Do not start the next phase in the same release.
 | Repo audit | 2.29.8 | **Done** (owner: "Do all"): gaps 2, 4, 6 and savings 1, 5 (CHANGELOG; "Repo audit 2026-11-29" below). |
 | Run audit | 2.30.1 | **Done**: RA-1, the `foreach` false alarm; RA-8, "saved first" is said only when a snapshot was saved (2.29.10) and only for what that snapshot holds (2.29.11, after a review); RA-2 and RA-7, the smaller prompt causes (2.29.12); RA-6 (D20), the `hands-off` guard setting (2.30.0; 2.30.1 fixes Windows 8.3 short names, found by GitHub) (CHANGELOG). No live run of any of them yet. Open, the owner's: RA-3, RA-4, RA-5 ("Run audit 2026-11-30" below). |
 | Owner request | 2.31.0 | **Done** (owner: "Do 4 then", 2026-12-02): the review-round stop (round 6 to the owner) is enforced in code, not only written in the workflow (CHANGELOG). No live build has reached round 6 under it. |
+| Owner request | 2.32.0 | **Done** (owner: "Do all", 2026-12-02): architecture debt, AD-1 to AD-4 ("Architecture debt" below; CHANGELOG). Not run in a real build (T-1). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -968,6 +969,27 @@ What a team hits today (from the code; no second clone was run):
 
 **Order of work from 2026-11-29:** 2.29.1 (N-1 to N-6) → T-1 → design release A (DP-1 to DP-4) → CL-6 and `docs/teams.md`
 (docs only) → control levels with Phase OC (CL-1 to CL-5) → team mode (TM-1 to TM-3, then TM-4 to TM-6) → design release B.
+
+## Architecture debt — release 2.32.0 (owner request, 2026-12-02: "Do all")
+
+Each diff was already checked for copies (`dup-check`) and extras (`lean-check`), but structure drifts across many diffs that
+each look fine: features reaching into each other, two places writing the same data, CI runs growing. Four items, one release.
+- [x] **AD-1. Declared boundaries, checked against the import graph.** `scripts/bounds-check.mjs` reads `## Boundaries` in
+  PROJECT.md (`<area> may use: …`, `<path> only used by: …`) and checks every import with the code index (any language it reads;
+  no dependency-cruiser or import-linter, which are per-stack installs). The reviewer runs it with `--base` (a new BROKEN import
+  BLOCKS); `--suggest` drafts the list from today's imports. Not in the project's GitHub checks: the script lives in the plugin.
+- [x] **AD-2. One owner per kind of stored data.** Declared as an `only used by` line on the file that defines the table or model,
+  so the same check enforces it; the `Boundaries:` convention line in the CLAUDE.md template names it. Not caught: a second store that
+  never imports the owner (a cache keyed by hand, raw SQL naming the table).
+- [x] **AD-3. An architecture pass at every checkpoint** (every 3 merged features): the whole-project boundary and copy checks,
+  `arch-map`'s circular dependencies (now counted in its own output), and SCHEMA.md read for two tables holding the same thing.
+  First checkpoint without boundaries writes them from `--suggest`. Fixes go through `/starter-kit:feature`; the rest to
+  `## Harden before launch`.
+- [x] **AD-4. CI cost.** `scripts/ci-check.mjs` reads `.github/workflows/`: a job with no time limit, no cancel of superseded runs,
+  every pull-request commit run twice, no dependency cache, big matrices, frequent schedules; `--runs` reads real run times with
+  `gh run list` against `CI budget:` in CLAUDE.md. The `/starter-kit:init` template now passes it. Run in `/starter-kit:full-scan`
+  and `/starter-kit:maintain`. Docs-only changes are NOT skipped on purpose: the launch check needs a run on the pushed commit.
+- Not verified: none of the four has run in a real project build (T-1).
 
 ## Owner decisions (ask once, with the recommendation)
 

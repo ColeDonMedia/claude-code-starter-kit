@@ -72,6 +72,11 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
 17. Accessibility, for anything with a screen: run CLAUDE.md's `Accessibility test:`, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/a11y-check.mjs" --project .`.
    A BLOCKING line blocks shipping (fix it, or `/starter-kit:design`); exit 2 means it was never measured: measure it. List the advice and
    the items for a person; for a first public launch, remind the owner that automated checks find roughly half of real problems.
+18. Structure and CI cost: `node "${CLAUDE_PLUGIN_ROOT}/scripts/bounds-check.mjs" --project .` over the whole project. A BROKEN, STALE or
+   UNREAD line blocks shipping (fix the code, or change `## Boundaries` with a DECISIONS.md line); with no `## Boundaries` yet, say so.
+   Then, for a project with GitHub checks, `node "${CLAUDE_PLUGIN_ROOT}/scripts/ci-check.mjs" --project .`: fix every FIX line before
+   pushing (each is a line or two in the workflow file) and list the NOTE lines. When `gh` is signed in, run it again with `--runs`: an OVER
+   BUDGET or SLOWER line is listed for the owner with the workflow that grew, never a block.
 
 Choosing what "since the last ship" means (never use a plain diff against the current branch — after
 `/starter-kit:feature` you are already on it, so that diff is empty). Take the first that exists:

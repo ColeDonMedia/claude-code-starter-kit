@@ -154,7 +154,11 @@ Done is something you can show, not something you say. Before reporting or ticki
   re-verify everything first: the full test suite, `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/scripts/drift-check.mjs"`, and the approved plan in `PROJECT.md`
   read against what was really built (anything missing, changed or added without agreement). Fix what you can, report the rest in plain
   words, refresh `ARCHITECTURE.md` (`node "${CLAUDE_PLUGIN_ROOT}/scripts/arch-map.mjs" --project . --write`, in a project with a code index) and
-  `SCHEMA.md`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and fix what it reports, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/compact-records.mjs"` if a record is oversized, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.mjs" --project . --record` and commit.
+  `SCHEMA.md`. Then the **architecture pass** over the whole project, not just the last change: `node "${CLAUDE_PLUGIN_ROOT}/scripts/bounds-check.mjs" --project .`
+  (when it says none are declared yet: fill `## Boundaries` in PROJECT.md from the same command with `--suggest`, trimmed to what each
+  area really needs, add an `only used by` line for each kind of stored data naming its one owner, and add a DECISIONS.md line), `node "${CLAUDE_PLUGIN_ROOT}/scripts/dup-check.mjs" --project .`, the circular dependencies `arch-map.mjs` counts, and `SCHEMA.md` read for two tables
+  that hold the same thing. Each finding small enough for one feature goes into `ROADMAP.md` as a fix built through `/starter-kit:feature`
+  before the next new feature; the rest goes under `## Harden before launch` in PROJECT.md. Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and fix what it reports, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/compact-records.mjs"` if a record is oversized, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.mjs" --project . --record` and commit.
 - **Going in circles?** If you are about to try an approach that already failed, stop and tell the user what is blocking it, with a
   smaller step or a different approach to choose from. (Review rounds have their own stop rule in step 2.)
 - In the main conversation: if `ROADMAP.md` has more unticked items and nothing needs the user's decision, start the next one now.

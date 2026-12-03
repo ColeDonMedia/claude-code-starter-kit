@@ -112,14 +112,18 @@ Tell the user, once, that they can list their name, email and client names (one 
 `~/.claude/plugins/data/starter-kit/private-terms.txt` so those are never committed either.
 
 ## 8. Checks on GitHub (only if the project has a GitHub remote or the user plans to use GitHub)
-Create `.github/workflows/checks.yml` that runs on every push and pull request. Use ONLY official actions from the
+Create `.github/workflows/checks.yml` that runs on every push to the default branch and every pull request (not both for one
+commit). Use ONLY official actions from the
 `actions/` organisation, each pinned to an exact commit with its version as a comment, give the workflow read-only
 permissions, and no secrets. Look each hash up when writing the file, never from memory: the newest release tag from
 `git ls-remote --tags --sort=-v:refname https://github.com/actions/<name>` (ignore pre-releases), then the commit that tag points at
 (the `^{}` line when there is one). `/starter-kit:maintain` refreshes them.
 ```yaml
 name: checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [<default branch>]
+  pull_request:
 permissions:
   contents: read
 concurrency:
@@ -132,14 +136,15 @@ jobs:
     steps:
       - uses: actions/checkout@<40-character commit> # v<N>
         with: { fetch-depth: 0, persist-credentials: false }
-      # <stack setup, e.g. actions/setup-node@<commit> # v<N> with node-version-file, or actions/setup-python>
+      # <stack setup, e.g. actions/setup-node@<commit> # v<N> with node-version-file and `cache: npm`, or actions/setup-python with `cache: pip`>
       - run: <install command>
       - run: <each verify command, one step each>
       - run: <dependency audit, e.g. npm audit --omit=dev --audit-level=high | pip-audit | cargo audit>
       - run: node .claude/tools/secret-scan.mjs --files $(git ls-files)
 ```
 Adapt the setup and commands to the detected stack and leave out any step the project has no command for. Never
-add a third-party action. Tell the user the free protections they can switch on in GitHub's settings (secret
+add a third-party action. Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ci-check.mjs" --project .` and fix every FIX line (each run on
+GitHub costs minutes, and a slow one gets slower with every feature). Tell the user the free protections they can switch on in GitHub's settings (secret
 scanning with push protection, Dependabot alerts) and that two-factor sign-in on their account matters most.
 
 ## 9. Preview and real-browser tests (only for projects with a web UI)
@@ -193,6 +198,10 @@ the handoff must cover the newest code commit, and roadmap ticks must be backed 
 <install, run, test, build: the real commands>
 ## Architecture map
 <folders and key files: what each is for, how a request or action flows through them>
+## Boundaries
+<leave this line as it is: the first checkpoint replaces it from `bounds-check.mjs --suggest` with what each area may import
+(`- src/billing/ may use: src/lib/, src/db/invoices.ts`) and the one owner of each kind of stored data
+(`- src/db/invoices.ts only used by: src/billing/ — billing owns invoices`), and `bounds-check.mjs` checks every import against it>
 ## Decisions
 - <date> — <decision> — because <reason> (and what was rejected)
 ## Current state
@@ -256,6 +265,7 @@ safety checks are off: tell the user that before doing anything else.
 - Speed budget: <build folder and limits for `perf-budget.mjs`, e.g. dist (JS 300 KB, CSS 100 KB, images 500 KB each), or "none">
 - Speed test: <command that runs e2e/speed.spec.js, or "none" if there is no browser UI>
 - Accessibility test: <command that runs e2e/a11y.spec.js, or "none" if there is no browser UI>
+- CI budget: <minutes one run of the GitHub checks may take, e.g. "10 minutes" (`ci-check.mjs --runs` compares), or "none" without GitHub checks>
 - Size: <"normal", or "large" for thousands of files: building and reviewing then use scoped tests and impact checks>
 - Database: <kind and where local development's copy runs, e.g. "Postgres in Docker (docker compose up db)", or "none">
   Never point local development, tests or the kit at a database on another computer.
@@ -276,6 +286,8 @@ The starter-kit plugin decides which workflow to run for each request; nothing t
   per file and under 400 lines. In a new project, the stack's usual ones.>
 - Design: follow `DESIGN.md` when it exists.
 - One source: every number or rule used in more than one place lives in one function listed under `## One source` in PROJECT.md; reuse or extend it, never write a second version.
+- Boundaries: import only what `## Boundaries` in PROJECT.md allows, and reach stored data through its one owner (never a second copy,
+  cache or table of it that does not come from the owner). If a feature truly needs more, change the list and add a DECISIONS.md line.
 - Never read or commit `.env*` files, keys or other secrets.
 
 # Records (read first, keep true)

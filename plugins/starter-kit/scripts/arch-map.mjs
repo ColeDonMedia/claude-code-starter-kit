@@ -73,12 +73,20 @@ export function render(arch) {
 export function archStatus(root, depth) {
   const { index } = buildIndex(root);
   if (!Object.keys(index.files).length) return { state: "none" };
-  const block = render(buildArch(index, depth));
+  const arch = buildArch(index, depth);
+  const block = render(arch);
   const p = join(root, "ARCHITECTURE.md");
   const cur = existsSync(p) ? readFileSync(p, "utf8").replace(/\r/g, "") : null;
   const curBlock = cur && cur.includes(BEGIN) && cur.includes(END) ? cur.slice(cur.indexOf(BEGIN), cur.indexOf(END) + END.length) : null;
   const hand = cur && cur.includes(END) ? cur.slice(cur.indexOf(END) + END.length).replace(/^\n+/, "") : HAND;
-  return { state: cur === null ? "missing" : curBlock === block ? "current" : "stale", block, text: `${block}\n\n${hand.replace(/\n*$/, "\n")}` };
+  return { state: cur === null ? "missing" : curBlock === block ? "current" : "stale", block, mutual: arch.mutual, text: `${block}\n\n${hand.replace(/\n*$/, "\n")}` };
+}
+
+// One line for the checkpoint's architecture pass: areas that import each other cannot be changed or tested apart.
+export function circularLine(mutual) {
+  if (!mutual.length) return "";
+  const n = mutual.length;
+  return `${n} circular ${n === 1 ? "dependency" : "dependencies"} between areas (each pair imports the other): ${mutual.map(([a, b]) => `${a} and ${b}`).join("; ")}.`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
@@ -95,4 +103,5 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.log(st.state === "current" ? "ARCHITECTURE.md is current." : `ARCHITECTURE.md is ${st.state}: run arch-map.mjs --write.`);
     process.exitCode = st.state === "current" ? 0 : 1;
   }
+  if (st.mutual?.length && !a.includes("--print")) console.log(circularLine(st.mutual));
 }

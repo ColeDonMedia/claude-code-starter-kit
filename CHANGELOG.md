@@ -4,6 +4,30 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.32.0] — 2026-12-02
+Architecture that doesn't rot. AI builds fast, and each feature could quietly add structure debt that no check saw: features
+reaching into each other, a second place storing the same data, circular dependencies, GitHub checks getting slower and dearer.
+Four changes, each with failing tests first (`bounds-check.test.mjs`, 17 tests; `ci-check.test.mjs`, 31; one more in `maps.test.mjs`).
+- **Declared boundaries, checked on every change.** `PROJECT.md` gets a `## Boundaries` list: what each area may use
+  (`- src/billing/ may use: src/lib/`) and the one owner of each kind of stored data (`- src/db/invoices.ts only used by:
+  src/billing/`). New `bounds-check.mjs` checks every import against it, built on the existing code index (any language it
+  reads, nothing to install). The reviewer runs it with `--base`: BROKEN, STALE and UNREAD lines are BLOCKS unless the change
+  edits the list and says why in `DECISIONS.md`. The pre-ship scan runs it over the whole project. New projects' `CLAUDE.md`
+  says to keep to the list and to reach stored data only through its owner.
+- **One owner per kind of data.** The `only used by` lines make a second path to the same data a BROKEN line. A second store
+  that never imports the owner (a raw query, a hand-made cache key) is invisible to the script; the reviewer reads the diff for it.
+- **An architecture pass at every checkpoint**, over the whole project: boundaries, copies (`dup-check.mjs`), circular
+  dependencies (`arch-map.mjs` now counts them in its `--check` and `--write` output) and two tables holding the same thing in
+  `SCHEMA.md`. The first checkpoint writes the boundaries from `bounds-check.mjs --suggest`. Small fixes become roadmap items
+  built through `/starter-kit:feature`; the rest goes to "Harden before launch".
+- **A time budget and a cost check for the GitHub checks.** New `ci-check.mjs` reads the workflow files: FIX for a job without
+  `timeout-minutes`, no `cancel-in-progress`, and every pull-request commit run twice; NOTE for no dependency cache, a matrix over
+  six, a schedule more than daily. `--runs` reads recent run times through `gh` (read-only) and compares them with `CI budget:`
+  in `CLAUDE.md` (default 10 minutes): OVER BUDGET, and SLOWER when the newest five runs take 1.5 times the ones before. The
+  workflow `/starter-kit:init` writes now runs on pushes to the default branch and on pull requests (not both for one commit),
+  names the setup cache, and passes its own check (a test holds it to that). The pre-ship scan and `/starter-kit:maintain` run it.
+  Skipping the checks for docs-only changes was left out on purpose: launch needs a run on the pushed commit.
+
 ## [2.31.0] — 2026-12-02
 A hard stop on review rounds, for runs nobody watches. The feature workflow already said round 6 always goes to the owner, but
 only in its instructions: a run that drifted from them could send a builder round after round. Failing tests first

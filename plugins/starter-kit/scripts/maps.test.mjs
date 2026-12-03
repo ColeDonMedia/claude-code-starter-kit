@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { parseSql, parsePrisma, parseRailsSchema, readSqlite, render, schemaStatus, schemaStatusSync, buildSchemaFromFiles, splitTop, stripSql } from "./schema-map.mjs";
 import { buildGraph, backlinks, nextId, exportVault } from "./notes-graph.mjs";
-import { archStatus, buildArch } from "./arch-map.mjs";
+import { archStatus, buildArch, circularLine } from "./arch-map.mjs";
 import { buildIndex } from "./code-index.mjs";
 import { checkDrift } from "./drift-check.mjs";
 import { buildPack, lastDecisions } from "./context-pack.mjs";
@@ -353,6 +353,23 @@ test("architecture map: written page is stable, goes stale on change, and keeps 
     assert.match(st.text, /External services: Stripe for payments/, "regenerating keeps the hand-written part");
     const g = buildGraph(p.dir);
     assert.ok(g.defs.has("A-api") && !g.problems.some((x) => x.kind === "broken"), g.problems.map((x) => x.msg).join("\n"));
+  } finally {
+    p.done();
+  }
+});
+test("architecture map: the check and the write both count circular dependencies, for the checkpoint's architecture pass", () => {
+  const p = app();
+  try {
+    assert.deepEqual(archStatus(p.dir, 1).mutual, [["api/", "core/"]]);
+    assert.equal(circularLine([]), "");
+    assert.match(circularLine([["a/", "b/"], ["c/", "d/"]]), /^2 circular dependencies between areas[^\n]*a\/ and b\/; c\/ and d\//);
+    const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "arch-map.mjs"), "--project", p.dir, "--depth", "1", ...args], { encoding: "utf8" });
+    assert.match(run("--write").stdout, /ARCHITECTURE\.md written[\s\S]*\n1 circular dependency between areas[^\n]*api\/ and core\//);
+    const check = run("--check");
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    assert.match(check.stdout, /is current\.\n1 circular dependency/);
+    p.put("core/m1.js", "export const x1 = 1\n"); // core no longer imports api: the cycle is gone
+    assert.doesNotMatch(run("--check").stdout, /circular/, "no line when no two areas import each other");
   } finally {
     p.done();
   }

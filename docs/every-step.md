@@ -298,6 +298,9 @@ After every third merged feature, building pauses for a full re-check:
 - the records against the code (do `PROJECT.md`, `HANDOFF.md` and the maps still match?)
 - the approved plan against what was really built: anything missing, changed or added without your agreement
 - the architecture and database maps are regenerated, and oversized records are compacted
+- an architecture pass over the whole project: every import against the `## Boundaries` list in `PROJECT.md` (the first checkpoint
+  drafts that list), copies of the same logic, areas that import each other, and two tables holding the same thing
+  ([Architecture that doesn't rot](quality.md#architecture-that-doesnt-rot))
 
 What it can fix, it fixes. The rest is reported to you in plain words.
 

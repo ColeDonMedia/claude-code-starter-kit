@@ -44,7 +44,9 @@ and re-read the red team's last findings for anything still open. List every key
   the owner in plain words what will need to change before the next doubling.
 - Costs: compare this month's bill or usage with the estimate in RUNBOOK.md and say if it is drifting. When `.claude/costs.json`
   exists, update its usage per user from the real numbers, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/cost-model.mjs" --project .` and say which upgrade point is next
-  and how close it is; re-check any price it calls STALE from the provider's page.
+  and how close it is; re-check any price it calls STALE from the provider's page. For a project with GitHub checks, run
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/ci-check.mjs" --project . --runs` (needs `gh` signed in): fix every FIX line, and for OVER BUDGET or
+  SLOWER say which workflow grew and by how much (`gh run view` shows each job's time; a cache, a narrower test run or a split job usually fixes it).
 - Expiring things: domain renewal, certificates, API keys with an end date, free trials.
 
 ## 4. Record it

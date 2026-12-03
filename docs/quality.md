@@ -46,6 +46,28 @@ and deleting checks to get there. You can't tell a weakened test from a real fix
 - The builder and the reviewer run it on every feature, the pre-ship scan runs it since the last release, and the pass is not
   recorded while it blocks. **Its limit:** it counts and compares lines; a test can still be wrong in a way that keeps its count.
 
+## Architecture that doesn't rot
+
+AI builds fast, and each feature can quietly add structure debt: a second copy of the same rule, a second place that stores the
+same data, features reaching into each other, checks on GitHub that get slower every week. Since 2.32.0 four things push back:
+
+- **Declared boundaries.** `PROJECT.md` has a `## Boundaries` list: what each area may use (`- src/billing/ may use: src/lib/`)
+  and the one owner of each kind of stored data (`- src/db/invoices.ts only used by: src/billing/`). `bounds-check.mjs` checks every
+  import against it, in any language the code index reads. The reviewer runs it on every change (a broken rule blocks, unless the
+  change edits the list and says why in `DECISIONS.md`), and the pre-ship scan runs it over the whole project.
+- **One owner per kind of data.** The `only used by` lines make a second path to the same data an error. A second store that never
+  imports the owner (a raw query, a hand-made cache key) is invisible to the script, so the reviewer reads the diff for it.
+- **An architecture pass at every checkpoint** (every three features), over the whole project rather than the last change: the
+  boundaries, copies (`dup-check.mjs`), areas that import each other (`arch-map.mjs` counts them) and two tables holding the same
+  thing in `SCHEMA.md`. The first checkpoint writes the boundaries from today's imports (`bounds-check.mjs --suggest`). Small fixes
+  become roadmap items built like any feature; the rest goes to "Harden before launch".
+- **A cost check for the GitHub checks.** `ci-check.mjs` reads the workflow files: no time limit on a job, no cancelling of a run
+  a newer push replaced, every pull-request commit checked twice, no dependency cache, a wide matrix, a schedule that runs many times
+  a day. With `--runs` it reads the recent run times through `gh` and compares them with `CI budget:` in `CLAUDE.md`. Setup runs it on
+  the workflow it writes, the pre-ship scan runs it, and maintenance reads the run times.
+- **Its limit:** it holds the line you declare; it cannot tell you where the lines should be. The draft from `--suggest` copies
+  today's imports, tangles included, so trim it. None of this has run in a real project build yet.
+
 ## Reviewers
 
 | Reviewer | What it checks |

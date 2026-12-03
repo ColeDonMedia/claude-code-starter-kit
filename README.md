@@ -150,7 +150,7 @@ set, and the design tokens (sizes, corners, shadows, motion) the code is built f
   updated, and you get a short report: what works, how to see it, and what it used
 
 **6. A checkpoint every three features.** All tests, every roadmap tick, the records and the approved plan are checked against what
-was really built.
+was really built, and an architecture pass checks the whole project for features reaching into each other and data stored twice.
 
 **7. You try each milestone before more is built.** A first-time-user agent walks it in a browser first, every screen is compared with
 every other, and accessibility is checked by hand. Then you get five to eight things to try. Your verdict is recorded in your own words,
@@ -252,6 +252,9 @@ Getting it right once costs less than fixing it again and again. The checks them
   a test. Most rework comes from building the wrong thing, and this is where that's caught.
 - **Tested recipes** mean setup isn't worked out (and debugged) again for every project.
 - **One source for each number and rule.** A number computed once can't drift apart on six pages and need six fixes.
+- **Declared boundaries and one owner per kind of data.** What each part may use is written down and every import is checked against
+  it, so a change in one feature doesn't force a rewrite of three others. The checks on GitHub get a time budget and a cost check.
+  ([How](docs/quality.md#architecture-that-doesnt-rot))
 - **Only real problems cause a fix round.** Reviewers mark each finding BLOCKS (breaks what you agreed, or lets a stranger in) or LATER.
   Only BLOCKS go back to the builder; LATER items wait in a "before launch" list instead of starting new rounds.
 - **A stop rule.** From review round 3, a script (which costs no tokens) checks whether another round is still making progress;

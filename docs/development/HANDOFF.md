@@ -10,7 +10,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   23 hook scripts (`gate.mjs` runs the rest), 88 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.1 committed locally 2026-12-03, NOT yet pushed; 2.34.0 is live (run 47179601452). GitHub failed 2.30.0 on Windows.
+  2.34.1 pushed to `candidate` 2026-12-03 (owner: "Yes"); 2.34.0 is live (run 47179601452). GitHub failed 2.30.0 on Windows.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified

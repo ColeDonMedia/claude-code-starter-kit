@@ -97,7 +97,7 @@ Check the idea against what people expect and what usually gets forgotten. Mark 
 ## 6b. Threat check (security designed in, not bolted on)
 Spend a few minutes thinking like an attacker, before any code, and write the result into the plan. First run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --match "<the whole idea>"`: for each CARD it prints (customers' data kept apart,
-payments, sign-in, roles, background jobs, email), read it and turn its tests into acceptance criteria of the features they belong to.
+payments, sign-in, roles, background jobs, email, data tables, file uploads), read it and turn its tests into acceptance criteria of the features they belong to.
 - **What's worth protecting?** Personal data, payments, private content, accounts, admin powers.
 - **Who could misuse it?** A stranger, a signed-in user reaching another user's data, a bot, someone with a stolen
   password, a malicious file or message sent to the app.

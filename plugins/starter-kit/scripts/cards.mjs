@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DIR = fileURLToPath(new URL("../cards/", import.meta.url));
-// Words that mean a feature touches each area. Kept specific: a wrong match only costs a short read, a missed one costs a bug.
+// Words that mean a feature touches each area. Kept specific: a wrong match costs a read and can bring a false block, a missed one a bug.
 export const TRIGGERS = {
   "tenant-isolation": /\b(multi-?tenan\w*|tenants?|organi[sz]ations?|workspaces?|team accounts?|company accounts?|customer accounts?|client accounts?|saas)\b/i,
   "billing-webhooks": /\b(pay(ment|ments|s|ing)?|billing|subscriptions?|checkout|stripe|paddle|lemon ?squeezy|refunds?|webhooks?|plans? (upgrade|downgrade)|charge[sd]?)\b/i,
@@ -17,8 +17,9 @@ export const TRIGGERS = {
   "roles-permissions": /\b(roles?|permissions?|admins?|access control|rbac|invit(e|es|ation|ations)|members?|owners? only|who can)\b/i,
   "background-jobs": /\b(background|queues?|jobs?|scheduled|cron|workers?|retr(y|ies)|nightly|hourly|exports?|imports?|reports? generation)\b/i,
   email: /\b(e-?mails?|newsletters?|smtp|mailers?|unsubscribe|password resets?|invitation emails?|receipts?)\b/i,
-  // "table" alone also means a database table, so only list-like wording counts.
-  "data-tables": /\b(data ?tables?|data ?grids?|tables? (of|listing|showing|with)|lists? (of|all|every)|sort(able|ing|s)?|filter(s|ed|ing|able)?|paginat\w*|paging|infinite scroll|search results|long lists?|virtual(i[sz]ed)? lists?|logs? viewer)\b/i,
+  // "table" alone also means a database table, and "sort"/"filter" alone mean many things (spam filters, a widget's order), so only
+  // list-like wording counts: a handed card's rules can block a merge, so a wrong match is not free.
+  "data-tables": /\b(data ?tables?|data ?grids?|tables? (of|listing|showing|with)|lists? (of|all|every)|sortable|sort(ed|ing)? (by|columns?)|column sort\w*|filterable|filter(s|ed)? by|filter (the )?(list|table|results|rows)|paginat\w*|paging|infinite scroll|search results|long lists?|virtual(i[sz]ed)? lists?|logs? viewer)\b/i,
   "file-uploads": /\b(upload(s|ed|ing)?|attachments?|file (inputs?|pickers?)|avatars?|profile (photos?|pictures?)|photos?|drag(-| and )drop|import(s|ing)? (a |from )?(csv|spreadsheets?|excel))\b/i,
 };
 

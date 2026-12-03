@@ -13,14 +13,15 @@ to every project by default is the overbuilding the reviewer blocks. Failing tes
   records: the server pages past about 1,000 rows, the view lives in the URL, one table engine (TanStack Table,
   `@tanstack/svelte-table` v9, which needs Svelte 5), TanStack Virtual only past about 1,000 rows on one screen, a tiebreak on the
   id so paging never repeats a row, escaped search text, four distinct states, and no sideways scroll on a phone.
-  "Table" alone does not match: a database table is not a screen.
+  "Table", "sort" and "filter" alone do not match: a database table, a spam filter or a widget order is not a list screen.
 - **File uploads card** (`cards/file-uploads.md`): the server reads the type from the file's first bytes, stores under generated
   names, serves with `nosniff` and as a download, checks access on every download (404 for others), resumes big files with Uppy
   and tus (`@tus/server` or `tusd`) or S3 multipart, strips photo location data, and cleans up.
 - **One Lighthouse pass at launch.** New `lighthouse-check.mjs` runs a pinned Lighthouse (13.7.0, needs Node 22.19+) with the
   project's own Playwright Chromium against the local copy: accessibility, best practices or SEO below 90 is BLOCKING with the
   failing audits named; performance below 90 is only a NOTE, since `/starter-kit:speed` already measures speed against the
-  project's budget. `/starter-kit:launch` runs it in "Finishing touches". Tried once for real on Windows against a test page.
+  project's budget. `/starter-kit:launch` runs it in "Finishing touches"; if it cannot measure (older Node, no Chromium) the owner is told and it
+  goes to "Harden before launch". Run for real on Windows against a test page, finding Chromium through Playwright 1.65.2.
 
 ## [2.32.0] — 2026-12-02
 Architecture that doesn't rot. AI builds fast, and each feature could quietly add structure debt that no check saw: features

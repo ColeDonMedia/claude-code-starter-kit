@@ -92,7 +92,8 @@ friendly "something went wrong" page, never a stack trace or a blank screen (add
 Then one scored pass with Lighthouse on the home page and each public page (it cannot sign in):
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/lighthouse-check.mjs" --url <the local copy's address> --project .` (it uses the project's
 Playwright Chromium and needs Node 22.19+). Accessibility, best practices or SEO below 90 is BLOCKING; a performance NOTE goes to
-`/starter-kit:speed`, which owns speed.
+`/starter-kit:speed`, which owns speed. COULD NOT MEASURE (an older Node, no Chromium) does not block, but tell the owner the pass
+did not run and why, and add it to `Harden before launch`.
 Every BLOCKING line is fixed before launch; also clear the UI items in PROJECT.md `Harden before launch`, or tell the owner which
 are left and why.
 

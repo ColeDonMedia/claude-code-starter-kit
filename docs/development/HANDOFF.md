@@ -25,7 +25,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
 - 2.29.6 to 2.29.12: see CHANGELOG (note: 2.29.6 made code sharing opt-in, REVERSING 2.29.4; owner not asked).
 ## Not verified (be honest about this)
-- 2.33.0: neither card used in a real build; Lighthouse run once on Windows against a test page only (macOS/Linux untried).
+- 2.33.0: neither card used in a real build; Lighthouse run on Windows against a test page only (macOS/Linux untried).
 - 2.32.0: no real project build has run any of it (T-1): not the reviewer's BLOCKS on a real boundary, not a first checkpoint
   writing the list from `--suggest`, not `ci-check --runs` against real GitHub runs. Import reading is the code index's (patterns).
 - 2.31.0: no live build has reached round 6 under it; the conductor's reaction to the refusal is untried.

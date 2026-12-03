@@ -1004,7 +1004,8 @@ the look comes from DESIGN.md tokens, and a default library in every project is 
   removed, limits, background jobs, cleanup.
 - [x] **UB-3. One Lighthouse pass in `/starter-kit:launch`** (`scripts/lighthouse-check.mjs`): accessibility, best practices or
   SEO below 90 blocks; performance is a NOTE for `/starter-kit:speed`. Chromium from the project's Playwright; `lighthouse@13.7.0`
-  pinned (Node 22.19+). One real run on Windows against a test page found its contrast and alt-text faults.
+  pinned (Node 22.19+). Run for real on Windows (Chromium found through Playwright 1.65.2): it found a test page's contrast and
+  alt-text faults.
 - Left out: Tiptap (only if a plan needs rich text; then a card). Not verified: no real build has used either card (T-1).
 
 ## Owner decisions (ask once, with the recommendation)

@@ -34,6 +34,11 @@ test("cards are matched to a feature by its wording", () => {
   assert.deepEqual(matchCards("An admin list of all invoices, sortable by date and filterable by status, with paging"), ["data-tables", "roles-permissions"]);
   assert.deepEqual(matchCards("Clients upload signed contracts as PDF attachments"), ["file-uploads"]);
   assert.deepEqual(matchCards("Add a notes column to the invoices table in the database"), [], "a database table is not a data table");
+  // "sort" and "filter" in other senses must not hand over the table card (its rules can block a merge).
+  assert.deepEqual(matchCards("Spam filtering on contact form submissions"), []);
+  assert.deepEqual(matchCards("Users choose a sort order for their dashboard widgets"), []);
+  assert.deepEqual(matchCards("Clients can filter which notifications they receive by email"), ["email"]);
+  assert.deepEqual(matchCards("Show search results for products, sorted by price"), ["data-tables"]);
   const out = spawnSync(process.execPath, [join(HERE, "cards.mjs"), "--match", "multi-tenant SaaS with Stripe subscriptions"], { encoding: "utf8" }).stdout;
   assert.match(out, /CARD tenant-isolation: /);
   assert.match(out, /CARD billing-webhooks: /);

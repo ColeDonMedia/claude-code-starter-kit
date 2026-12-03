@@ -121,4 +121,5 @@ test("/launch runs the Lighthouse pass in its finishing touches", async () => {
   const sixB = launch.slice(launch.indexOf("## 6b."), launch.indexOf("## 7."));
   assert.match(sixB, /lighthouse-check\.mjs/);
   assert.match(sixB, /BLOCKING/);
+  assert.match(sixB, /COULD NOT MEASURE/);
 });

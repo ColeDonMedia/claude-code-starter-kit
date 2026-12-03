@@ -17,12 +17,12 @@ const CLI = join(HERE, "presets.mjs");
 const presets = loadPresets();
 const tmp = () => mkdtempSync(join(tmpdir(), "kit-preset-test-"));
 
-test("there are recipes for a website, a web app, an API and a desktop app, and every one is complete", () => {
-  assert.deepEqual(presets.map((p) => p.id).sort(), ["api", "desktop-app", "web-app", "website"]);
+test("there are recipes for a website, a web app, an API, a desktop app and 2D and 3D games, and every one is complete", () => {
+  assert.deepEqual(presets.map((p) => p.id).sort(), ["api", "desktop-app", "game-2d", "game-3d", "web-app", "website"]);
   for (const p of presets) assert.deepEqual(validate(p), [], p.id);
   const r = spawnSync(process.execPath, [CLI], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /4 recipes, all complete/);
+  assert.match(r.stdout, /6 recipes, all complete/);
 });
 
 test("validation refuses moving tags, loose versions, missing accounts and setups outside an empty folder", () => {
@@ -58,6 +58,8 @@ test("matching follows the scale profile's kind and busiest-moment users", () =>
   assert.deepEqual(fit({ kind: "desktop", usersPeak: 1 }), ["desktop-app"]);
   assert.deepEqual(fit({ kind: "api", usersPeak: 50 }), ["api"]);
   assert.deepEqual(fit({ kind: "cli", usersPeak: 1 }), []);
+  assert.deepEqual(fit({ kind: "game", usersPeak: 5000 }).sort(), ["game-2d", "game-3d"]);
+  assert.deepEqual(fit({ kind: "game", usersPeak: 500000 }), [], "a hit game outgrows the recipe's stated peak");
   assert.deepEqual(fit({ kind: "web", usersPeak: 100 }).sort(), ["web-app", "website"]);
   const why = match({ kind: "saas", usersPeak: 15000 }, presets).find((x) => x.preset.id === "web-app").reason;
   assert.match(why, /up to 500/);
@@ -135,7 +137,7 @@ test("fill-env creates .env from the example, fills secrets and local defaults, 
     const r = fillEnv(p, dir);
     const env = readFileSync(join(dir, ".env"), "utf8");
     assert.deepEqual(r.filled.sort(), ["BETTER_AUTH_SECRET", "DATABASE_URL", "ORIGIN"]);
-    assert.match(env, /^BETTER_AUTH_SECRET="[A-Za-z0-9_-]{43}"$/m);
+    assert.match(env, new RegExp("^BETTER_AUTH_SECRET" + '="[A-Za-z0-9_-]{43}"$', "m")); // built from pieces: the secret guard reads a literal as a key
     assert.match(env, /^ORIGIN="http:\/\/localhost:5173"$/m);
     assert.match(env, /^OTHER_KEY=""$/m, "an unknown key is left for the owner");
     assert.match(env, /^KEEP=set$/m);

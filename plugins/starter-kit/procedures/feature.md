@@ -40,8 +40,8 @@ project's records, so a big project doesn't mean a big brief. Then add:
 - the reminder that it must install dependencies first (a new worktree has none)
 - the acceptance criteria, if there are any, with the instruction to write one failing test per criterion
 - a branch the roadmap item names as holding failing tests (from the user tester or the red team): merge it first, keep its tests
-- the pattern cards for this feature: `node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --match "<item title, goal and criteria>"`
-  prints a path per CARD (separating customers' data, payments, sign-in, roles, background jobs, email, data tables, file uploads). Tell the builder to read
+- the pattern cards for this feature: `node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --project . --match "<item title, goal and criteria>"`
+  prints a path per CARD (separating customers' data, payments, sign-in, roles, background jobs, email, data tables, file uploads; for a game: loop, assets, accessibility, multiplayer). Tell the builder to read
   each one, follow its rules and write the tests from its "Prove it with tests" list that apply. Give the same paths to the
   reviewer, challenger and security reviewer: a card rule broken or a card test missing for a case the feature has is BLOCKS.
 
@@ -141,6 +141,8 @@ Done is something you can show, not something you say. Before reporting or ticki
     run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and update every note it lists as still relying on it. In `ROADMAP.md` and `PROJECT.md`, point at
     decisions with `[[D-nnn]]` and give features and areas their own `{#F-nnn}` / `{#A-name}` anchors, so a change shows what depends on it.
   - `SCHEMA.md`, when migrations changed: `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project . --write` (the one-page picture of the database).
+  - `.claude/rules/package-guides.md`, when `package.json` changed (the first recipe setup included): `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .`
+    (the guides the installed packages ship for agents, read as documentation).
   - `HANDOFF.md`: rewrite it for the next session, and set its `Covers-through:` line to the newest code commit
     (`git log -1 --format=%H -- . ':(exclude)*.md' ':(exclude).claude'`).
   Write only what is true. If something was not verified, say so in "Failed or not verified" instead of leaving it out.

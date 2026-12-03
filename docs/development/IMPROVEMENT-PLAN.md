@@ -40,6 +40,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.31.0 | **Done** (owner: "Do 4 then", 2026-12-02): the review-round stop (round 6 to the owner) is enforced in code, not only written in the workflow (CHANGELOG). No live build has reached round 6 under it. |
 | Owner request | 2.32.0 | **Done** (owner: "Do all", 2026-12-02): architecture debt, AD-1 to AD-4 ("Architecture debt" below; CHANGELOG). Not run in a real build (T-1). |
 | Owner request | 2.33.0 | **Done** (owner: "Yes", 2026-12-03): UI building blocks UB-1 to UB-3 ("UI building blocks" below; CHANGELOG). Cards not used in a real build (T-1). |
+| Owner request | 2.34.0 | **Done** (owner: "Yes push", 2026-12-03): games and stack helpers GH-1 to GH-5 ("Games and stack helpers" below; CHANGELOG). No real game build (T-1). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -1007,6 +1008,20 @@ the look comes from DESIGN.md tokens, and a default library in every project is 
   pinned (Node 22.19+). Run for real on Windows (Chromium found through Playwright 1.65.2): it found a test page's contrast and
   alt-text faults.
 - Left out: Tiptap (only if a plan needs rich text; then a card). Not verified: no real build has used either card (T-1).
+
+## Games and stack helpers — release 2.34.0 (owner request, 2026-12-03: "competent at building video games and SaaS and web apps and small websites", then "Yes push", adding that research should find skills, MCP servers and plugins for the stack)
+
+- [x] **GH-1. 3D game recipe** (`presets/game-3d.json`): Vite 9, Svelte, TypeScript, three.js r187, Threlte 8, Rapier; set up for
+  real on Windows (123 s). The 2D recipe (Phaser 4) points at Phaser's migration guide and shipped skills.
+- [x] **GH-2. Four game cards** (`game-loop`, `game-assets`, `game-accessibility`, `multiplayer`), handed only when the
+  scale profile's kind is `game`. Multiplayer default: Colyseus (Node 22+), a card, not a recipe.
+- [x] **GH-3. Model and audio budgets** in `perf-budget.mjs`, outside the first-load total.
+- [x] **GH-4. Helpers for the stack** in `/starter-kit:spec` step 4: official, then well-kept, plugins, skills and MCP servers,
+  each with publisher, licence, last release and reach; at most three recommended; installed only after vet and the owner's yes.
+- [x] **GH-5. `package-guides.mjs`**: guides shipped by direct dependencies, written as a data-only rules file after setup.
+- Left out on purpose: Live2D (licence fees), react-three-fiber, cannon-es, bitECS (MPL-2.0), Spine and Aseprite, the Blender MCP
+  server (GPL-3.0, runs any Python), fixed web-portal size limits, Godot as a recipe. Not verified: headless WebGL on GitHub's
+  Linux runners; no real game build; the helper research never run live (T-1).
 
 ## Owner decisions (ask once, with the recommendation)
 

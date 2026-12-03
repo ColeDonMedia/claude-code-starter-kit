@@ -25,6 +25,8 @@ An empty folder is fine: write the template with `TODO` commands; `/starter-kit:
 Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stack-guides.mjs" --write --project .`: for a stack it knows (Laravel, Next.js, Svelte,
 Flutter, WPF and 18 more) it writes `.claude/rules/stack-guides-<stack>.md`, that stack's most important do's and don'ts with their docs
 links, which Claude Code loads only while it works on that stack's files. Say which stacks it found, or that it found none.
+If the dependencies are installed, also run `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .`: it lists the guides the project's own packages ship for
+agents (a `skills/` folder, `AGENTS.md`, `llms.txt`) in `.claude/rules/package-guides.md`.
 
 ## 2. Git
 If the folder is not a git repository, make it one yourself: `git init`, a `.gitignore` suited to the stack,

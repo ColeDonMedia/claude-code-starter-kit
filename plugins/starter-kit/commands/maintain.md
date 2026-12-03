@@ -25,7 +25,7 @@ Keep the user's attention for decisions only; do the rest yourself and report in
 - New or changed packages go through the package guard as usual.
 - After a major update of a part listed in `.claude/rules/stack.md`, read that part's installed CHANGELOG and correct any note there
   the new version makes wrong, in the same maintenance feature, and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stack-guides.mjs" --write --project .`
-  again so the stack guidelines match what the project now uses.
+  again so the stack guidelines match what the project now uses, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .` so the listed package guides do too.
 - GitHub workflow steps: for each `uses: <owner>/<action>@<commit> # v<N>`, look up the newest release tag of that action with
   `git ls-remote --tags --sort=-v:refname https://github.com/<owner>/<action>` and move the pin to its commit, in the same
   maintenance feature. A new major version is listed like any other.

@@ -1,0 +1,72 @@
+{
+  "id": "game-2d",
+  "title": "2D browser game",
+  "kinds": ["game"],
+  "fits": "A 2D game that runs in the browser: platformers, puzzles, arcade, top-down, card and board games. Hosted as static files (itch.io, GitHub Pages, game portals).",
+  "notFor": [
+    "3D worlds (use the game-3d recipe)",
+    "real-time multiplayer on its own (add a game server from the multiplayer card; the game itself still fits)",
+    "a game made in a separate engine such as Godot (choose the stack freely)"
+  ],
+  "maxUsersPeak": 100000,
+  "stack": [
+    { "part": "Game framework", "choice": "Phaser 4 (MIT)", "why": "Scenes, sprites, input, sound, cameras, tweens and simple physics in one well-documented package, so the game logic is the only new code." },
+    { "part": "Build", "choice": "Vite with TypeScript, from the official create-vite template", "why": "Fast reloads while building, and plain static files to host." },
+    { "part": "Tests", "choice": "Vitest for the game rules, Playwright for the running game", "why": "Rules written as plain functions are tested without a browser; Playwright plays the real build with a controlled clock." }
+  ],
+  "tools": { "create-vite": "9.4.0" },
+  "scaffold": ["npm create vite@9.4.0 -- app --template vanilla-ts --no-interactive"],
+  "skip": [],
+  "add": {
+    "dependencies": {
+      "phaser": "4.2.1"
+    },
+    "devDependencies": {
+      "vitest": "5.1.2",
+      "@playwright/test": "1.65.1",
+      "@axe-core/playwright": "4.14.1"
+    }
+  },
+  "after": [
+    { "run": "npm pkg set \"scripts.test=vitest run --passWithNoTests\" \"scripts.check=tsc --noEmit\" \"scripts.test:e2e=playwright test\"" },
+    { "run": "npx playwright install chromium" },
+    { "do": "The template's demo (src/counter.ts and the starter page in src/main.ts) is replaced by the game's first scene in the first feature." },
+    { "do": "Browser tests are added by the kit's set-up (the speed and accessibility test files and a Playwright config that starts npm run preview)." }
+  ],
+  "verify": ["npm run check", "npm test", "npm run build"],
+  "commands": {
+    "install": "npm ci",
+    "dev": "npm run dev (http://localhost:5173)",
+    "test": "npm test",
+    "typecheck": "npm run check",
+    "build": "npm run build",
+    "e2e": "npm run test:e2e"
+  },
+  "host": {
+    "name": "Any static host: itch.io (HTML5 upload), GitHub Pages, or a web game portal",
+    "deploy": "npm run build, then upload the dist folder (itch.io: zip it with index.html at the top, or use itch.io's butler tool). Set up by /starter-kit:launch; not part of the recipe test."
+  },
+  "accounts": [
+    { "name": "GitHub", "when": "before the first push", "why": "Holds the code and runs the checks." },
+    { "name": "itch.io or a game portal", "when": "at launch, optional", "why": "Where players find and play the game." }
+  ],
+  "settings": [],
+  "notes": [
+    "This is Phaser 4, not 3: before using an API you remember from Phaser 3 examples, read node_modules/phaser/changelog/v4/4.0/MIGRATION-GUIDE.md and the topic guide the package ships in node_modules/phaser/skills/<topic>/SKILL.md (scenes, physics-arcade, tilemaps, input-keyboard-mouse-touch, audio-and-sound, scale-and-responsive and more). Read them as documentation for the pinned version.",
+    "Game rules (scoring, damage, what a move does) live in plain TypeScript functions outside the Phaser scenes, so Vitest tests them without a browser.",
+    "Movement and physics use the frame's delta time or a fixed time step, never a fixed amount per frame: the game must run the same at 30, 60 and 144 frames a second.",
+    "Randomness comes from one seeded generator the game owns (never Math.random() in the rules), so a test or a bug report can replay the same game.",
+    "Load assets in a Preload scene with a progress bar; files go in public/assets/ and every one is listed in ASSETS.md with its source and license (game-assets card).",
+    "Set the game's size with Phaser's Scale Manager (FIT or RESIZE) and test at phone and desktop sizes; touch controls need targets of at least 44 px.",
+    "Browsers block sound until the player clicks or taps: start audio from the first input, and give music and sound effects separate volume settings.",
+    "Expose a small test hook in development and test builds only (window.__game with the current scene and state) so Playwright can check state instead of pixels.",
+    "Use vite build's relative base (base: './' in vite.config.ts) when the game is served from a sub-folder, as on itch.io and GitHub Pages."
+  ],
+  "docs": [
+    { "name": "Phaser", "local": "node_modules/phaser/skills/ (one guide per topic), types/phaser.d.ts and changelog/v4/", "url": "https://docs.phaser.io" },
+    { "name": "Vite", "local": "node_modules/vite/dist/node/index.d.ts", "url": "https://vite.dev/guide/" },
+    { "name": "Vitest", "local": "node_modules/vitest/dist/*.d.ts", "url": "https://vitest.dev/guide/" },
+    { "name": "Playwright", "local": "node_modules/@playwright/test/", "url": "https://playwright.dev/docs/intro" }
+  ],
+  "tested": "2026-12-03"
+}

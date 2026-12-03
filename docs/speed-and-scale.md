@@ -34,7 +34,8 @@ Speed is a budget set in the plan and checked on every feature, not a clean-up a
 - **The browser test** (`templates/speed.spec.js`) loads each page with the network and processor slowed down and measures what a
   visitor feels; `scripts/speed-check.mjs` judges the numbers in plain words, with the usual fix for each.
 - **The build** (`scripts/delivery-check.mjs`, `scripts/perf-budget.mjs`): render-blocking scripts, images without a size or lazy
-  loading, giant images, fonts that hide text, files that can't be cached, missing compression, oversized bundles.
+  loading, giant images, fonts that hide text, files that can't be cached, missing compression, oversized bundles. 3D models and
+  audio have their own budgets (each model file, all audio together), outside the first-load total.
 - **The code** (`scripts/api-check.mjs`): database queries and network calls inside loops (the "N+1" problem), and unbounded lists.
 - Builders follow fast-by-default rules (paged lists, an index for every new query, background jobs for slow work, optimistic
   updates and skeletons); `/starter-kit:speed` measures and fixes the biggest cause first, recording before and after.

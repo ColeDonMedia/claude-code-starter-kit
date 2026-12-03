@@ -3,28 +3,28 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.33.0 (2026-12-03)
+## State at version 2.34.0 (2026-12-03)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 87 helper scripts, 8 pattern cards, 4 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 88 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.33.0 is live on `main`/`stable` (run 47135774751; macOS 20 rerun after a GitHub runner shortage). GitHub failed 2.30.0 on Windows.
+  2.34.0 pushed to `candidate` 2026-12-03 (owner: "Yes push"); 2.33.0 is live on `main`/`stable`. GitHub failed 2.30.0 on Windows.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.33.0 (live; owner: "Yes"): cards `data-tables` (TanStack) and `file-uploads` (Uppy, tus); `lighthouse-check.mjs`
-  in launch 6b (a11y, best practices, SEO under 90 block; performance is a NOTE for /speed).
-- 2.32.0 (live; owner: "Do all"): architecture debt. `bounds-check.mjs` checks imports against `## Boundaries` in
-  PROJECT.md (reviewer, checkpoint, full-scan); `only used by` lines give each kind of data one owner; the checkpoint runs an
-  architecture pass (boundaries, copies, circular dependencies, SCHEMA.md); `ci-check.mjs` checks workflow cost and run times.
-- 2.31.0 (live): from review round 6 on, `agent-route.mjs` refuses a builder until `build-state.mjs --set
-  ownerRound=<n>` records the owner's KEEP GOING for that round (`roundCapRefusal`). The stop rule was prompt-only before.
+- 2.34.0 (owner: "Yes push"): games and stack helpers. Recipe `game-3d` (three.js, Threlte, Rapier); four game cards, handed
+  only when kind is `game`; model and audio budgets; spec's researcher recommends up to three plugins, skills or MCP servers
+  (vet first, never installed in planning); `package-guides.mjs` writes `.claude/rules/package-guides.md` after setup.
+- 2.33.0 (live): cards `data-tables`, `file-uploads`; `lighthouse-check.mjs` in launch 6b.
+- 2.32.0 (live): architecture debt: `bounds-check.mjs` (`## Boundaries`), one owner per kind of data, `ci-check.mjs`.
+- 2.31.0 (live): from review round 6, `agent-route.mjs` refuses a builder until the owner's KEEP GOING is recorded.
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
 - 2.29.6 to 2.29.12: see CHANGELOG (note: 2.29.6 made code sharing opt-in, REVERSING 2.29.4; owner not asked).
 ## Not verified (be honest about this)
+- 2.34.0: no real game build; WebGL headless only on Windows; spec's helper research never run live.
 - 2.33.0: neither card used in a real build; Lighthouse run on Windows against a test page only (macOS/Linux untried).
 - 2.32.0: no real project build has run any of it (T-1): not the reviewer's BLOCKS on a real boundary, not a first checkpoint
   writing the list from `--suggest`, not `ci-check --runs` against real GitHub runs. Import reading is the code index's (patterns).

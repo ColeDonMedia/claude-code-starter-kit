@@ -62,6 +62,31 @@ test("source maps and node_modules are ignored; big single images and big CSS ar
   }
 });
 
+// Games ship 3D models and sound: they are measured and get their own budgets (each model file, all audio together), but stay
+// out of the first-load total, so a site with one audio file is not suddenly over a budget it used to meet.
+test("3D models and audio are measured with their own budgets, outside the first-load total", () => {
+  const b = build({ "app.js": text(10), "assets/ship.glb": randomBytes(6000 * 1024), "assets/level.gltf": text(40), "assets/level.bin": randomBytes(100 * 1024), "assets/tex.ktx2": randomBytes(50 * 1024), "music/theme.ogg": randomBytes(7000 * 1024), "sfx/hit.wav": randomBytes(4000 * 1024) });
+  try {
+    const m = measure(b.dir);
+    assert.deepEqual(m.files.filter((f) => f.kind === "model").map((f) => f.file).sort(), ["assets/level.bin", "assets/level.gltf", "assets/ship.glb", "assets/tex.ktx2"]);
+    assert.deepEqual(m.files.filter((f) => f.kind === "audio").map((f) => f.file).sort(), ["music/theme.ogg", "sfx/hit.wav"]);
+    assert.ok(m.model > 6100 && m.audio > 10900, `model ${m.model}, audio ${m.audio}`);
+    assert.ok(m.total < 50, `models and audio stay out of the first-load total, got ${m.total}`);
+    assert.ok(m.files.find((f) => f.file === "assets/level.gltf").kb < 10, ".gltf is JSON, measured compressed");
+    const p = judge(m, { ...BUDGET, model: 5000, audio: 10000 }).join("\n");
+    assert.match(p, /3D model assets\/ship\.glb is 6\d\d\d KB/);
+    assert.match(p, /Audio is 1\d\d\d\d KB/);
+    assert.doesNotMatch(p, /level\.bin/);
+    assert.deepEqual(judge(m, BUDGET), [], "no model or audio budget given: none applied");
+    const r = spawnSync("node", [PERF, "--dir", b.dir], { encoding: "utf8" });
+    assert.equal(r.status, 1, "the command line applies the default model and audio budgets");
+    assert.match(r.stdout, /models 6\d\d\d KB, audio 1\d\d\d\d KB/);
+    assert.equal(spawnSync("node", [PERF, "--dir", b.dir, "--max-model-kb", "8000", "--max-audio-kb", "20000"], { encoding: "utf8" }).status, 0);
+  } finally {
+    b.cleanup();
+  }
+});
+
 test("the command line exits 1 over budget with the biggest files named, 0 within, and honest errors otherwise", () => {
   const over = build({ "big.js": randomBytes(400 * 1024) });
   const ok = build({ "a.js": text(20) });

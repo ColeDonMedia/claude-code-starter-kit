@@ -1,0 +1,81 @@
+{
+  "id": "game-3d",
+  "title": "3D browser game",
+  "kinds": ["game"],
+  "fits": "A 3D game or interactive 3D scene that runs in the browser: explorers, racers, physics toys, low-poly adventures, product configurators played like a game. Hosted as static files (itch.io, GitHub Pages, game portals).",
+  "notFor": [
+    "2D games (use the game-2d recipe)",
+    "real-time multiplayer on its own (add a game server from the multiplayer card; the game itself still fits)",
+    "a game made in a separate engine such as Godot or Unity (choose the stack freely)"
+  ],
+  "maxUsersPeak": 100000,
+  "stack": [
+    { "part": "3D engine", "choice": "three.js (MIT) through Threlte 8 for Svelte (MIT)", "why": "three.js is the most used WebGL engine; Threlte lets scenes be written as components, so menus, HUD and the 3D world share one app." },
+    { "part": "Physics", "choice": "Rapier through @threlte/rapier (Apache-2.0)", "why": "A maintained physics engine compiled to WebAssembly, with colliders and rigid bodies as Threlte components." },
+    { "part": "Build", "choice": "Vite with Svelte and TypeScript, from the official create-vite template", "why": "Fast reloads while building, and plain static files to host." },
+    { "part": "Tests", "choice": "Vitest for the game rules, Playwright for the running game", "why": "Rules written as plain functions are tested without a browser; Playwright plays the real build and checks state and screenshots." }
+  ],
+  "tools": { "create-vite": "9.4.0" },
+  "scaffold": ["npm create vite@9.4.0 -- app --template svelte-ts --no-interactive"],
+  "skip": [],
+  "add": {
+    "dependencies": {
+      "three": "0.187.0",
+      "@threlte/core": "8.7.0",
+      "@threlte/extras": "9.23.1",
+      "@threlte/rapier": "3.5.1",
+      "@dimforge/rapier3d-compat": "0.21.0"
+    },
+    "devDependencies": {
+      "@types/three": "0.187.0",
+      "vitest": "5.1.2",
+      "@playwright/test": "1.65.1",
+      "@axe-core/playwright": "4.14.1"
+    }
+  },
+  "after": [
+    { "run": "npm pkg set \"scripts.test=vitest run --passWithNoTests\" \"scripts.test:e2e=playwright test\"" },
+    { "run": "npx playwright install chromium" },
+    { "do": "The template's demo (src/lib/Counter.svelte and the starter page in src/App.svelte) is replaced by the game's first scene in the first feature." },
+    { "do": "Browser tests are added by the kit's set-up (the speed and accessibility test files and a Playwright config that starts npm run preview)." }
+  ],
+  "verify": ["npm run check", "npm test", "npm run build"],
+  "commands": {
+    "install": "npm ci",
+    "dev": "npm run dev (http://localhost:5173)",
+    "test": "npm test",
+    "typecheck": "npm run check",
+    "build": "npm run build",
+    "e2e": "npm run test:e2e"
+  },
+  "host": {
+    "name": "Any static host: itch.io (HTML5 upload), GitHub Pages, or a web game portal",
+    "deploy": "npm run build, then upload the dist folder (itch.io: zip it with index.html at the top, or use itch.io's butler tool). Set up by /starter-kit:launch; not part of the recipe test."
+  },
+  "accounts": [
+    { "name": "GitHub", "when": "before the first push", "why": "Holds the code and runs the checks." },
+    { "name": "itch.io or a game portal", "when": "at launch, optional", "why": "Where players find and play the game." }
+  ],
+  "settings": [],
+  "notes": [
+    "three.js changes between releases (r187 here): check node_modules/three/src/ and @types/three before using an API remembered from older examples, and read Threlte's own types rather than react-three-fiber examples, which use a different library.",
+    "Game rules (scoring, health, what a hit does) live in plain TypeScript functions outside the Svelte components, so Vitest tests them without a browser or a GPU.",
+    "Movement uses the frame's delta (Threlte's useTask gives it) and physics runs at Rapier's fixed step: the game must play the same at 30, 60 and 144 frames a second.",
+    "Randomness comes from one seeded generator the game owns (never Math.random() in the rules), so a test or a bug report can replay the same game.",
+    "Models are GLB files in public/assets/, compressed with glTF-Transform or gltfpack (KTX2 textures, Draco or meshopt geometry), and every file is listed in ASSETS.md with its source and license (game-assets card).",
+    "Load models with useGltf inside Svelte's {#await} or a loading screen with progress, never block the first frame; dispose of geometry and textures when a level is left.",
+    "Keep draw calls low: reuse materials, merge static meshes, use instancing for repeated objects, and cap the device pixel ratio at 2.",
+    "Browsers block sound until the player clicks or taps: start audio from the first input, and give music and sound effects separate volume settings.",
+    "Test machines render with a software GPU: Playwright checks game state through a development-only test hook (window.__game) and screenshots, never frame rate.",
+    "Use vite build's relative base (base: './' in vite.config.ts) when the game is served from a sub-folder, as on itch.io and GitHub Pages."
+  ],
+  "docs": [
+    { "name": "three.js", "local": "node_modules/@types/three/src/ and node_modules/three/src/", "url": "https://threejs.org/docs/" },
+    { "name": "Threlte", "local": "node_modules/@threlte/core/dist/ and node_modules/@threlte/extras/dist/", "url": "https://threlte.xyz/docs/learn/getting-started/introduction" },
+    { "name": "Rapier", "local": "node_modules/@dimforge/rapier3d-compat/*.d.ts and node_modules/@threlte/rapier/dist/", "url": "https://rapier.rs/docs/user_guides/javascript/getting_started_js" },
+    { "name": "Svelte", "local": "node_modules/svelte/types/index.d.ts", "url": "https://svelte.dev/docs/svelte/overview" },
+    { "name": "Vitest", "local": "node_modules/vitest/dist/*.d.ts", "url": "https://vitest.dev/guide/" },
+    { "name": "Playwright", "local": "node_modules/@playwright/test/", "url": "https://playwright.dev/docs/intro" }
+  ],
+  "tested": "2026-12-03"
+}

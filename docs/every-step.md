@@ -122,12 +122,14 @@ correct.
    each size up to ten times the expected one, the user count at which each plan must be upgraded, and break-even. The plan shows
    them, with the date the prices were checked and what is not counted (taxes, company costs, your time).
 5. **Chooses the technology.** First it checks whether one of the kit's **tested recipes** fits the kind and size of app: a website,
-   a web app with sign-in and a database, an API, or a desktop app. A recipe brings the official setup at pinned versions, the
+   a web app with sign-in and a database, an API, a desktop app, or a 2D or 3D browser game. A recipe brings the official setup at pinned versions, the
    commands, the host, the accounts and settings you'll need, and the stack's known mistakes. Otherwise it picks something widely used,
    well documented and cheap to host. Either way, the plan shows **the recommended stack plus one or two alternatives, each with plain
    pros and cons**. Approving the plan keeps the recommendation; you can pick another or name your own (any language), and the plan then
    says that set-up isn't pre-tested. Current versions are checked from official sources, never from memory. It also checks what this computer can actually run, so every promise can be proven here; anything only GitHub can prove (such as
-   a container build) is named as such.
+   a container build) is named as such. A researcher also looks for **helpers made for that stack** (official plugins, skills and MCP
+   servers, and guides its packages ship); the plan recommends at most three, with what each can reach, and none is installed until
+   `/starter-kit:vet` has checked it and you say yes.
 6. **Compares with existing code** (if any): what already works, what's partly there, what's missing.
 7. **Checks for gaps:** empty, loading, error and offline screens; sign-up and password reset; deleting and exporting data; small screens and
    slow connections; keyboard use and contrast; what the owner needs to see errors.
@@ -218,8 +220,8 @@ Details: [Which model does what](how-it-works.md#which-model-does-what).
   reason, then the least code that passes, then a tidy-up. It never weakens or deletes a test to make it pass.
 - If the feature is "set up from a recipe", it runs the recipe's steps exactly as written, in a fresh empty folder, copies the result in
   without touching the project's own files, and checks the tests and build pass before any feature code.
-- **Pattern cards:** when the feature touches separating customers' data, payments, sign-in, roles, background jobs, email, data tables or file uploads, the
-  builder and reviewers get that card: a short checklist with the tests that prove it. A broken card rule blocks the merge.
+- **Pattern cards:** when the feature touches separating customers' data, payments, sign-in, roles, background jobs, email, data tables or file uploads
+  (and, in a game, the game loop, assets and their licenses, accessibility, or multiplayer), the builder and reviewers get that card: a short checklist with the tests that prove it. A broken card rule blocks the merge.
 - It never guesses a library's API from memory. It reads **the installed copy first** (its types, README and changelog match the exact
   version and cost nothing), then a docs tool if one is installed, then the official docs for the version in the lockfile.
 - Before writing anything new, it asks **"does this already exist, and does it do what this feature needs?"** It checks the One-source

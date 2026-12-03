@@ -177,14 +177,15 @@ checks run, and the turn can't end while one fails.
 <p align="center"><img src="docs/assets/header-stack-recipes.png" alt="Stack recipes focus on what changed: updates for tools and setups that differ from what Opus would expect. They handle upstream changes (renames, version upgrades), avoid known pitfalls (such as lint failures) and give ready-to-run examples that work out of the box."></p>
 
 Opus already knows HTML, CSS, JavaScript, SQL and the big frameworks well, so loading their general docs into every session would cost
-tokens and add little. What a model gets wrong is **what changed since it was trained**. When the recipes were built, three of the
+tokens and add little. What a model gets wrong is **what changed since it was trained**. When the first recipes were built, three of the
 four official setup tools behaved differently from what a model would guess: a renamed template, a TypeScript upgrade that rejected the
 starter's settings, and example code that failed its own lint check. The kit handles that in three ways:
 
 | | What it is | When it's used |
 |---|---|---|
-| **Recipes** | Four tested starting points: a website (Astro), a web app with sign-in and a database (SvelteKit, SQLite, Better Auth), an API (Fastify, SQLite) and a desktop app (Electron Forge). Each has the official setup command at a pinned version, exact package versions, the commands, the host, the accounts and settings you'll need, and the stack's known mistakes. | Recommended in the plan when one fits the app's kind and size; you can always choose something else. |
+| **Recipes** | Six tested starting points: a website (Astro), a web app with sign-in and a database (SvelteKit, SQLite, Better Auth), an API (Fastify, SQLite), a desktop app (Electron Forge), a 2D browser game (Phaser 4) and a 3D browser game (three.js with Threlte and Rapier physics). Each has the official setup command at a pinned version, exact package versions, the commands, the host, the accounts and settings you'll need, and the stack's known mistakes. | Recommended in the plan when one fits the app's kind and size; you can always choose something else. |
 | **Stack notes** | The recipe's known mistakes and where its docs are, written to `.claude/rules/stack.md`, which Claude Code reads in every session. | From the first feature on; updated when a major version changes. |
+| **Package guides** | Guides the project's own packages ship for AI agents (Phaser 4 ships 35, one per topic), listed in `.claude/rules/package-guides.md` after set-up and read as documentation for the installed version. | After the first set-up and after updates, in every project. |
 | **Installed docs first** | The library's own types, README and changelog in the project, which match the exact version and cost nothing to read. | Whenever the builder isn't sure of an API, in every project, recipe or not. |
 | **Stack guidelines** | The most important do's and don'ts for 23 frameworks (Laravel, Next.js, Svelte, Flutter, SwiftUI, WPF and more), each with its official docs link, from a vetted open-source design project. Up to 25 per stack, one file each in `.claude/rules/`, loaded only while Claude works on that stack's files, so they cost nothing otherwise. Front-end and screen rules only. | Any project whose files show one of those stacks, recipe or not; refreshed after major updates. |
 

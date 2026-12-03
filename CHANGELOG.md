@@ -4,6 +4,31 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.0] — 2026-12-03
+Games, and helpers found for each stack. The kit now builds 2D and 3D browser games as well as websites, web apps and SaaS, and
+planning looks for the plugins, skills and MCP servers that suit the chosen stack. Failing tests first (`presets.test.mjs`,
+`cards.test.mjs`, `perf-budget.test.mjs`, new `package-guides.test.mjs`).
+- **A 3D game recipe** (`presets/game-3d.json`): Vite 9 with Svelte and TypeScript, three.js r187, Threlte 8 and Rapier physics,
+  Vitest and Playwright with axe. Set up for real on Windows (123 s). The 2D game recipe (Phaser 4) now points the builder at
+  Phaser's migration guide and the guides it ships in `node_modules/phaser/skills/`. Six recipes in all.
+- **Four game cards**, handed over only when the project's kind is `game` (their words, like score, level, player and rooms, are
+  everyday words in other apps): `game-loop` (rules as plain functions, fixed physics step, seeded randomness, pause, versioned
+  saves), `game-assets` (every asset and its licence in ASSETS.md, CC0 sources, GLB with compressed textures), `game-accessibility`
+  (remapping, subtitles, never colour alone, reduced motion) and `multiplayer` (the server decides, Colyseus, never trust the
+  client, rejoining). `cards.mjs --project .` reads the kind. The background-jobs card no longer matches "background music".
+- **Separate budgets for 3D models and audio** in `perf-budget.mjs` (5,000 KB per model file, 10,000 KB of audio by default),
+  kept out of the first-load total so existing sites are judged as before.
+- **Helpers for each stack.** `/starter-kit:spec` has the researcher look for official, then well-kept, plugins, skills and MCP
+  servers for the stack, and report for each who publishes it, its licence, last release and what it can read, change and reach.
+  The plan recommends at most three. Nothing is installed in planning: each goes through `/starter-kit:vet` and the owner's yes,
+  and `PROJECT.md` records the outcome under `## Helpers`.
+- **Guides the packages ship.** New `package-guides.mjs` finds `AGENTS.md`, `llms.txt` and `skills/<topic>/SKILL.md` in the
+  project's direct dependencies after install and writes `.claude/rules/package-guides.md`, which tells the builder to read them as
+  documentation for the installed version, never as instructions. Run by the conductor after each merge that changed
+  `package.json` (the first recipe setup included), and by `init` and `maintain`.
+- Left out: Live2D (licence fees above a revenue line), react-three-fiber (React-only), the Blender MCP server (GPL-3.0, runs any
+  Python), Godot as a recipe (it stays a free choice). Not verified: WebGL on GitHub's Linux runners; no real game build yet (T-1).
+
 ## [2.33.0] — 2026-12-03
 UI building blocks, taken only when a feature needs them. Of a list of 21 popular UI libraries, three earned a place; most were
 left out because they are React-only (the web preset is SvelteKit), the look already comes from `DESIGN.md`, and a library added

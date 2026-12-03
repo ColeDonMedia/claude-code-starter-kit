@@ -76,6 +76,13 @@ criterion must be provable here. Don't choose Docker for local development or pr
 A criterion this computer cannot prove (a container build, another operating system) is either reworded to what it can prove ("a
 backup restores into a fresh local copy and the data is there") or marked to be proven by a named GitHub job (`→ ci:` in the
 roadmap); say which in the plan, so the owner knows those parts are only proven after the first push.
+**Helpers for this stack.** Once the stack is chosen, have a `researcher` agent look for Claude Code plugins, skills and MCP servers
+made for its main parts (the framework's or service's own official ones first, then well-kept ones with real use), and for agent
+guides its packages ship (a `skills/` folder, `AGENTS.md`, `llms.txt`). For each: who publishes it, the source link, its license,
+its last release, and what it can read, change and reach (only text it adds to the conversation; files; the network; commands; a
+paid account). Run the report through `cite-check.mjs` as in step 3. Recommend at most three that clearly help this project,
+preferring guides shipped inside packages (read as documentation, nothing to install) and official ones; leave out anything
+unmaintained, unclear about what it reaches, or needing a broad token. Nothing is installed in planning: each one is installed only after `/starter-kit:vet` and the owner's yes.
 
 ## 5. Compare with the existing code (when there is code)
 Mark each requirement: already works, partly there, missing, or conflicts with how the code is built. Reuse
@@ -96,8 +103,8 @@ Check the idea against what people expect and what usually gets forgotten. Mark 
 
 ## 6b. Threat check (security designed in, not bolted on)
 Spend a few minutes thinking like an attacker, before any code, and write the result into the plan. First run
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --match "<the whole idea>"`: for each CARD it prints (customers' data kept apart,
-payments, sign-in, roles, background jobs, email, data tables, file uploads), read it and turn its tests into acceptance criteria of the features they belong to.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --project . --match "<the whole idea>"`: for each CARD it prints (customers' data kept apart,
+payments, sign-in, roles, background jobs, email, data tables, file uploads; for a game: loop, assets, accessibility, multiplayer), read it and turn its tests into acceptance criteria of the features they belong to.
 - **What's worth protecting?** Personal data, payments, private content, accounts, admin powers.
 - **Who could misuse it?** A stranger, a signed-in user reaching another user's data, a bot, someone with a stolen
   password, a malicious file or message sent to the app.
@@ -126,6 +133,9 @@ this file, and the ui-reviewer scores each screen against it. The accessibility 
   what would be hard to copy, the recommended gap features and any pivots, each with its source
 - **Built with** — the recommended stack, one line each, marked "kit recipe: <id>" when it is one; then the alternatives
   with their pros and cons, and "approving the plan keeps the recommendation; name another stack if you want it"
+- **Helpers** — up to three plugins, skills or MCP servers from step 4, each with what it does for this project, who publishes it
+  and what it can reach, and "approving the plan doesn't install them: each is vetted first and installed only on your yes"
+  (or "none worth adding")
 - **Running costs** (hosted, store or paid-service apps) — from the cost check: the minimum to begin, the recommended setup, what
   to invest, the bill at each size, when to upgrade each plan, break-even, the alternatives, free-tier limits, the date checked
 - **Numbers and rules** — every number shown to users or used to decide something (monthly income, totals, counts, prices,
@@ -194,6 +204,9 @@ On approval, write the project's memory so any later session can pick up with fu
   stack's known mistakes and where its docs are; Claude Code reads it in every session).
 - `.claude/rules/stack-guides-<stack>.md`, recipe or not: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stack-guides.mjs" --write --project .` once the
   first setup has added the stack's files (add `--stack <name>` to write it before then).
+- `.claude/rules/package-guides.md`, once the first setup has installed the packages: `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .`
+  (the guides the project's own packages ship for agents, such as Phaser's `skills/`, read as documentation for the installed version).
+- `## Helpers` in `PROJECT.md`: the helpers the plan recommended, and for each whether it was vetted and installed, declined, or not yet.
 Commit them. Then build the items in order with `/starter-kit:feature`, one at a time: after each merge the records
 are updated (see that command), tell the user in a line or two what now works and how to see it, and carry on to
 the next without being asked. When the last feature of a milestone is merged, run `/starter-kit:accept` before building

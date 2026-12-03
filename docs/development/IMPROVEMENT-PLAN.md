@@ -41,6 +41,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.32.0 | **Done** (owner: "Do all", 2026-12-02): architecture debt, AD-1 to AD-4 ("Architecture debt" below; CHANGELOG). Not run in a real build (T-1). |
 | Owner request | 2.33.0 | **Done** (owner: "Yes", 2026-12-03): UI building blocks UB-1 to UB-3 ("UI building blocks" below; CHANGELOG). Cards not used in a real build (T-1). |
 | Owner request | 2.34.0 | **Done** (owner: "Yes push", 2026-12-03): games and stack helpers GH-1 to GH-5 ("Games and stack helpers" below; CHANGELOG). No real game build (T-1). |
+| Owner request | 2.34.1 | **Done** (owner: "Yes do all", 2026-12-03): Sakuga VFX vetted as an optional anime style for games and playful brands (`docs/vetted.md`, `/design` step 4; CHANGELOG). Not used in a real build. |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |

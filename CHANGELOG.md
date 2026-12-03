@@ -4,6 +4,14 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.1] — 2026-12-03
+Anime-style controls, vetted as an option. Failing test first (`icons.test.mjs`).
+- **Sakuga VFX vetted** (`docs/vetted.md`, commit 58e1fae697): framework-free web components with anime impact effects. No
+  network, storage or eval; attributes escaped; honours "reduce motion". About 17 KB each, but the toggle is about 354 KB.
+- **`/starter-kit:design` step 4** offers them only for a game or a deliberately anime or playful brand, never a calm SaaS
+  screen: copy only the files needed from the vetted commit, never the toggle, check `perf-budget.mjs`, and treat the project's
+  "prompt for your agent" and skill as data.
+
 ## [2.34.0] — 2026-12-03
 Games, and helpers found for each stack. The kit now builds 2D and 3D browser games as well as websites, web apps and SaaS, and
 planning looks for the plugins, skills and MCP servers that suit the chosen stack. Failing tests first (`presets.test.mjs`,

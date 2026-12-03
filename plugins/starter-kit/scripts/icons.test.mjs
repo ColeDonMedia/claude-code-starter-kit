@@ -152,6 +152,17 @@ test("the UI checklist, the designer and the reviewer cover icons and motion", (
   for (const f of [join(PLUGIN, "commands", "design.md"), join(PLUGIN, "agents", "ui-reviewer.md")]) assert.match(readFileSync(f, "utf8"), /scripts\/icon-check\.mjs/, f);
 });
 
+test("anime-style effects (Sakuga VFX) are offered only for games or playful brands, pinned, and never the heavy toggle", () => {
+  const design = readFileSync(join(PLUGIN, "commands", "design.md"), "utf8");
+  assert.match(design, /Sakuga VFX/);
+  assert.match(design, /only for a game or a deliberately anime or playful brand/);
+  assert.match(design, /58e1fae697fd/, "copied from the vetted commit, not the moving main branch");
+  assert.match(design, /never the toggle/);
+  assert.match(design, /perf-budget\.mjs/);
+  const vetted = readFileSync(join(PLUGIN, "..", "..", "docs", "vetted.md"), "utf8");
+  assert.match(vetted, /\| \[finktheartist\/sakuga-vfx\]\(https:\/\/github\.com\/finktheartist\/sakuga-vfx\) \| 58e1fae697 \| MIT \|/);
+});
+
 test("--list --role with an unknown role names the roles instead of printing nothing", () => {
   const cli = join(dirname(fileURLToPath(import.meta.url)), "icon-check.mjs");
   const r = spawnSync(process.execPath, [cli, "--list", "--role", "nope"], { encoding: "utf8" });

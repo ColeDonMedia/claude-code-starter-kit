@@ -10,14 +10,14 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   23 hook scripts (`gate.mjs` runs the rest), 86 helper scripts, 6 pattern cards, 4 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.30.1 is live on `main`/`stable`. GitHub had failed 2.30.0 on Windows (8.3 short names); 2.30.1 compares real names.
+  2.31.0 is live on `main`/`stable` (run 46935608668); 2.32.0 was pushed to `candidate` 2026-12-02. GitHub failed 2.30.0 on Windows.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.32.0 (local, not pushed; owner: "Do all"): architecture debt. `bounds-check.mjs` checks imports against `## Boundaries` in
+- 2.32.0 (on `candidate`; owner: "Do all"): architecture debt. `bounds-check.mjs` checks imports against `## Boundaries` in
   PROJECT.md (reviewer, checkpoint, full-scan); `only used by` lines give each kind of data one owner; the checkpoint runs an
   architecture pass (boundaries, copies, circular dependencies, SCHEMA.md); `ci-check.mjs` checks workflow cost and run times.
-- 2.31.0 (local, not pushed): from review round 6 on, `agent-route.mjs` refuses a builder until `build-state.mjs --set
+- 2.31.0 (live): from review round 6 on, `agent-route.mjs` refuses a builder until `build-state.mjs --set
   ownerRound=<n>` records the owner's KEEP GOING for that round (`roundCapRefusal`). The stop rule was prompt-only before.
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
@@ -43,11 +43,11 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 ## Do this first next session
-0. 2.30.1 is live (GitHub run 46661339064, all six setups). Next: one live hands-off run in a real project (the owner sets
-   `"control": "hands-off"` and approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
+0. Check 2.32.0's `candidate` run passed all six setups (`gh run list`). Then one live hands-off run in a real project (the owner
+   sets `"control": "hands-off"`, approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
-   COMMIT, WEIGHT and false BLOCKING lines, and the `## Boundaries` list the first checkpoint writes. 2. 2.31.0 and 2.32.0 are
-   local: push to `candidate` only with the owner's yes. 3. Run `recipes` once by hand (Chromium). 4. V9/V10.
+   COMMIT, WEIGHT and false BLOCKING lines, and the `## Boundaries` list the first checkpoint writes. 2. Run `recipes` once by
+   hand (Chromium). 3. V9/V10.
 ## Rules that must not regress
 - Nothing from a project's own files may run or take effect without the user's approval on this computer (see `CLAUDE.md`).
 - Every guard covers every shell tool (Bash, PowerShell, Monitor, run_in_terminal) and reads commands with `shell-lib.mjs`.

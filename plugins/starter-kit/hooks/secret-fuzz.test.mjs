@@ -45,7 +45,17 @@ const FINE = [
   "postgres://user:password@localhost:5432/dev", "postgres://user:${DB_PASSWORD}@db/app", "https://example.com/path?query=1", "https://github.com/owner/repo.git", "git@github.com:owner/repo.git",
   "Authorization: Bearer ${token}", "Authorization: Bearer <token>", "headers.set('Authorization', `Bearer ${accessToken}`)", "const tokenizer = new Tokenizer(text);", "if (token.length > 8) return;",
   "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC8example user@host", "AKIAIOSFODNN7EXAMPLE", "sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "client_secret=<paste here>", "password = ''", "the password must be at least 12 characters",
+  // A Windows app manifest (every Tauri or Electron app on Windows has one): the public id of Microsoft's controls library.
+  '<assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="' + "6595b641" + '44ccf1df" language="*" />',
+  '"publicKey": "BEl62iUYgUivxIkv69yViEuiBIa40HI80NM9LdNnC0aT3J"', "public_key = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4f5wg5l2hKsTe'",
 ];
+
+// A public-key exemption must not let a real secret through under a name that merely contains "public".
+test("a secret under a PUBLIC-looking name is still caught", () => {
+  const v = "k8Zq2LmP" + "9wXr4TvN1b7Yc3Hs"; // built from pieces so no scanner reads it as one value
+  for (const t of [`NEXT_PUBLIC_API_SECRET=${v}`, `publicApiToken: "${v}"`, `public_key_secret = "${v}"`])
+    assert.ok(scanText("src/config.js", t).length >= 1, `not detected: ${t}`);
+});
 
 for (const [name, text] of Object.entries(LEAKS)) {
   test(`catches: ${name}`, () => {

@@ -93,6 +93,9 @@ const DUMMY_PASSWORDS = /^(password|passwd|pass|secret|test|testing|admin|root|u
 // Values that are public by design, even under a key-like name: Stripe publishable keys and Square application IDs go in
 // front-end code. Flagging them would teach people to ignore the guard.
 const PUBLIC_BY_DESIGN = /^["']?(pk_(live|test)_|sq0idp-|sandbox-sq0idb-)/;
+// Names that ARE a public key, by definition not secret: a Windows manifest's publicKeyToken (Microsoft's controls library),
+// publicKey, public_key. Only the whole name: NEXT_PUBLIC_API_SECRET or publicApiToken are still checked.
+const PUBLIC_KEY_NAME = /^public[_-]?key([_-]?token)?$/i;
 
 // Values that are obviously placeholders, not secrets.
 const PLACEHOLDER = /EXAMPLE|XXXX|x{6,}|\*{4,}|<[^>]+>|\$\{|%[A-Z_]+%|\{\{|your[_-]?(key|token|secret|password)|changeme|placeholder|dummy|redacted|process\.env|os\.environ|getenv/i;
@@ -128,6 +131,7 @@ export function scanText(file, text, terms = []) {
       const m = re.exec(line);
       if (!m) continue;
       const value = (pick ? pick(m) : m[0]) ?? m[0];
+      if ((id === "secret-assignment" || id === "credential-literal") && PUBLIC_KEY_NAME.test(m[1])) continue;
       if (NAME_BASED.has(id) && (PLACEHOLDER.test(value) || PUBLIC_BY_DESIGN.test(value) || !/\d/.test(value) || !/[A-Za-z]/.test(value))) continue;
       if (id === "credentialed-url" && (PLACEHOLDER.test(value) || DUMMY_PASSWORDS.test(value))) continue; // judge the password, not the host name
       if (!NAME_BASED.has(id) && id !== "credentialed-url" && PLACEHOLDER.test(m[0])) continue;

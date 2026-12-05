@@ -4,6 +4,15 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.2] — 2026-12-04
+A false alarm in the secret guard, from a real push. Failing test first (`secret-fuzz.test.mjs`).
+- **Windows app manifests no longer block a push.** A manifest's `publicKeyToken` (the public id of Microsoft's controls
+  library, in every Tauri or Electron app's Windows manifest) was flagged as a secret because its name holds "token". A name that
+  IS a public key (`publicKeyToken`, `publicKey`, `public_key`) is now skipped; `NEXT_PUBLIC_…_SECRET`, `publicApiToken` and
+  `public_key_secret` are still caught (new test).
+- **Fewer permission prompts** (`docs/settings.md`, linked from the README): open the chat in the project folder, the init
+  permissions answer, why chained commands only offer "Allow once", and the allow-everything setting with its cost.
+
 ## [2.34.1] — 2026-12-03
 Anime-style controls, vetted as an option. Failing test first (`icons.test.mjs`).
 - **Sakuga VFX vetted** (`docs/vetted.md`, commit 58e1fae697): framework-free web components with anime impact effects. No

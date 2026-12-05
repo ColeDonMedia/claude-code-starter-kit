@@ -46,6 +46,7 @@
 - **Can run without you watching.** With one setting you approve once ([hands-off](docs/settings.md#hands-off)), the kit
   stops waiting for a click on its own safety questions. A risky command it has really saved a way back from goes ahead and is
   listed for you to look over; anything else is refused with its reason, so Claude picks a safer way instead of waiting.
+  Asked to approve commands too often? See [fewer permission prompts](docs/settings.md#fewer-permission-prompts).
 - **Remembers where it left off.** Say "continue" to resume from the last verified step.
 
 <a id="install"></a>

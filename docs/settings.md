@@ -78,6 +78,30 @@ What to know before a long run:
   off, but your approval stays on this computer, so the same line put back (by anyone, Claude included) switches it on again
   without asking you. The same holds for every approval in this table.
 
+## Fewer permission prompts
+
+If Claude asks you to approve a command every few seconds, check these in order:
+
+1. **Open the chat in the project's own folder.** The project's allow rules count only there; a chat opened in another
+   folder (your Downloads, your home folder) asks about everything.
+2. **Let the kit set the project up.** `/starter-kit:init` asks one question about permissions. The recommended answer,
+   "Ask me only before risky actions", lets installs from the lockfile, tests, builds, local git and the kit's own scripts run
+   without a click. Pushes, new packages and anything else still ask.
+3. **Expect a click for long chained commands.** Claude Code cannot save "always allow" for a line that joins several commands
+   with `&&`, `|` or `;`, so it offers "Allow once" only. Setup a project needs on every command (for example loading a
+   toolchain's settings) belongs in the project's `.claude/settings.json` under `"env"`, not in front of each command.
+4. **Allow everything, knowing the cost.** In your user settings (`~/.claude/settings.json`) this stops the prompts in every
+   folder:
+
+   ```json
+   "permissions": { "allow": ["Bash", "PowerShell", "Edit", "Write"] }
+   ```
+
+   In a project the kit manages, its guards still ask before the risky commands they recognise (deleting code, hard resets,
+   forced pushes, reading secret files) and save a snapshot first. But the guards are a screen, not a proof: a risky command
+   they do not recognise runs without asking, and in folders the kit does not manage nothing asks at all. Choose this only if
+   you accept that; remove the line to go back.
+
 ## Sharing code between your own projects
 
 Off unless you turn it on, project by project.

@@ -33,9 +33,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.31.0: no live build has reached round 6 under it; the conductor's reaction to the refusal is untried.
 - 2.30.0: no live run. Untried: auto mode's classifier on a let-through command; `tool_use_id` in the after-event (the "it
   ran" mark needs it); the gate's cost. Open (plan, RA-6 a to k): the approval outlives the `kit.json` line; `mv .git`; forms the guard does not read.
-- 2.29.10 to 2.29.12: no live run (new allow rules, `git -C`, a lost `cd`); open on purpose: plan, RA-8 (forged receipt and more).
-- 2.29.9: `foreach` with `(` on the next line still asks; `version-seen` read 2.27.0 on 2.29.4. 2.29.8: Chromium on GitHub.
-  2.29.7: a folder set inside a script. 2.29.1: test switches; N-7. 2.29.0 and 2.27.x: CHANGELOG and plan (T-1, G-6).
+- 2.27 to 2.29.12: no live run; open items are in the plan (RA-8, N-7, T-1, G-6) and CHANGELOG.
 - 2.18 on: untried live (M-14, S-12, T-1); macOS/Linux on GitHub only. Monitor and run_in_terminal matchers: from the docs.
 - Pattern-based screens, not proof: the shell reader, code index, API and migration checks, quiet-lib's lists, fetch guard, riskOf.
 

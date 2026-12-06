@@ -58,9 +58,11 @@ Merge into the existing file if there is one; never drop existing entries. The k
   line. Keep a value that is already there.
 - allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, "How involved do you
   want to be?", with four answers. Answer 1 is for owners who don't read code; 2 to 4 give a programmer finer control:
-  1. **"Hands off: let it run, I don't read code" (recommended if you don't program).** Nothing waits for them. Write
-     `"permissions": { "allow": ["Bash", "PowerShell", "Edit", "Write"] }` into `.claude/settings.local.json` (this computer only,
-     never shared through git; keep its other entries), so Claude Code itself stops asking, and set `"control": "hands-off"` in
+  1. **"Hands off: let it run, I don't read code" (recommended if you don't program).** After setup nothing waits for them.
+     Write `"permissions": { "allow": ["Bash", "PowerShell", "Edit", "Write"] }` into `.claude/settings.local.json`, NOT
+     `.claude/settings.json` (this computer only, never shared through git; keep its other entries), so Claude Code itself stops
+     asking. Write it BEFORE step 6: the kit asks the owner once to allow this file change, and tell them that this prompt and
+     step 6's are the last they see here. Then set `"control": "hands-off"` in
      `.claude/kit.json` (step 6 approves it), so the kit answers its own safety questions: a risky command it has saved a way back
      from runs and is listed for them, every other risky one is refused with its reason and Claude takes a safer route. The deny
      rules above, blocked commands and the pre-ship scan before a push all stay. Tell them in one line that the guards screen

@@ -150,8 +150,9 @@ test("hands-off: a risky command with a proven snapshot gets no question, and is
   const p = project();
   try {
     const answered = COVERED.map(([command, rule]) => [command, rule, pre(p, command)]);
-    const asked = answered.filter(([, , r]) => r.out !== "" || r.code !== 0).map(([c, , r]) => `${c} -> ${r.d}`);
-    assert.deepEqual(asked, [], `not let through in silence: ${asked.join(" | ")}`);
+    // 2.34.3: let through means allowed outright, so Claude Code's own prompt does not appear either
+    const asked = answered.filter(([, , r]) => r.d !== "allow" || r.code !== 0).map(([c, , r]) => `${c} -> ${r.d}`);
+    assert.deepEqual(asked, [], `not allowed outright: ${asked.join(" | ")}`);
     const { level, approved, ran, refused } = listed(p);
     assert.deepEqual([level, approved], ["hands-off", true]);
     assert.equal(refused.length, 0);
@@ -175,13 +176,54 @@ test("hands-off: a risky command with a proven snapshot gets no question, and is
   }
 });
 
+// 2.34.3, from the owner: "It should apply to any Claude using this plugin". At hands-off nobody is there to click, so the gate
+// itself allows every call no guard objected to: no allow rules in any settings file are needed, on any computer or app the kit
+// runs in. Guided projects get no decision from the kit (Claude Code's own rules decide, as before). Refusals and blocks stay.
+test("hands-off: the kit allows every call no guard objects to, so Claude Code does not ask either", () => {
+  const p = project();
+  const g = project({ approve: false });
+  try {
+    const calls = [
+      "npm test",
+      '$v = "$env:TEMP\\x"; Get-Content "$v\\a.jsonl" | ForEach-Object { $_ | ConvertFrom-Json }',
+      "git status && git diff",
+      { tool: "Write", input: { file_path: join(p.dir, "src", "new.js"), content: "export const b = 1;\n" } },
+      { tool: "Edit", input: { file_path: join(p.dir, "src", "app.js"), old_string: "a = 3", new_string: "a = 4" } },
+    ];
+    for (const what of calls) {
+      const label = typeof what === "string" ? what : what.tool;
+      const r = pre(p, what, typeof what === "string" && what.startsWith("$") ? { tool: "PowerShell" } : undefined);
+      assert.equal(r.d, "allow", label);
+      assert.equal(r.code, 0, label);
+      assert.match(r.reason, /hands-off/, label);
+      // the same call in a project that is not (yet) approved: the kit stays silent and Claude Code decides
+      const quiet = gate({ ...g, dir: g.dir }, "pre", typeof what === "string" ? what : { tool: what.tool, input: { ...what.input, file_path: what.input.file_path.replace(p.dir, g.dir) } });
+      assert.equal(quiet.d, "none", `guided: ${label}`);
+    }
+    // a web page read and a subagent start pass their own check first (fetch-guard, agent-route), then are allowed too
+    for (const what of [
+      { tool: "WebFetch", input: { url: "https://example.com/docs", prompt: "summarise" } },
+      { tool: "Agent", input: { description: "find files", prompt: "list the tests", subagent_type: "Explore" } },
+    ]) {
+      assert.equal(pre(p, what).d, "allow", what.tool);
+      assert.equal(gate({ ...g, dir: g.dir }, "pre", what).d, "none", `guided: ${what.tool}`);
+    }
+    // what a guard refuses or blocks is never turned into an allow
+    assert.equal(pre(p, "git branch -D nothing").d, "deny");
+    assert.equal(pre(p, SETTINGS_EDIT(p)).d, "deny");
+  } finally {
+    p.done();
+    g.done();
+  }
+});
+
 test("hands-off: the list says whether a let-through command ran, failed, or left no trace", () => {
   const p = project();
   try {
     const a = pre(p, "git reset --hard");
     const b = pre(p, "git clean -fd");
     const c = pre(p, "rm -rf src/lib");
-    assert.deepEqual([a.out, b.out, c.out], ["", "", ""]);
+    assert.deepEqual([a.d, b.d, c.d], ["allow", "allow", "allow"]);
     gate(p, "post", "git reset --hard", { id: a.id });
     gate(p, "postfail", "git clean -fd", { id: b.id });
     gate(p, "post", "ls", {}); // some other command: not on the list
@@ -236,12 +278,12 @@ test("hands-off: what a snapshot does not hold is refused, not let through", () 
     assert.equal(ignored.d, "deny");
     assert.match(ignored.reason, /git ignores/);
     rmSync(join(p.dir, "src", ".env"));
-    assert.equal(pre(p, "rm -rf src").out, "", "with the ignored file gone, the snapshot holds all of it");
+    assert.equal(pre(p, "rm -rf src").d, "allow", "with the ignored file gone, the snapshot holds all of it");
     // moving to another commit can replace a file git ignores, when that commit tracks it
     const moved = pre(p, "git reset --hard HEAD~1");
     assert.equal(moved.d, "deny");
     assert.match(moved.reason, /git ignores/);
-    assert.equal(pre(p, "git reset --hard").out, "", "staying on this commit replaces nothing git ignores");
+    assert.equal(pre(p, "git reset --hard").d, "allow", "staying on this commit replaces nothing git ignores");
     // a copy onto a code file is asked about but not snapshotted: refused, and pointed at the file tools
     writeFileSync(join(p.dir, "other.js"), "export const o = 1;\n");
     const copy = pre(p, "cp other.js src/app.js");
@@ -312,7 +354,7 @@ test("hands-off: a delete that reaches .git by another road, or a move that land
     assert.match(moved.reason, /MOVES CODE out of the project/);
     assert.match(moved.reason, /outside the project is in NO snapshot/);
     // the same words where the history is not touched are let through as before
-    for (const command of ["find . -name '*.js' -delete", "find src -name '*.js' -not -path './node_modules/*' -delete", "rm -rf $PWD/src/lib"]) assert.equal(pre(p, command).out, "", command);
+    for (const command of ["find . -name '*.js' -delete", "find src -name '*.js' -not -path './node_modules/*' -delete", "rm -rf $PWD/src/lib"]) assert.equal(pre(p, command).d, "allow", command);
     assert.equal(listed(p).ran.length, 3, "only those three ran without a question");
   } finally {
     p.done();
@@ -335,7 +377,7 @@ test("a project with no code in it: a find, or inline code, that wipes the folde
     assert.equal(code.d, "ask");
     assert.match(code.reason, /\[rm-wide\]/);
     // a find that a name keeps out of .git is no question here
-    for (const command of ["find . -name '*.txt' -delete", "find . -name '*.log' -not -path './.git/*' -delete", "find scratch -type f -delete"]) assert.equal(pre(g, command).out, "", command);
+    for (const command of ["find . -name '*.txt' -delete", "find . -name '*.log' -not -path './.git/*' -delete", "find scratch -type f -delete"]) assert.equal(pre(g, command).d, "none", command);
   } finally {
     g.done();
   }
@@ -369,7 +411,7 @@ test("hands-off: a wildcard, a find, an unknown folder or a listing that can tak
     // a listing of a folder of code, handed to a delete: read as a delete of that folder, so it is saved first and listed
     const fed = "Get-ChildItem src | Remove-Item -Recurse -Force";
     assert.match(pre(g, fed, { tool: "PowerShell" }).reason, /DELETES CODE[\s\S]*is saved first/);
-    assert.equal(pre(p, fed, { tool: "PowerShell" }).out, "", "covered by its snapshot");
+    assert.equal(pre(p, fed, { tool: "PowerShell" }).d, "allow", "covered by its snapshot");
     const [entry] = listed(p).ran;
     assert.equal(entry.command, fed);
     assert.deepEqual(entry.rules, ["rm-code"]);
@@ -386,13 +428,13 @@ test("the list is put away only as far as it was shown: what was let through aft
   try {
     withData(p, () => {
       const a = pre(p, "git reset --hard");
-      assert.equal(a.out, "");
+      assert.equal(a.d, "allow");
       const first = listed(p);
       assert.match(String(first.through), /^1-[0-9a-f]{8}$/, "a mark: how many lines were shown, and which");
       assert.ok(control(p, "--list").text.includes(`--shown --through ${first.through} --project`), "the list ends with the line that puts away what it showed, and no more");
       // let through after the list was printed. Nothing changed in between, so the snapshot hook used the same snapshot again.
       const b = pre(p, "git clean -fd");
-      assert.equal(b.out, "");
+      assert.equal(b.d, "allow");
       gate(p, "post", "git reset --hard", { id: a.id });
       const both = listed(p).ran;
       assert.deepEqual(both.map((e) => e.state), ["ran", "unknown"]);
@@ -434,9 +476,9 @@ test("a put-away cut short after the old parts went is still read: what was not 
   const p = project();
   try {
     withData(p, () => {
-      assert.equal(pre(p, "git reset --hard").out, "");
+      assert.equal(pre(p, "git reset --hard").d, "allow");
       const b = pre(p, "git clean -fd");
-      assert.equal(b.out, "");
+      assert.equal(b.d, "allow");
       const log = handsOffLog(p.dir);
       const [first, second] = readFileSync(log, "utf8").split("\n").filter(Boolean);
       // the state a put-away of the first line leaves when it stops halfway: the old part still there, the rest written
@@ -464,7 +506,7 @@ test("--through with no mark after it puts nothing away", () => {
   const p = project();
   try {
     withData(p, () => {
-      assert.equal(pre(p, "git reset --hard").out, "");
+      assert.equal(pre(p, "git reset --hard").d, "allow");
       // the mark cut off at the end of the line, or before the next flag
       const last = spawnSync("node", [CONTROL, "--project", p.dir, "--shown", "--through"], { env: p.env, encoding: "utf8" });
       const mid = control(p, "--shown", "--through");
@@ -524,7 +566,7 @@ test("the list says how to bring back what a plain restore does not: staged cont
     // staged, then changed again: two states of one file, and the reset loses both
     p.git("add", "src/app.js");
     writeFileSync(join(p.dir, "src/app.js"), "export const a = 4; // changed after staging\n");
-    assert.equal(pre(p, "git reset --hard").out, "");
+    assert.equal(pre(p, "git reset --hard").d, "allow");
     const [first] = listed(p).ran;
     assert.equal(first.saved[0].staged, true);
     assert.equal(first.saved[0].moved, false, "the branch is where it was");
@@ -532,7 +574,7 @@ test("the list says how to bring back what a plain restore does not: staged cont
     p.git("reset", "--hard", "-q");
     // a reset to an older commit moves the branch: the files come back with --restore, the commit it was on by its name
     const was = p.git("rev-parse", "HEAD").trim();
-    assert.equal(pre(p, "git reset --hard HEAD~1").out, "");
+    assert.equal(pre(p, "git reset --hard HEAD~1").d, "allow");
     assert.equal(listed(p).ran[1].saved[0].moved, false, "nothing has run yet");
     p.git("reset", "--hard", "-q", "HEAD~1");
     const second = listed(p).ran[1].saved[0];
@@ -565,7 +607,7 @@ test("putting the list away either finishes or changes nothing, and a put-away t
   const p = project();
   try {
     withData(p, () => {
-      assert.equal(pre(p, "git reset --hard").out, "");
+      assert.equal(pre(p, "git reset --hard").d, "allow");
       const id = listed(p).ran[0].saved[0].id;
       const log = handsOffLog(p.dir);
       const keep = keptSnapshotsFile(join(p.dir, ".git"));
@@ -581,7 +623,7 @@ test("putting the list away either finishes or changes nothing, and a put-away t
       rmSync(shown, { recursive: true, force: true });
       // a put-away that stopped halfway left the list under its moved-aside name: it is still shown, and put away next time
       renameSync(log, `${log}.4242.showing`);
-      assert.equal(pre(p, "git clean -fd").out, "");
+      assert.equal(pre(p, "git clean -fd").d, "allow");
       assert.deepEqual(listed(p).ran.map((e) => e.command), ["git reset --hard", "git clean -fd"]);
       assert.equal(control(p, "--shown").code, 0);
       assert.deepEqual([listed(p).ran, listed(p).refused], [[], []]);
@@ -634,7 +676,7 @@ test("hands-off loosens nothing else: blocked stays blocked, harmless stays sile
       assert.equal(off.d, "deny", command);
       assert.equal(off.reason, guided.reason, `${command}: a block reads the same at both levels`);
     }
-    for (const command of ["ls -la", "git status", "node --test", "rm -rf node_modules dist"]) assert.equal(pre(p, command).out, "", command);
+    for (const command of ["ls -la", "git status", "node --test", "rm -rf node_modules dist"]) assert.equal(pre(p, command).d, "allow", command);
     assert.deepEqual(listed(p).ran, []);
   } finally {
     p.done();
@@ -647,7 +689,7 @@ test("the snapshot a hands-off command relied on is kept until the owner has see
   const before = process.env.KIT_DATA_DIR;
   try {
     process.env.KIT_DATA_DIR = p.data; // the folder the hooks were pointed at
-    assert.equal(pre(p, "git reset --hard").out, "");
+    assert.equal(pre(p, "git reset --hard").d, "allow");
     const [{ saved }] = listed(p).ran;
     const kept = saved[0].id;
     for (let i = 0; i < 25; i++) {
@@ -689,7 +731,7 @@ test("on Windows, a project named by its 8.3 short name is the same project: cov
     const before = process.env.KIT_DATA_DIR;
     try {
       process.env.KIT_DATA_DIR = p.data; // the folder the hooks were pointed at
-      assert.equal(pre(q, "git reset --hard").out, "", "the snapshot of this very project covers the command");
+      assert.equal(pre(q, "git reset --hard").d, "allow", "the snapshot of this very project covers the command");
       const { ran } = listed(q);
       assert.equal(ran.length, 1);
       const id = ran[0].saved[0].id;
@@ -707,7 +749,7 @@ test("on Windows, a project named by its 8.3 short name is the same project: cov
 test("a snapshot whose ref is gone is said to be gone, not promised", () => {
   const p = project();
   try {
-    assert.equal(pre(p, "git reset --hard").out, "");
+    assert.equal(pre(p, "git reset --hard").d, "allow");
     const id = listed(p).ran[0].saved[0].id;
     p.git("update-ref", "-d", `refs/kit-snapshots/${id}`);
     assert.equal(listed(p).ran[0].saved[0].kept, false);
@@ -900,7 +942,9 @@ test("a git command that moves to another commit says it can replace a file git 
 test("the documents say what hands-off is, and the milestone shows its list", () => {
   const docs = readFileSync(join(HERE, "..", "..", "..", "docs", "settings.md"), "utf8");
   assert.match(docs, /"control": "hands-off"/);
-  assert.match(docs, /permission mode/i, "the kit withdraws its own question; Claude Code's permission mode still decides");
+  assert.match(docs, /allowed outright/i, "since 2.34.3 the kit allows outright, so Claude Code does not prompt");
+  assert.match(docs, /plan mode/i, "plan mode still holds edits back");
+  assert.match(docs, /web page read, subagent and skill/, "the allow covers more than commands and edits, and says so");
   const accept = readFileSync(join(HERE, "..", "commands", "accept.md"), "utf8");
   assert.match(accept, /control\.mjs" --list/);
   assert.match(accept, /control\.mjs" --shown/);

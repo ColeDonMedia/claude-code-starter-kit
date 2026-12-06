@@ -35,7 +35,7 @@ protection, you approve it in a permission prompt.
 | `{ "autoGate": false }` | Turns off the push gate. |
 | `{ "auto": false }` | Turns off everything automatic. |
 | `{ "rigor": "prototype" }` | Lets small builds be reviewed on the builder's own model, and the red team run on Sonnet (cheaper). The security review stays on Opus. |
-| `{ "control": "hands-off" }` | For long runs nobody watches: the kit stops asking its own safety questions. See below. |
+| `{ "control": "hands-off" }` | For long runs nobody watches: the kit answers its own safety questions, and nothing waits for a click. See below. |
 
 Commands a project supplies also run only after your approval: the `verify` list (its check commands) and a custom
 `relatedTests` command.
@@ -57,9 +57,11 @@ computer, it answers those questions itself:
   when the snapshot would miss something (a file git ignores, staged content that could not be saved, a command aimed at another
   project, or a delete that can reach the project's `.git`, where the snapshots live). Each refusal is on the same list.
 - **Still asked:** your own approvals (this file's switches, a plan). **Still blocked:** everything that was blocked before.
-
-It only withdraws the kit's own questions. Whether a command needs your click at all is decided by Claude Code's permission mode
-and the project's allow rules, which the kit changes only at setup, from your answer to its question (see below).
+- **Allowed outright (since 2.34.3):** every command, edit, web page read, subagent and skill that no safety check objects
+  to. The kit tells Claude Code to go ahead, so Claude Code does not ask you either, in any Claude app the kit runs in, with
+  no allow rules in a settings file. Still above it: a deny or ask rule in your Claude Code settings, and plan mode (edits
+  wait for the plan). Tools the kit does not check (other connectors' actions, such as sending a message, and web search)
+  are left to Claude Code's own rules.
 
 What to know before a long run:
 
@@ -85,9 +87,9 @@ If Claude asks you to approve a command every few seconds, check these in order:
 1. **Open the chat in the project's own folder.** The project's allow rules count only there; a chat opened in another
    folder (your Downloads, your home folder) asks about everything.
 2. **Let the kit set the project up.** `/starter-kit:init` asks one question: how involved do you want to be?
-   - **"Hands off: let it run, I don't read code"** (for non-programmers): Claude Code stops asking in that project (whole-tool
-     allow rules in `.claude/settings.local.json`, on this computer only) and the kit runs at hands-off (above). Nothing waits
-     for you; risky commands without a saved way back are refused, and Claude takes a safer route.
+   - **"Hands off: let it run, I don't read code"** (for non-programmers): you approve once, then the project runs at
+     hands-off (above). The kit itself allows what its checks pass, so neither it nor Claude Code asks; risky commands without
+     a saved way back are refused, and Claude takes a safer route.
    - **"Ask me only before risky actions"**: installs from the lockfile, tests, builds, local git and the kit's own scripts run
      without a click. Pushes, new packages and anything else still ask.
    - **"Only tests and builds"** or **"Ask me every time"**, for finer control.

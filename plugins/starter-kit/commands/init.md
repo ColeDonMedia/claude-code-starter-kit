@@ -58,15 +58,13 @@ Merge into the existing file if there is one; never drop existing entries. The k
   line. Keep a value that is already there.
 - allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, "How involved do you
   want to be?", with four answers. Answer 1 is for owners who don't read code; 2 to 4 give a programmer finer control:
-  1. **"Hands off: let it run, I don't read code" (recommended if you don't program).** After setup nothing waits for them.
-     Write `"permissions": { "allow": ["Bash", "PowerShell", "Edit", "Write"] }` into `.claude/settings.local.json`, NOT
-     `.claude/settings.json` (this computer only, never shared through git; keep its other entries), so Claude Code itself stops
-     asking. Write it BEFORE step 6: the kit asks the owner once to allow this file change, and tell them that this prompt and
-     step 6's are the last they see here. Then set `"control": "hands-off"` in
-     `.claude/kit.json` (step 6 approves it), so the kit answers its own safety questions: a risky command it has saved a way back
-     from runs and is listed for them, every other risky one is refused with its reason and Claude takes a safer route. The deny
-     rules above, blocked commands and the pre-ship scan before a push all stay. Tell them in one line that the guards screen
-     every command but are not a proof, and that what ran on its own is listed for them when a milestone is ready to try.
+  1. **"Hands off: let it run, I don't read code" (recommended if you don't program).** After step 6's one approval nothing
+     waits for them. Add no allow entries; set `"control": "hands-off"` in `.claude/kit.json` (step 6 approves it). From then on
+     the kit itself allows every command and edit no safety check objects to, so Claude Code does not ask either, in any
+     Claude app on this computer. A risky command it has saved a way back from runs and is listed for them; every other risky
+     one is refused with its reason and Claude takes a safer route. The deny rules above, blocked commands and the pre-ship
+     scan before a push all stay. Tell them in one line that the guards screen every command but are not a proof, and that
+     what ran on its own is listed for them when a milestone is ready to try.
   2. **"Ask me only before risky actions".** Everyday work runs without asking: the project's install, test,
      typecheck, lint and build commands (only the exact install that restores what the lockfile says, as a rule with no `:*`: `Bash(npm ci)`, `Bash(pnpm install --frozen-lockfile)`, `Bash(yarn install --immutable)`, `Bash(pip install -r requirements.txt)` or the project's equivalent; the others as `Bash(<command>:*)`), the kit's own scripts (exactly the rules `node "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.mjs" --allow-rule`
      prints: they name no version folder, so an update keeps them working), and git's local steps: `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`,
@@ -78,8 +76,7 @@ Merge into the existing file if there is one; never drop existing entries. The k
   3. **"Only tests and builds"**: the project's install, test, typecheck, lint and build commands plus `git status`, `git diff`,
      `git log`.
   4. **"Ask me every time"**: no allow entries.
-  Add only what the user chose. Never add `Bash(*)`, `Bash(git push:*)`, `Bash(rm:*)` or any rule that allows every command
-  to `.claude/settings.json`; the whole-tool rules of answer 1 go only in `.claude/settings.local.json`, and only on that answer.
+  Add only what the user chose. Never add `Bash(*)`, `Bash(git push:*)`, `Bash(rm:*)` or any rule that allows every command.
 - For a typed language (TypeScript, Python, Go, Rust, Java, C#), mention in one line that the official marketplace's
   code-intelligence plugin for it cuts file reading; never install it yourself.
 Add these lines to `.gitignore` (skip any already present): `.claude/settings.local.json`,

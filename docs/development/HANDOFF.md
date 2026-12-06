@@ -15,7 +15,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 
 ## Recent work, and how far it is verified
 - 2.34.3 (owner: "a non programmer just wants it to run 24/7"): init's one question is now "how involved"; answer 1, hands-off,
-  writes whole-tool allows to `settings.local.json` only and sets `control: hands-off` (trust.mjs approves). Never run live.
+  sets `control: hands-off` (trust.mjs approves); the gate then answers "allow" for every call no guard objects to, so no prompts in any Claude app, no settings file. Never run live.
 - 2.34.2: secret guard skips names that ARE a public key (`publicKeyToken`); docs "Fewer permission prompts".
 - 2.34.0 (owner: "Yes push"): games and stack helpers. Recipe `game-3d` (three.js, Threlte, Rapier); four game cards, handed
   only when kind is `game`; model and audio budgets; spec's researcher recommends up to three plugins, skills or MCP servers

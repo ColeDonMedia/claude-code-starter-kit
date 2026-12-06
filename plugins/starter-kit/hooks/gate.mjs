@@ -19,8 +19,8 @@
 // a guard's question, so in the "pre" step this answers it. A question the safety guard marks as covered (a snapshot the
 // receipt proves holds everything the command removes) is withdrawn and the command is put on the owner's list; the owner's
 // own approvals (trust.mjs, plan-approve.mjs) are still asked; every other question, from any guard, becomes a refusal that
-// keeps the guard's reason. A block stays a block. The kit only withdraws ITS question: Claude Code's permission mode still
-// decides whether the command runs. scripts/control.mjs shows the list.
+// keeps the guard's reason. A block stays a block. Since 2.34.3 it also allows outright what no guard objected to, so Claude
+// Code shows no prompt of its own (its deny and ask rules still win). scripts/control.mjs shows the list.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
@@ -82,6 +82,21 @@ function refusal(reason) {
   const why = String(reason).replace(/\s*Approve only if you meant this\./, "").trim();
   const tool = /OVERWRITES CODE/.test(why) ? " To change a code file, use the Write or Edit tool: the kit checks those without a question." : "";
   return `Refused, not asked: this project runs hands-off, so nobody is here to answer a safety question. ${why}${/[.!?]$/.test(why) ? "" : "."}${tool} Pick a safer way to reach the same result, or leave this step and write it down for the owner. Do not retry it as it is, and never edit .claude/kit.json yourself.`;
+}
+// The gate's output with an "allow" added: kept as it is when a hook printed plain text (not a decision the kit can extend).
+function allowed(stdout) {
+  const allow = { permissionDecision: "allow", permissionDecisionReason: "Starter kit: this project runs hands-off and no safety check objected." };
+  if (!stdout.trim()) return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", ...allow } });
+  try {
+    const j = JSON.parse(stdout);
+    if (j && typeof j === "object" && j.hookSpecificOutput && typeof j.hookSpecificOutput === "object") {
+      j.hookSpecificOutput = { hookEventName: "PreToolUse", ...j.hookSpecificOutput, ...allow };
+      return JSON.stringify(j);
+    }
+  } catch {
+    /* plain text */
+  }
+  return stdout;
 }
 // After a let-through command: the list learns whether it ran or failed (Claude Code's tool_use_id ties the two together).
 async function markOutcome(mode, input) {
@@ -210,6 +225,14 @@ export async function main(mode, only = null) {
     } catch {
       /* the refusal stands; only the owner's list misses it */
     }
+  }
+  // Hands-off allows (2.34.3, owner: "It should apply to any Claude using this plugin"). Nobody is there to click, so a call no
+  // guard objected to (and every withdrawn question above) is allowed outright: Claude Code then shows no prompt of its own, in
+  // any app or on any computer the kit runs in, with no allow rules in a settings file. A deny or ask rule in the settings still
+  // wins over this (Claude Code checks them regardless), and so does a refusal, a block or a crashed guard here.
+  if (mode === "pre" && !broken && c.code === 0 && !/"permissionDecision"/.test(c.stdout)) {
+    control ??= await controlOf(input);
+    if (control.on) c = { ...c, stdout: allowed(c.stdout) };
   }
   if ((mode === "post" || mode === "postfail") && isShell) await markOutcome(mode, input);
   const failClosed = mode === "pre" && (isShell || brokenGuard);

@@ -327,15 +327,15 @@ test("every command file has a description that says WHEN to use it (that is wha
   }
 });
 
-// Setup asks how involved the owner wants to be. Hands-off (for owners who don't read code) allows whole tools only in the
-// per-computer settings.local.json and turns on the kit's hands-off, approved through trust.mjs; the programmer levels keep
-// the guards questioning risky commands; the shared settings.json never allows every command or a push.
-test("setup asks how involved the owner wants to be: hands-off first, three finer levels, nothing broad in shared settings", () => {
+// Setup asks how involved the owner wants to be. Hands-off (for owners who don't read code) turns on the kit's hands-off,
+// approved through trust.mjs, and the kit's gate then allows what no guard objects to (hands-off.test.mjs), so no settings
+// file gets a broad rule; the programmer levels keep the guards questioning risky commands; nothing allows every command.
+test("setup asks how involved the owner wants to be: hands-off first, three finer levels, never a rule allowing everything", () => {
   const init = readFileSync(join(PLUGIN, "commands", "init.md"), "utf8");
   assert.match(init, /How involved do you\s+want to be\?/);
   assert.match(init, /\*\*"Hands off: let it run, I don't read code" \(recommended if you don't program\)\.\*\*/);
-  assert.match(init, /"allow": \["Bash", "PowerShell", "Edit", "Write"\] \}` into `\.claude\/settings\.local\.json`/);
-  assert.match(init, /set `"control": "hands-off"`/);
+  assert.match(init, /Add no allow entries; set `"control": "hands-off"`/);
+  assert.doesNotMatch(init, /"allow": \["Bash"/);
   assert.match(init, /For answers 1 to 3, run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/trust\.mjs" --project \.`/);
   assert.match(init, /\*\*"Ask me only before risky actions"\.\*\*/);
   assert.match(init, /\*\*"Only tests and builds"\*\*/);

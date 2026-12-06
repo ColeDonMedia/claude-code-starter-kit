@@ -8,11 +8,15 @@ fails if this file has no entry for the current version.
 Setup asks how involved you want to be, from the owner: "a non programmer like me just wants it to run 24/7". Failing test
 first (`docs.test.mjs`).
 - **`/starter-kit:init`'s one question is now "How involved do you want to be?"**, with four answers. New answer 1, **"Hands
-  off: let it run, I don't read code"**, writes whole-tool allow rules (`Bash`, `PowerShell`, `Edit`, `Write`) into
-  `.claude/settings.local.json` (this computer only, never in git) and sets `"control": "hands-off"`, approved once with
+  off: let it run, I don't read code"**, adds no allow rules and sets `"control": "hands-off"`, approved once with
   `trust.mjs`. After that nothing waits for the owner: a risky command with a saved way back runs and is listed, every other
   one is refused with its reason. Deny rules, blocks and the pre-ship scan stay. Answers 2 to 4 are the old three, for
-  programmers. The shared `settings.json` still never gets a rule that allows every command.
+  programmers. No settings file gets a rule that allows every command.
+- **At hands-off the kit allows, not just stays quiet** (owner: "It should apply to any Claude using this plugin"). The gate
+  now answers "allow" for every command, edit, web page read, subagent and skill no guard objects to, including the snapshot-covered deletes it already let
+  through. Before, it only withdrew its own question, so Claude Code still asked. This works in any Claude app the kit runs in,
+  with no settings file. Claude Code's own deny and ask rules, plan mode, refusals, blocks and crashed guards still win;
+  guided projects get no decision from the kit, as before (new test in `hands-off.test.mjs`).
 - Checked against two real commands that stopped other projects: at hands-off, neither asks (one is allowed, the
   uncovered code overwrite is refused).
 

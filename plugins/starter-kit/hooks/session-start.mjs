@@ -124,7 +124,7 @@ if (!managed) {
         ? "It already has saved history, so it is somebody's work: ask the owner ONCE, in plain words, whether to set it up (init adds setup files and none of their app code is changed), then run /starter-kit:init with the Skill tool on a yes. "
         : "Before anything else, run /starter-kit:init yourself with the Skill tool, without asking first; the user should never need to type it. ") +
       "Then carry on with their request. " + PLAN_FIRST + "Init detects the stack and writes CLAUDE.md; " +
-      "it asks the user one question about command permissions (three answers). If it fails, say so in one sentence and continue. " +
+      "it asks the user one question, how involved they want to be (four answers, from hands-off to ask every time). If it fails, say so in one sentence and continue. " +
       WHERE,
   );
 }

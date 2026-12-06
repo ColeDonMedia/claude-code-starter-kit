@@ -59,7 +59,7 @@ computer, it answers those questions itself:
 - **Still asked:** your own approvals (this file's switches, a plan). **Still blocked:** everything that was blocked before.
 
 It only withdraws the kit's own questions. Whether a command needs your click at all is decided by Claude Code's permission mode
-and the project's allow rules, which the kit never changes.
+and the project's allow rules, which the kit changes only at setup, from your answer to its question (see below).
 
 What to know before a long run:
 
@@ -84,9 +84,13 @@ If Claude asks you to approve a command every few seconds, check these in order:
 
 1. **Open the chat in the project's own folder.** The project's allow rules count only there; a chat opened in another
    folder (your Downloads, your home folder) asks about everything.
-2. **Let the kit set the project up.** `/starter-kit:init` asks one question about permissions. The recommended answer,
-   "Ask me only before risky actions", lets installs from the lockfile, tests, builds, local git and the kit's own scripts run
-   without a click. Pushes, new packages and anything else still ask.
+2. **Let the kit set the project up.** `/starter-kit:init` asks one question: how involved do you want to be?
+   - **"Hands off: let it run, I don't read code"** (for non-programmers): Claude Code stops asking in that project (whole-tool
+     allow rules in `.claude/settings.local.json`, on this computer only) and the kit runs at hands-off (above). Nothing waits
+     for you; risky commands without a saved way back are refused, and Claude takes a safer route.
+   - **"Ask me only before risky actions"**: installs from the lockfile, tests, builds, local git and the kit's own scripts run
+     without a click. Pushes, new packages and anything else still ask.
+   - **"Only tests and builds"** or **"Ask me every time"**, for finer control.
 3. **Expect a click for long chained commands.** Claude Code cannot save "always allow" for a line that joins several commands
    with `&&`, `|` or `;`, so it offers "Allow once" only. Setup a project needs on every command (for example loading a
    toolchain's settings) belongs in the project's `.claude/settings.json` under `"env"`, not in front of each command.

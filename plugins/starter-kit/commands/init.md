@@ -1,5 +1,5 @@
 ---
-description: Run yourself when the session-start hook says the project isn't set up (ask the owner first only if it already has saved history). Detects the stack, writes CLAUDE.md and hook config, and asks one question about command permissions, with three answers.
+description: Run yourself when the session-start hook says the project isn't set up (ask the owner first only if it already has saved history). Detects the stack, writes CLAUDE.md and hook config, and asks one question, how involved the owner wants to be, with four answers from hands-off to ask every time.
 ---
 
 Set up the current project for the starter kit. Work from what the project actually contains; where
@@ -10,7 +10,7 @@ yourself and report in plain words.
 - **Job:** set the project up for the kit: commands, rules, permissions, checks, records.
 - **Starts when:** the session note says the project isn't set up.
 - **May:** read the project, write `CLAUDE.md`, `.claude/settings.json`, `.claude/kit.json`, git hooks, workflows and the record files.
-- **Must not:** guess a command (write TODO), change app code, push, or ask more than the one question about permissions.
+- **Must not:** guess a command (write TODO), change app code, push, or ask more than the one question about how involved the owner wants to be.
 - **Done when:** install, run, test and build commands are known or marked TODO, and the files above exist.
 - **Hands back:** what was found and set up, in plain words.
 
@@ -56,9 +56,16 @@ Merge into the existing file if there is one; never drop existing entries. The k
 - `"autoCompactWindow": 300000` (add without asking; it only changes when long chats here are summarised, not what runs): long
   chats compact at 300,000 tokens instead of near a million, so every message stops re-sending a huge history. Mention it in one
   line. Keep a value that is already there.
-- allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, with three answers,
-  the first recommended:
-  1. **"Ask me only before risky actions" (recommended).** Everyday work runs without asking: the project's install, test,
+- allow: this lets commands run without a permission prompt, so ask the user ONE plain question first, "How involved do you
+  want to be?", with four answers. Answer 1 is for owners who don't read code; 2 to 4 give a programmer finer control:
+  1. **"Hands off: let it run, I don't read code" (recommended if you don't program).** Nothing waits for them. Write
+     `"permissions": { "allow": ["Bash", "PowerShell", "Edit", "Write"] }` into `.claude/settings.local.json` (this computer only,
+     never shared through git; keep its other entries), so Claude Code itself stops asking, and set `"control": "hands-off"` in
+     `.claude/kit.json` (step 6 approves it), so the kit answers its own safety questions: a risky command it has saved a way back
+     from runs and is listed for them, every other risky one is refused with its reason and Claude takes a safer route. The deny
+     rules above, blocked commands and the pre-ship scan before a push all stay. Tell them in one line that the guards screen
+     every command but are not a proof, and that what ran on its own is listed for them when a milestone is ready to try.
+  2. **"Ask me only before risky actions".** Everyday work runs without asking: the project's install, test,
      typecheck, lint and build commands (only the exact install that restores what the lockfile says, as a rule with no `:*`: `Bash(npm ci)`, `Bash(pnpm install --frozen-lockfile)`, `Bash(yarn install --immutable)`, `Bash(pip install -r requirements.txt)` or the project's equivalent; the others as `Bash(<command>:*)`), the kit's own scripts (exactly the rules `node "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.mjs" --allow-rule`
      prints: they name no version folder, so an update keeps them working), and git's local steps: `Bash(git status:*)`, `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`,
      `Bash(git add:*)`, `Bash(git commit:*)`, `Bash(git switch:*)`, `Bash(git worktree:*)`, `Bash(git merge:*)`, `Bash(git branch:*)`,
@@ -66,10 +73,11 @@ Merge into the existing file if there is one; never drop existing entries. The k
      (even a plain `npm install <name>`) and everything else still asks. The kit's guards still question every risky command even when it is allowed (deleting
      code, hard resets, dropping a branch or stash, destructive SQL, pushes before the pre-ship scan), and a snapshot is saved first
      (the question says so, and says plainly when it could not be), so a wrong "yes" can be undone. Tell the user that in one line.
-  2. **"Only tests and builds"**: the project's install, test, typecheck, lint and build commands plus `git status`, `git diff`,
+  3. **"Only tests and builds"**: the project's install, test, typecheck, lint and build commands plus `git status`, `git diff`,
      `git log`.
-  3. **"Ask me every time"**: no allow entries.
-  Add only what the user chose. Never add `Bash(*)`, `Bash(git push:*)`, `Bash(rm:*)` or any rule that allows every command.
+  4. **"Ask me every time"**: no allow entries.
+  Add only what the user chose. Never add `Bash(*)`, `Bash(git push:*)`, `Bash(rm:*)` or any rule that allows every command
+  to `.claude/settings.json`; the whole-tool rules of answer 1 go only in `.claude/settings.local.json`, and only on that answer.
 - For a typed language (TypeScript, Python, Go, Rust, Java, C#), mention in one line that the official marketplace's
   code-intelligence plugin for it cuts file reading; never install it yourself.
 Add these lines to `.gitignore` (skip any already present): `.claude/settings.local.json`,
@@ -100,9 +108,10 @@ plain sentence that it is public history risk, and that the key must be rotated.
 ## 6. Approve what this project may run automatically
 The checks, the related-tests runner and any switch above come from a file inside the project, so they run only
 after the user approves them on this computer. Ask this together with the permission question in step 4, as ONE question:
-"How much should I ask before running things here? 1. Only before risky actions (recommended) 2. Only tests and builds run
-freely 3. Ask every time", listing the project's commands and, in plain words, anything else that approval will switch on: each off switch from kit.json, each `guardAllow` rule id, `"rigor": "prototype"` (cheaper, lighter reviews), `"shareCode": true` (their other projects may be shown this project's code), and `"control": "hands-off"` (the kit answers its own safety questions: a risky command it has saved a way back from runs and is listed for them, every other one is refused). For answer 1 or 2, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
-(Claude Code then shows them a permission prompt listing the exact commands, which is their real approval). For answer 3 skip it:
+"How involved do you want to be? 1. Hands off: let it run, I don't read code (recommended if you don't program) 2. Ask me only
+before risky actions 3. Only tests and builds run freely 4. Ask me every time", listing the project's commands and, in plain words, anything else that approval will switch on: each off switch from kit.json, each `guardAllow` rule id, `"rigor": "prototype"` (cheaper, lighter reviews), `"shareCode": true` (their other projects may be shown this project's code), and `"control": "hands-off"` (the kit answers its own safety questions: a risky command it has saved a way back from runs and is listed for them, every other one is refused; answer 1 sets it). For answers 1 to 3, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs" --project .`
+(Claude Code then shows them a permission prompt listing the exact commands, which is their real approval; on answer 1 it is
+the last prompt they see here). For answer 4 skip it:
 the project works, only the automatic checks stay off, and you don't ask again this session.
 
 

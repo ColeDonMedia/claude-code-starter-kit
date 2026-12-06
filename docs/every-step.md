@@ -57,10 +57,11 @@ You never type a command. Claude picks each workflow from what you say and tells
 
 **When:** you open a folder the kit hasn't set up, even an empty one. Claude runs this by itself, without asking.
 
-**What you see:** a few lines saying what kind of project this is and what was set up, and **one question** with three answers:
-ask only before risky actions (recommended: everyday work, local git and the project's own commands run freely, while the guards
-still question every risky command and a snapshot is saved first; the question says when it could not be), let only tests and
-builds run freely, or ask every time.
+**What you see:** a few lines saying what kind of project this is and what was set up, and **one question**: how involved
+do you want to be? **Hands off** (for people who don't read code: you approve once, then nothing waits for you; risky commands
+with a saved way back run and are listed for you, others are refused and Claude takes a safer route), ask only before risky
+actions (everyday work, local git and the project's own commands run freely, while the guards still question every risky
+command and a snapshot is saved first), let only tests and builds run freely, or ask every time.
 
 **What Claude does, in order:**
 1. **Works out the project's tools** by reading its files (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` and the like):

@@ -257,7 +257,7 @@ test("the desktop app's empty scratch folders are not new projects; a folder wit
     const asked = run(fresh);
     assert.match(asked, /ask the owner ONCE/);
     assert.doesNotMatch(asked, /without asking first/);
-    assert.match(asked, /one question about command permissions \(three answers\)/);
+    assert.match(asked, /one question, how involved they want to be \(four answers, from hands-off to ask every time\)/);
   } finally {
     s.done();
   }

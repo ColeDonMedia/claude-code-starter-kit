@@ -3,23 +3,23 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.34.2 (2026-12-04)
+## State at version 2.34.3 (2026-12-05)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   23 hook scripts (`gate.mjs` runs the rest), 88 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.1 live (run 47217426712); README/docs commit 815a97a live (run 47464962537). 2.34.2 NOT pushed yet (owner's yes needed).
+  2.34.2 live (run 47477341185). 2.34.3 NOT pushed yet (owner's yes needed).
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.34.2: secret guard skips names that ARE a public key (Windows manifest `publicKeyToken`, from a real blocked push); fuzz
-  tests both ways. Docs: "Fewer permission prompts" in `docs/settings.md`. Not yet re-tried on the project that hit it.
+- 2.34.3 (owner: "a non programmer just wants it to run 24/7"): init's one question is now "how involved"; answer 1, hands-off,
+  writes whole-tool allows to `settings.local.json` only and sets `control: hands-off` (trust.mjs approves). Never run live.
+- 2.34.2: secret guard skips names that ARE a public key (`publicKeyToken`); docs "Fewer permission prompts".
 - 2.34.0 (owner: "Yes push"): games and stack helpers. Recipe `game-3d` (three.js, Threlte, Rapier); four game cards, handed
   only when kind is `game`; model and audio budgets; spec's researcher recommends up to three plugins, skills or MCP servers
-  (vet first, never installed in planning); `package-guides.mjs` writes `.claude/rules/package-guides.md` after setup.
-- 2.34.1 (owner: "Yes do all"): Sakuga VFX vetted (`docs/vetted.md`); `/design` offers it only for games or playful brands.
+  (vet first, never installed in planning); `package-guides.mjs` writes `.claude/rules/package-guides.md`. 2.34.1: Sakuga vetted.
 - 2.33.0 / 2.32.0 (live): cards `data-tables`, `file-uploads`, `lighthouse-check.mjs`; `bounds-check.mjs`, `ci-check.mjs`.
 - 2.31.0 (live): from review round 6, `agent-route.mjs` refuses a builder until the owner's KEEP GOING is recorded.
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are

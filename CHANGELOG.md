@@ -4,6 +4,18 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.3] — 2026-12-05
+Setup asks how involved you want to be, from the owner: "a non programmer like me just wants it to run 24/7". Failing test
+first (`docs.test.mjs`).
+- **`/starter-kit:init`'s one question is now "How involved do you want to be?"**, with four answers. New answer 1, **"Hands
+  off: let it run, I don't read code"**, writes whole-tool allow rules (`Bash`, `PowerShell`, `Edit`, `Write`) into
+  `.claude/settings.local.json` (this computer only, never in git) and sets `"control": "hands-off"`, approved once with
+  `trust.mjs`. After that nothing waits for the owner: a risky command with a saved way back runs and is listed, every other
+  one is refused with its reason. Deny rules, blocks and the pre-ship scan stay. Answers 2 to 4 are the old three, for
+  programmers. The shared `settings.json` still never gets a rule that allows every command.
+- Checked against two real commands that stopped other projects: at hands-off, neither asks (one is allowed, the
+  uncovered code overwrite is refused).
+
 ## [2.34.2] — 2026-12-04
 A false alarm in the secret guard, from a real push. Failing test first (`secret-fuzz.test.mjs`).
 - **Windows app manifests no longer block a push.** A manifest's `publicKeyToken` (the public id of Microsoft's controls

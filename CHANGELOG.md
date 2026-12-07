@@ -4,6 +4,21 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.35.0] — 2026-12-07
+Owner: "Should they be indexed and broken up by chapters ... so each session or agent doesn't read the entire markdown file?"
+Failing test first (`section.test.mjs`).
+- **Claude reads one section of a long record, not the whole file.** New `scripts/section.mjs`: `--file ROADMAP.md` lists
+  every heading with its line range and size; `--heading "<text>"` prints that section alone (exact title first, then a unique
+  part of one; several matches are listed, never guessed; headings inside code fences are ignored). On one real project the
+  roadmap is 15,315 words and a milestone 961 to 7,063. Recording a finished feature now reads only its section, then edits
+  it (an edit needs Claude Code's own read, so the script gives the lines and the file tool reads them).
+- **New projects' CLAUDE.md says so** in its Records rules (one line; existing projects get it through the feature workflow).
+- **README "How it saves tokens"** now explains: a new chat per milestone, the start-hook fix, the section reader, why the records
+  are not made bigger to prevent drift (checks catch drift, not more reading), what an account's other plugins and connectors
+  cost at the start of every chat (measured), lean loading (planned), and how to switch the kit off in a folder.
+- Not done, on purpose: moving accepted milestones out of ROADMAP.md into an archive. Fourteen kit files read the roadmap and
+  the gap check would report archived milestones as dropped; with section reads the saving is small.
+
 ## [2.34.5] — 2026-12-07
 From a real new chat in a grown project where the kit did not start: its start hook ran 23.5 s and Claude Code cancelled it
 at the 20 s limit, so there was no workflows note and no setup. Failing test first (`roadmap-check.test.mjs`).

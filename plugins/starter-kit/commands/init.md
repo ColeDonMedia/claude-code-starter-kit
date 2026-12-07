@@ -302,6 +302,7 @@ The starter-kit plugin decides which workflow to run for each request; nothing t
 
 # Records (read first, keep true)
 - Resuming? Read `HANDOFF.md`, then `PROJECT.md` (the master document), before anything else.
+- A long record (roadmap, plan, decisions): list its sections with the kit's `section.mjs --file <file>` and Read only the lines you need.
 - After real work, update `HANDOFF.md`, `PROJECT.md` and `CHANGELOG.md`. Describe only what was actually done and verified.
 - Write records with the Write or Edit tool, never a shell redirect (`cat >`, `>`).
 - A `ROADMAP.md` box is ticked only with `(merged <commit>)` and, per criterion, `→ test: <file>::<test name>`.

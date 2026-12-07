@@ -265,8 +265,18 @@ Getting it right once costs less than fixing it again and again. The checks them
 **It reads less:**
 - **Each feature runs in its own fresh context.** Your chat gets a twelve-line result, not the whole build, so it stays small and
   cheap for the whole project.
+- **A new chat for each milestone.** Every message re-sends the whole chat, so a chat that has built three milestones pays for all
+  of them on every turn. When you accept a milestone, the kit tells you to start a new chat for the next one; the records carry
+  everything over. A resumed chat gets one short line instead of the full kit note again.
+  The kit's start check now takes the same time however big the project grows (it used to slow down until Claude Code cut it
+  off at 20 seconds, and the new chat started without the kit).
 - **Records instead of re-reading.** `PROJECT.md`, `HANDOFF.md` and the roadmap tell each new session where things stand. The
   session note stays under 520 words.
+- **One section, not the whole file.** `section.mjs` lists a record's headings with their line ranges (and sizes), so Claude
+  reads only the milestone or decision it is working on. In one real project the roadmap is 15,000 words; the milestone being
+  updated is 1,000. Builders already get only their roadmap item, decisions and code-map entries (`context-pack.mjs`).
+  This is also why the records are not made bigger "to prevent drift": drift is caught by checks that compare the records
+  with the code and git (`roadmap-check`, `drift-check`, `milestone-gaps`), not by more text for Claude to read.
 - **A code index** finds where something lives and what a change could break, without reading the whole codebase.
 - **Long output is shortened.** A test run or install that prints thousands of lines reaches Claude as the start, every failure and
   the summary. The full log is saved, and the command and its result are unchanged.
@@ -281,8 +291,22 @@ Getting it right once costs less than fixing it again and again. The checks them
 **What is never cut:** test-first building, the reviewer and challenger on every feature, the security reviewer and red team on risky
 ones, your try-out at every milestone, and all seventeen pre-ship checks. Every merge report says what the feature used.
 
-**What isn't proven yet:** the savings from 2.18 onward haven't been measured in a live build. The last live trial (on 2.17.2) spent
-84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet.
+**What you have installed matters more than any of this.** Measured on a real project (2.34): a new chat started at 96,000 to
+128,000 tokens before anyone typed. About 40,000 of that was the account's other plugins, connectors and personal skills, loaded
+in every chat whether used or not (one image-generation connector, connected twice, was about 13,000 on its own). The kit's
+own share was about 4,000. Claude Code lets a project switch plugins, connectors and skills off, so the next step is
+**lean loading**: each milestone's plan names the tools it needs, and the kit switches the rest off for that project (in the
+gitignored `.claude/settings.local.json`, never the shared settings) and gives a connector to just the agent that uses it.
+It is being tested now; until it is proven, you can do it by hand with `/plugin` and `/mcp`.
+
+**Turning the kit off where you don't need it.** For work that isn't an app or website, switch the kit off in that folder:
+add `"enabledPlugins": { "starter-kit@starter-kit-marketplace": false }` to its `.claude/settings.local.json` (a project setting beats
+your user setting), or run `/plugin` and disable it. Then `/reload-plugins` or start a new chat.
+
+**What isn't proven yet:** the savings from 2.18 onward haven't been measured in a full live build. The last live trial (on 2.17.2)
+spent 84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet. Lean loading is
+not built yet; whether a project setting can switch off desktop-account plugins and personal skills is still being tested.
+The section reader is proven by its tests and on a real roadmap, but how much it saves in a live build hasn't been measured.
 
 <a id="which-model-and-thinking-level-to-use"></a>
 <p align="center"><img src="docs/assets/header-models.png" alt="Which model and thinking level to use. The kit picks the model for each agent by job size and risk; you choose only the model and effort for your own conversation. Everyday use: Opus 5.5, medium (the default). Bigger plans or hard decisions: Opus 5.5, high. Smaller plan or tight limit: Sonnet 5.5, medium (cheaper). Hardest planning, occasionally: Fable 5.2, high (most capable and expensive). Ultracode, a Claude Code setting: leave it off for normal building, since the kit already runs its own parallel agents; use it only for one-off, very wide tasks such as mapping a huge codebase or a large migration."></p>

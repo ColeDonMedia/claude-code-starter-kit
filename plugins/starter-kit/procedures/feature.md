@@ -120,7 +120,8 @@ Done is something you can show, not something you say. Before reporting or ticki
   yourself and confirm those tests exist and cover the criterion (a criterion no test checks is not done). Run the
   full suite once more and quote its result.
 - **Write the records** with the Write or Edit tool (never a shell redirect such as `cat >`: the safety guard stops and asks),
-  all in one docs commit:
+  all in one docs commit. Don't read a long record whole: `node "${CLAUDE_PLUGIN_ROOT}/scripts/section.mjs" --file ROADMAP.md`
+  lists its headings with line ranges; Read only the section you change (offset = its first line, limit = its length), then edit it:
   - `ROADMAP.md`: tick the feature as `- [x] <name> — <goal> (merged <short id>)`, tick each criterion and add
     `→ test: <file>::<test name>` (or `→ manual: <how it was checked by hand>` for things a test can't show, such as how a screen looks, or
     `→ ci: .github/workflows/<file>::<job>` for what this computer cannot run, such as a container build; the job must exist).

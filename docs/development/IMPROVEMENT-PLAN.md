@@ -1084,6 +1084,14 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   desktop-account plugins (`<name>@claude-cowork`, undocumented) and five unused personal skills (`skillOverrides`, per-project
   effect undocumented); `disabledMcpServers` holds two user connectors; a test agent defines Higgsfield inline. Measure the
   first call against the same day's 128K and check whether the inline OAuth server connects. Results decide TL-2 and TL-3.
+  **Result (2026-12-07):** first call 122,894 tokens against 127,862 (-5K, 4%). WORKS: `disabledMcpServers` in `~/.claude.json`
+  (user-scope higgsfield and blender gone from the main chat); `skillOverrides: "off"` per project (all five skills gone);
+  an inline http server in a project agent (Higgsfield connected with the saved sign-in, no prompt, 225 tools, `balance`
+  called; the main chat had none of its tools). DOES NOT WORK: `<name>@claude-cowork: false` (the four desktop-account
+  plugins and their skills still loaded). NOT REACHED: the account's own duplicate connectors (Higgsfield again, about half
+  the deferred tool list, and "Blender"), which come from claude.ai or the app, not settings. Test 2 set up:
+  `disableClaudeAiConnectors: true` in the same file. Side finding: the stop check counted the new `.claude/agents/` file as
+  a code change and ran the browser suite, which hit two leftover test servers; config-only changes could count as docs.
 - **TL-1:** spec writes a `Tools:` line per milestone (plugins, connectors, skills it needs).
 - **TL-2:** a helper lists what loads here and writes on/off lines at each milestone boundary, only to gitignored
   `settings.local.json` and (backed up, never from a hook mid-session) `~/.claude.json`; never the kit itself; every change

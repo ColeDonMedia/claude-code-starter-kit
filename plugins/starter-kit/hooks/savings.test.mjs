@@ -100,15 +100,21 @@ const note = (s, payload) => {
   return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
 };
 
-test("a resumed chat whose cache expired and that is large gets one line about the cost; otherwise nothing at all", () => {
+test("a resumed chat hears in one short line that the kit is still on, plus the cost when its cache expired and it is large", () => {
   const s = sandbox();
   try {
     managed(s, "- [ ] Recipe search [S] — find recipes\n");
+    // CLAUDE.md is re-read on resume and says a missing "STARTER KIT WORKFLOWS" note means the hooks are off, so resume names it
+    const ON = /^STARTER KIT WORKFLOWS still on in this resumed chat/;
     const big = { source: "resume", prompt_cache_likely_expired: true, context_tokens: 412_000 };
-    assert.match(note(s, big), /^RESUMED CHAT: this conversation re-sends about 412K tokens/);
-    assert.equal(note(s, { ...big, prompt_cache_likely_expired: false }), "");
-    assert.equal(note(s, { ...big, context_tokens: 90_000 }), "");
-    assert.equal(note(s, { source: "resume" }), "", "no fields: say nothing");
+    assert.match(note(s, big), ON);
+    assert.match(note(s, big), /\nRESUMED CHAT: this conversation re-sends about 412K tokens/);
+    for (const quiet of [{ ...big, prompt_cache_likely_expired: false }, { ...big, context_tokens: 90_000 }, { source: "resume" }]) {
+      assert.match(note(s, quiet), ON);
+      assert.doesNotMatch(note(s, quiet), /RESUMED CHAT/);
+      assert.doesNotMatch(note(s, quiet), /pick and run the right one/, "the full list is not sent again");
+      assert.ok(note(s, quiet).length < 300, "one short line");
+    }
     assert.match(note(s, { ...big, source: "fork" }), /RESUMED CHAT/);
     assert.doesNotMatch(note(s, { source: "startup" }), /RESUMED CHAT/);
   } finally {

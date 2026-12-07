@@ -73,7 +73,9 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    checked, and ask them to try one thing themselves: use the new screens with the keyboard only (Tab, Enter, Space, arrow keys).
 7. **Record it.**
    - They are happy: set the milestone's line to `Accepted: yes (<today's date>) — owner said: "<their own words, shortened if long>"`.
-     Quote them truthfully; never write an acceptance they did not give. Commit it.
+     Quote them truthfully; never write an acceptance they did not give. Commit it. Then make sure `HANDOFF.md` names the
+     next milestone, and tell the owner in one plain line to **start a new chat for it**: the project's records carry
+     everything, and staying in this chat re-sends its whole history with every message. A milestone is the natural break.
    - They want changes: add each as an unticked feature under the milestone (so it can't be accepted until built), write what they said
      in `HANDOFF.md`, and carry on with `/starter-kit:feature`. Ask again when the changes are done.
    - If a change alters what the project is for, update the plan and tell them what it adds or delays.

@@ -4,6 +4,16 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.4] — 2026-12-07
+From a real resumed chat that told the owner "safety checks are off" while the kit's hooks were running. Failing tests first
+(`savings.test.mjs`, `gate.test.mjs`, `docs.test.mjs`).
+- **A resumed chat no longer raises a false alarm.** The kit skips its long workflows note on resume, since the chat already holds
+  it. But Claude Code re-reads CLAUDE.md on resume, and the kit's check there reads a missing "STARTER KIT WORKFLOWS" note as
+  "hooks off". Resume now sends one short line saying the kit is still on (plus the cost line when due). A folder without the kit
+  still hears nothing.
+- **An accepted milestone ends the chat.** `/starter-kit:accept` makes sure `HANDOFF.md` names the next milestone and tells the
+  owner to start a new chat for it, so one main chat does not grow for weeks and re-send its whole history on every message.
+
 ## [2.34.3] — 2026-12-05
 Setup asks how involved you want to be, from the owner: "a non programmer like me just wants it to run 24/7". Failing test
 first (`docs.test.mjs`).

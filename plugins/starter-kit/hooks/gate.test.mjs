@@ -195,7 +195,10 @@ test("end to end: session start gives the note, stop does nothing in a project w
   try {
     const r = s.run("start", { hook_event_name: "SessionStart", source: "startup" }, { KIT_AUTOUPDATE_DRY_RUN: "1" });
     assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /STARTER KIT WORKFLOWS/);
-    assert.equal(s.run("start", { hook_event_name: "SessionStart", source: "resume" }).stdout, "", "resume does not repeat the note");
+    const resumed = JSON.parse(s.run("start", { hook_event_name: "SessionStart", source: "resume" }).stdout).hookSpecificOutput.additionalContext;
+    assert.match(resumed, /^STARTER KIT WORKFLOWS still on/, "resume says the kit is on, so CLAUDE.md's check does not raise a false alarm");
+    assert.doesNotMatch(resumed, /pick and run the right one/, "resume does not repeat the full note");
+    assert.equal(plain.run("start", { hook_event_name: "SessionStart", source: "resume" }).stdout, "", "a folder without the kit hears nothing on resume");
     const st = plain.run("stop", { hook_event_name: "Stop" });
     assert.equal(st.status, 0);
     assert.equal(st.stdout, "");

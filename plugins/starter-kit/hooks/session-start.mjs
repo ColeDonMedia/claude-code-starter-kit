@@ -60,17 +60,21 @@ const emit = (additionalContext) => {
   process.exit(0);
 };
 
-// A resumed chat already holds the note; it only needs to hear what resuming costs. After a pause the prompt cache has expired,
-// so the whole history is charged in full again, on every message.
+// A resumed chat already holds the note, so the list is not sent again. But Claude Code re-reads CLAUDE.md on resume, and the
+// kit's check there says a missing "STARTER KIT WORKFLOWS" note means the hooks are off: one short line names it, or Claude
+// tells the owner the safety checks are off while they run (2.34.4, from a real resumed chat). After a pause the prompt cache
+// has expired, so the whole history is charged in full again, on every message: that cost is added when it is large.
 if (input.source === "resume" || input.source === "fork") {
+  if (!(read(join(root, "CLAUDE.md")) ?? "").includes("starter-kit:managed")) process.exit(0);
+  const lines = ["STARTER KIT WORKFLOWS still on in this resumed chat: the kit's hooks and safety checks are running; the workflow list from earlier in this chat still applies."];
   const tokens = Number(input.context_tokens);
   if (input.prompt_cache_likely_expired === true && Number.isFinite(tokens) && tokens > RESUME_TOKENS) {
-    emit(
+    lines.push(
       `RESUMED CHAT: this conversation re-sends about ${Math.round(tokens / 1000)}K tokens with every message now that its cache has expired. ` +
         "Tell the owner in one plain sentence that a new chat picks up from the project's records for much less, and offer to compact this one if they would rather stay.",
     );
   }
-  process.exit(0);
+  emit(lines.join("\n"));
 }
 
 const MANIFESTS = ["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml", "Gemfile", "pom.xml", "build.gradle", "composer.json", "Makefile"];

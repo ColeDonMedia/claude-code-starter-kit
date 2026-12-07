@@ -345,3 +345,9 @@ test("setup asks how involved the owner wants to be: hands-off first, three fine
   assert.match(init, /Never add `Bash\(\*\)`, `Bash\(git push:\*\)`/);
   assert.doesNotMatch(init.replace(/Never add[^\n]*/, ""), /`Bash\(git push:\*\)`|`Bash\(\*\)`|`Bash\(rm:\*\)`/);
 });
+
+test("an accepted milestone ends the chat: the owner is told to start a new one, with the next step in HANDOFF.md", () => {
+  const accept = readFileSync(join(PLUGIN, "commands", "accept.md"), "utf8");
+  assert.match(accept, /HANDOFF\.md` names the\s+next milestone/);
+  assert.match(accept, /start a new chat for it/);
+});

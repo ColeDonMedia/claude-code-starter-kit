@@ -1089,8 +1089,15 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   an inline http server in a project agent (Higgsfield connected with the saved sign-in, no prompt, 225 tools, `balance`
   called; the main chat had none of its tools). DOES NOT WORK: `<name>@claude-cowork: false` (the four desktop-account
   plugins and their skills still loaded). NOT REACHED: the account's own duplicate connectors (Higgsfield again, about half
-  the deferred tool list, and "Blender"), which come from claude.ai or the app, not settings. Test 2 set up:
-  `disableClaudeAiConnectors: true` in the same file. Side finding: the stop check counted the new `.claude/agents/` file as
+  the deferred tool list, and "Blender"), which come from claude.ai or the app, not settings. CAVEAT: the baseline chat's start
+  hook was cancelled (no kit note); the test chats carried about 14,000-20,000 characters of kit note it lacked, so -5K net
+  understates the switches: they removed about 37,000 characters (deferred tools 64,845 to 44,875; MCP instructions 52,077 to
+  35,377). `skillOverrides` saves NOTHING: the skill listing is capped near 30,000 characters and freed room is refilled by
+  other skills' longer descriptions (five removed, four legal descriptions grew; listing 34,667 to 34,481).
+  **Test 2 (2026-12-07):** `disableClaudeAiConnectors: true` in the local settings file had no effect (tool list and MCP
+  instructions byte-identical; `skillOverrides` in the same file still applied, so the file was read). Removed again. Scope for
+  2.36.0: `disabledMcpServers` (backup rule) and inline http connectors per agent only; no skill switching; tell the owner to
+  switch off account connectors and plugins in the app. Side finding: the stop check counted the new `.claude/agents/` file as
   a code change and ran the browser suite, which hit two leftover test servers; config-only changes could count as docs.
 - **TL-1:** spec writes a `Tools:` line per milestone (plugins, connectors, skills it needs).
 - **TL-2:** a helper lists what loads here and writes on/off lines at each milestone boundary, only to gitignored

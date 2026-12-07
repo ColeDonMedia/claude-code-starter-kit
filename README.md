@@ -294,10 +294,19 @@ ones, your try-out at every milestone, and all seventeen pre-ship checks. Every 
 **What you have installed matters more than any of this.** Measured on a real project (2.34): a new chat started at 96,000 to
 128,000 tokens before anyone typed. About 40,000 of that was the account's other plugins, connectors and personal skills, loaded
 in every chat whether used or not (one image-generation connector, connected twice, was about 13,000 on its own). The kit's
-own share was about 4,000. Claude Code lets a project switch plugins, connectors and skills off, so the next step is
-**lean loading**: each milestone's plan names the tools it needs, and the kit switches the rest off for that project (in the
-gitignored `.claude/settings.local.json`, never the shared settings) and gives a connector to just the agent that uses it.
-It is being tested now; until it is proven, you can do it by hand with `/plugin` and `/mcp`.
+own share was about 4,000.
+
+We tested what a project can switch off for itself (two live chats, 2026-12-07):
+
+| What | Can a project switch it off? | Saving |
+|---|---|---|
+| Connectors you added yourself (`/mcp`) | Yes | The real one: about 37,000 characters of tool names and instructions in that test |
+| A connector given to one helper agent only | Yes: it connected with the saved sign-in, and the main chat never saw its tools | All of that connector's tools, outside that agent |
+| Personal skills (`skillOverrides`) | Yes, but | None: the skill list has a fixed size, and other skills' descriptions fill the room |
+| Plugins and connectors that come with your Claude account or the desktop app | No, not from any project setting we tried | Only by switching them off in the app (Settings, Connectors / Plugins) |
+
+So the biggest saving is yours to make once, in the app: switch off account connectors and plugins you don't use in Claude
+Code, especially any connected twice. Lean loading in the kit will cover the first two rows; it is not built yet.
 
 **Turning the kit off where you don't need it.** For work that isn't an app or website, switch the kit off in that folder:
 add `"enabledPlugins": { "starter-kit@starter-kit-marketplace": false }` to its `.claude/settings.local.json` (a project setting beats
@@ -305,7 +314,7 @@ your user setting), or run `/plugin` and disable it. Then `/reload-plugins` or s
 
 **What isn't proven yet:** the savings from 2.18 onward haven't been measured in a full live build. The last live trial (on 2.17.2)
 spent 84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet. Lean loading is
-not built yet; whether a project setting can switch off desktop-account plugins and personal skills is still being tested.
+not built yet; the table above comes from two test chats in one project.
 The section reader is proven by its tests and on a real roadmap, but how much it saves in a live build hasn't been measured.
 
 <a id="which-model-and-thinking-level-to-use"></a>

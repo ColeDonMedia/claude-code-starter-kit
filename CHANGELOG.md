@@ -4,6 +4,14 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.34.5] — 2026-12-07
+From a real new chat in a grown project where the kit did not start: its start hook ran 23.5 s and Claude Code cancelled it
+at the 20 s limit, so there was no workflows note and no setup. Failing test first (`roadmap-check.test.mjs`).
+- **The start hook no longer slows down as a project grows.** The roadmap check asked git twice for every finished feature
+  (62 git calls for 31 features; 20 to 25 s on a busy Windows computer). It now reads the history once; git is asked
+  directly only when a commit is missing or ambiguous. Same findings; that project's start went from 20-25 s to 7-9 s.
+- **The start hook's time limit is 60 s** (was 20). It runs once per chat, and a timeout loses the whole kit note silently.
+
 ## [2.34.4] — 2026-12-07
 From a real resumed chat that told the owner "safety checks are off" while the kit's hooks were running. Failing tests first
 (`savings.test.mjs`, `gate.test.mjs`, `docs.test.mjs`).

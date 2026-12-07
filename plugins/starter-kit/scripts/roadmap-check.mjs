@@ -30,6 +30,19 @@ export function checkRoadmap(root) {
   if (!existsSync(file)) return { items: 0, ticked: 0, problems: [], milestones: [], unaccepted: [] };
   const lines = readFileSync(file, "utf8").split(/\r?\n/);
   const git = (...a) => spawnSync("git", a, { cwd: root, encoding: "utf8" });
+  // The current history, read once: two git calls per ticked feature made the session-start hook pass its 20 s limit on a
+  // grown project on Windows, and the kit then silently did not start. true: one commit in it starts with the hash; false:
+  // none does; null: unknown (no git, or several match), so ask git directly.
+  let history;
+  const inHistory = (hash) => {
+    if (history === undefined) {
+      const r = git("rev-list", "HEAD");
+      history = r.status === 0 ? r.stdout.split(/\r?\n/).filter(Boolean) : null;
+    }
+    if (!history) return null;
+    const hits = history.filter((s) => s.startsWith(hash.toLowerCase())).length;
+    return hits === 1 ? true : hits === 0 ? false : null;
+  };
   const problems = [];
   let items = 0;
   let ticked = 0;
@@ -40,9 +53,12 @@ export function checkRoadmap(root) {
     ticked++;
     const name = current.title.replace(/\s*\((?:merged|existing) [0-9a-f]+\)\s*$/i, "").slice(0, 60);
     const m = /\((?:merged|existing) ([0-9a-f]{7,40})\)/i.exec(current.title);
+    const known = m ? inHistory(m[1]) : null;
     if (!m) problems.push(`"${name}" is ticked but has no "(merged <commit>)" proof`);
-    else if (git("cat-file", "-e", `${m[1]}^{commit}`).status !== 0) problems.push(`"${name}" names merge commit ${m[1]}, which does not exist`);
-    else if (git("merge-base", "--is-ancestor", m[1], "HEAD").status !== 0) problems.push(`"${name}" names commit ${m[1]}, which is not part of the current history`);
+    else if (known === true && !/\(existing /i.test(current.title)) {
+      /* in the current history: nothing more to ask git */
+    } else if (known !== true && git("cat-file", "-e", `${m[1]}^{commit}`).status !== 0) problems.push(`"${name}" names merge commit ${m[1]}, which does not exist`);
+    else if (known !== true && git("merge-base", "--is-ancestor", m[1], "HEAD").status !== 0) problems.push(`"${name}" names commit ${m[1]}, which is not part of the current history`);
     else if (/\(existing /i.test(current.title)) {
       // "existing" is only for what the app already had when the kit took it over: Milestone 0, and a commit from before the
       // roadmap was first committed. Anything built since needs its real merge proof.

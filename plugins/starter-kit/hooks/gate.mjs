@@ -9,8 +9,8 @@
 //   post  (after any tool)    flight recorder; after file edits: dangerous-code warning, related tests; after shell commands: quiet
 //                             output; after web fetches, searches and MCP tools: the injection warning.
 //   stop  (a turn ends)       flight recorder, verify gate, docs gate.
-//   start (a session starts)  session note (startup, clear, compact; resume and fork: only the resume-cost line), flight
-//                             recorder, auto-update (startup only).
+//   start (a session starts)  session note (startup, clear, compact; resume and fork: one "still on" line, plus the
+//                             resume-cost line when due), flight recorder, auto-update (startup only).
 //   subagent (one starts)     tells starter-kit subagents where the kit's scripts are.
 //   substop  (one finishes)   records its token use, checks the scout's pointers, and the conductor's "merged" claim, before anyone relies on them.
 //   precompact / postcompact  what a compaction summary must keep; a record that one happened.

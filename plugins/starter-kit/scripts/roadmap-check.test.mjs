@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -260,6 +260,29 @@ test("(existing <commit>) counts only under Milestone 0, and only for work from 
     r.put("ROADMAP.md", `## Milestone 0 — what already works\nAccepted: pending\n- [x] Sign in — accounts (existing ${later})\n${proof}`);
     assert.match(checkRoadmap(r.dir).problems.join("\n"), /newer than the first roadmap/);
   } finally {
+    r.cleanup();
+  }
+});
+
+test("git is asked once for the whole history, not twice per ticked feature (session start ran past its time limit)", () => {
+  const r = repo();
+  const trace = join(r.dir, "..", `${Date.now()}-git-trace.log`);
+  const before = process.env.GIT_TRACE;
+  try {
+    let extra = "";
+    for (let i = 0; i < 30; i++) extra += `- [x] Feature ${i} — more (merged ${r.sha})\n  - [x] works → test: test/auth.test.js::signs up a visitor\n`;
+    r.put("ROADMAP.md", road(r.sha, extra));
+    process.env.GIT_TRACE = trace;
+    const c = checkRoadmap(r.dir);
+    delete process.env.GIT_TRACE;
+    assert.deepEqual(c.problems, []);
+    assert.equal(c.ticked, 31);
+    const calls = readFileSync(trace, "utf8").split(/\r?\n/).filter((l) => /trace: built-in: git /.test(l));
+    assert.ok(calls.length <= 2, `expected at most 2 git calls, got ${calls.length}`);
+  } finally {
+    if (before === undefined) delete process.env.GIT_TRACE;
+    else process.env.GIT_TRACE = before;
+    rmSync(trace, { force: true });
     r.cleanup();
   }
 });

@@ -43,6 +43,8 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.34.0 | **Done** (owner: "Yes push", 2026-12-03): games and stack helpers GH-1 to GH-5 ("Games and stack helpers" below; CHANGELOG). No real game build (T-1). |
 | Owner request | 2.34.3 | **Done** (2026-12-05, not pushed): init asks "how involved do you want to be"; answer 1 is hands-off (`control: hands-off`; the gate itself answers "allow" for calls no guard objects to, no settings file). Not run live. Next, not started: guard refusals suggest the safer route (config command instead of reading `.env`; negative controls in a copy). |
 | Owner request | 2.34.1 | **Done** (owner: "Yes do all", 2026-12-03): Sakuga VFX vetted as an optional anime style for games and playful brands (`docs/vetted.md`, `/design` step 4; CHANGELOG). Not used in a real build. |
+| Owner request | 2.34.4, 2.34.5 | **Done** (2026-12-07, not pushed): resume says the kit is still on; accept says start a new chat per milestone; the start hook no longer passes its time limit on a grown project (one history read; limit 60 s). |
+| Owner request | 2.35.0 | **Planned** (owner: "Do all", 2026-12-07): load only what a milestone needs (TL-1 to TL-5, "Lean loading" below). Waits on the live test in TL-0. |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -1067,3 +1069,26 @@ the look comes from DESIGN.md tokens, and a default library in every project is 
   to click) and one go-live, and for nothing else unless the flight report shows a genuine reason (OC-12 counts it).
 - A build left alone keeps going until a milestone, a checklist item or a real decision needs the owner, and resumes at the right
   step after a session ends or a usage limit is hit.
+
+## Lean loading: plugins, connectors and skills per milestone (owner: "Do all", 2026-12-07)
+
+Measured: a new chat in a real project starts at 96K-128K tokens; about 40K is the account's plugins, connectors (Higgsfield
+connected twice: about 13K of tool names) and personal skills, used or not. The kit's own share is about 4K. Docs (code.claude.com
+plugins/loading, mcp, sub-agents, settings): a project's `enabledPlugins` false beats a user true; `/mcp` toggles go to
+`disabledMcpServers` in the project's `~/.claude.json` entry; an agent's inline `mcpServers` connects only for that agent and
+keeps its tools out of the main chat, but plugin agents ignore `mcpServers`; `skills:` preloads full skill text, and a disabled
+listed skill is skipped. Changes take effect at the next chat (plugins: `/reload-plugins`).
+
+- **TL-0, live test (set up 2026-12-07, owner opens one chat):** in one real project, `settings.local.json` switches off the four
+  desktop-account plugins (`<name>@claude-cowork`, undocumented) and five unused personal skills (`skillOverrides`, per-project
+  effect undocumented); `disabledMcpServers` holds two user connectors; a test agent defines Higgsfield inline. Measure the
+  first call against the same day's 128K and check whether the inline OAuth server connects. Results decide TL-2 and TL-3.
+- **TL-1:** spec writes a `Tools:` line per milestone (plugins, connectors, skills it needs).
+- **TL-2:** a helper lists what loads here and writes on/off lines at each milestone boundary, only to gitignored
+  `settings.local.json` and (backed up, never from a hook mid-session) `~/.claude.json`; never the kit itself; every change
+  listed in the milestone report. The file guard's carve-out goes through `guardAllow` and `trust.mjs`, not a looser rule.
+- **TL-3:** a milestone that needs a connector gets a project agent with it inline (http only; a stdio server in a committed
+  agent file runs on clone, so those go to `~/.claude/agents/`), approved once with `trust.mjs`, no secrets in the file.
+- **TL-4:** accept starts the next milestone's chat (desktop app; the app allows it only on the owner's own turn) or tells the
+  owner to open one (terminal).
+- **TL-5:** the kit is off at user level and on in app projects (a project true beats a user false); init writes the line.

@@ -3,31 +3,32 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.35.0 (2026-12-07)
+## State at version 2.36.0 (2026-12-07)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 88 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 89 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 and 2.34.5 pushed to candidate 2026-12-07; 2.35.0 pushed with them (owner: "update the GitHub").
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub").
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
+- 2.36.0: `connectors.mjs` switches off the owner's unused connectors per milestone (`Connectors:` line in ROADMAP; writes
+  `disabledMcpServers` in `~/.claude.json`, backup `.kit-backup`), `(agent)` ones get an inline-http agent; spec and accept run it.
+  Stop check skips `.claude/` config except kit.json. TL-4/TL-5 not done (plan, "Lean loading").
 - 2.35.0: `section.mjs` (a record's headings with line ranges; one section by title); feature workflow and the CLAUDE.md
-  template read one section, not the whole file. README token section rewritten. Lean loading is next (plan TL-0 to TL-5).
+  template read one section, not the whole file.
 - 2.34.5: a real new chat's start hook hit the 20 s limit (roadmap-check: 2 git calls per ticked feature) and the kit never
   started; now one history read, limit 60 s. 2.34.4: resume sends a short "still on" line; accept says start a new chat.
 - 2.34.3: init asks "how involved"; hands-off makes the gate answer "allow" for what no guard objects to (on in two real
   projects). 2.34.2: secret guard skips public-key names (`publicKeyToken`).
-- 2.34.0: recipe `game-3d`, four game cards (kind `game` only), model and audio budgets, spec's researcher recommends up to
-  three plugins/skills/MCP servers (vet first), `package-guides.mjs`. 2.34.1: Sakuga vetted.
-- 2.33.0 and older: see CHANGELOG (2.29.6 made code sharing opt-in, REVERSING 2.29.4; owner not asked).
+- 2.34.0 and older: see CHANGELOG (2.34.0 recipe `game-3d` and game cards; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
 ## Not verified (be honest about this)
-- 2.34.0: no real game build; WebGL headless only on Windows; spec's helper research never run live.
-- 2.33.0: neither card used in a real build; Lighthouse run on Windows against a test page only (macOS/Linux untried).
+- 2.36.0: no milestone boundary has run `--apply` live; tried live: list mode, and a write that survived an open chat's rewrites.
+- 2.33.0, 2.34.0: no real build used the cards or the game recipe; WebGL and Lighthouse tried on Windows only; helper research never live.
 - 2.32.0: no real project build has run any of it (T-1): not the reviewer's BLOCKS on a real boundary, not a first checkpoint
   writing the list from `--suggest`, not `ci-check --runs` against real GitHub runs. Import reading is the code index's (patterns).
 - 2.31.0: no live build has reached round 6 under it; the conductor's reaction to the refusal is untried.
@@ -43,8 +44,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - Fake keys in tests are built from pieces (push protection). Write test files with the file tools, not shell heredocs.
 - A project whose tests were dropped on purpose needs a `Test-removed:` line in a commit, or ship-mark refuses to record a pass.
 ## Do this first next session
-0. One live hands-off run in a real project (the owner
-   sets `"control": "hands-off"`, approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
+0. One live hands-off run in a real project (the owner sets `"control": "hands-off"`, approves it with `trust.mjs`); read `control.mjs --list` after it. Then CL-2 and CL-3.
 1. T-1: trial 3's next session on this version; compare review rounds and Opus share with milestone 1; note the CUT LIST, RED
    COMMIT, WEIGHT and false BLOCKING lines, and the `## Boundaries` list the first checkpoint writes. 2. Run `recipes` once by
    hand (Chromium). 3. V9/V10.

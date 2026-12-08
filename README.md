@@ -306,15 +306,31 @@ We tested what a project can switch off for itself (two live chats, 2026-12-07):
 | Plugins and connectors that come with your Claude account or the desktop app | No, not from any project setting we tried | Only by switching them off in the app (Settings, Connectors / Plugins) |
 
 So the biggest saving is yours to make once, in the app: switch off account connectors and plugins you don't use in Claude
-Code, especially any connected twice. Lean loading in the kit will cover the first two rows; it is not built yet.
+Code, especially any connected twice.
+
+**The kit covers the first two rows (2.36).** Each milestone in the plan has a `Connectors:` line, such as
+`Connectors: none` or `Connectors: imagegen (agent), figma`. When a milestone starts (at the end of `/starter-kit:spec`, and after
+you accept the one before), `scripts/connectors.mjs` switches off, in that project only, every connector of yours the milestone
+doesn't need, and gives one marked `(agent)` to a helper agent of its own, so only that agent loads its tools. What it does:
+- It changes one list Claude Code itself keeps for the folder (`disabledMcpServers` in `~/.claude.json`), after copying that file to
+  `~/.claude.json.kit-backup`. Your other projects are untouched.
+- It takes effect in a new chat, which the kit already asks you to start at every milestone.
+- A helper agent is only made for a web connector without keys in its settings: the agent file is committed with the project,
+  so a key in it would be published, and a program in it would run for anyone who clones. Others stay on in the chat.
+- It never runs from a hook, only as a workflow step or by you.
+
+Do it by hand at any time: `node <kit>/scripts/connectors.mjs` lists your connectors and whether each loads here;
+`--off <name>` and `--on <name>` switch one; `--milestone "<name>"` shows what that milestone's line would change, and `--apply`
+does it. Skills are not switched: it saves nothing, as measured above.
 
 **Turning the kit off where you don't need it.** For work that isn't an app or website, switch the kit off in that folder:
 add `"enabledPlugins": { "starter-kit@starter-kit-marketplace": false }` to its `.claude/settings.local.json` (a project setting beats
 your user setting), or run `/plugin` and disable it. Then `/reload-plugins` or start a new chat.
 
 **What isn't proven yet:** the savings from 2.18 onward haven't been measured in a full live build. The last live trial (on 2.17.2)
-spent 84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet. Lean loading is
-not built yet; the table above comes from two test chats in one project.
+spent 84% of its agent tokens on Opus, mostly on review re-checks. That is why re-checks now run on Sonnet. The table above comes
+from two test chats in one project; the connector switch is proven by its tests and against that project's real settings, not yet
+across a whole live build.
 The section reader is proven by its tests and on a real roadmap, but how much it saves in a live build hasn't been measured.
 
 <a id="which-model-and-thinking-level-to-use"></a>

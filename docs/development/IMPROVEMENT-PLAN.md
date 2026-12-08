@@ -45,7 +45,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.34.1 | **Done** (owner: "Yes do all", 2026-12-03): Sakuga VFX vetted as an optional anime style for games and playful brands (`docs/vetted.md`, `/design` step 4; CHANGELOG). Not used in a real build. |
 | Owner request | 2.34.4, 2.34.5 | **Done** (2026-12-07, not pushed): resume says the kit is still on; accept says start a new chat per milestone; the start hook no longer passes its time limit on a grown project (one history read; limit 60 s). |
 | Owner request | 2.35.0 | **Done** (owner: "Do all", 2026-12-07): `section.mjs`, so sessions and agents read one section of a long record; README explains the token work. No roadmap archive (CHANGELOG says why). Not measured in a live build. |
-| Owner request | 2.36.0 | **Planned** (owner: "Do all", 2026-12-07): load only what a milestone needs (TL-1 to TL-5, "Lean loading" below). Waits on the live test in TL-0. |
+| Owner request | 2.36.0 | **Done** (owner: "Go", 2026-12-07): `scripts/connectors.mjs` switches off the owner's unused connectors per milestone and gives an `(agent)` one its own agent (TL-1 to TL-3); stop check skips `.claude/` config. TL-4 and TL-5 not done (see "Lean loading"). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
 | 2, 3, 4 | — | Not started. What is left of Phase 2 after OC follows it. |
@@ -1108,3 +1108,8 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
 - **TL-4:** accept starts the next milestone's chat (desktop app; the app allows it only on the owner's own turn) or tells the
   owner to open one (terminal).
 - **TL-5:** the kit is off at user level and on in app projects (a project true beats a user false); init writes the line.
+- **Built in 2.36.0:** TL-1 as a `Connectors:` line only (skills: no saving; plugins: the app's own cannot be switched from a
+  project). TL-2 as `connectors.mjs`, `~/.claude.json` only (settings.local.json switches had no effect on connectors). TL-3 as an
+  agent file written from the owner's own config, web connectors without headers only; no `trust.mjs` step, since the kit writes
+  it from the owner's own settings at the owner's own milestone step. TL-4 stays as it was (accept tells the owner to open a new
+  chat). TL-5 not done: with the kit off by default a new project never sees init; the README says how to switch it off per folder.

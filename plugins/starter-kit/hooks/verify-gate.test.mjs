@@ -155,6 +155,21 @@ test("a docs-only change is not verified", () => {
   }
 });
 
+test("a change only to Claude Code's own config (.claude/: a new agent file, local settings) is not verified", () => {
+  // Found live: a new .claude/agents/ file made the stop check run a whole browser suite on code nobody had changed.
+  const p = project({ verify: [FAIL] });
+  try {
+    stop(p, {}, {}); // runs and fails once, recording the head
+    p.put(".claude/agents/connector-helper.md", "---\nname: connector-helper\n---\n");
+    p.put(".claude/settings.local.json", "{}\n");
+    assert.equal(stop(p).status, 0);
+    p.put("src.js", "code\n"); // a real code change is still checked
+    assert.equal(stop(p).status, 2);
+  } finally {
+    p.cleanup();
+  }
+});
+
 test("stops at the first failing command", () => {
   const p = project({ verify: [FAIL, 'node -e "require(\'fs\').writeFileSync(\'second-ran\',\'x\')"'] });
   try {

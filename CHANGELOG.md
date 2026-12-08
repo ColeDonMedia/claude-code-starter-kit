@@ -4,6 +4,28 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.36.0] — 2026-12-07
+Owner: "Can we make the starter kit disable skills and mcps until they're needed or used in a feature or milestone?", then "Go"
+on the narrowed plan after two live tests. Failing tests first (`connectors.test.mjs`, one new `verify-gate` test).
+- **Unused connectors are switched off per milestone.** New `scripts/connectors.mjs`. Each milestone in ROADMAP.md gets a
+  `Connectors:` line (`none`, or names; `(agent)` marks one only a single task uses). At the end of `/starter-kit:spec` and after
+  each accepted milestone it switches off, in that project only, every connector of the owner's the milestone does not need, by
+  writing Claude Code's own `disabledMcpServers` list for the folder in `~/.claude.json`. It re-reads the file just before
+  writing, changes only that one list, copies the file to `~/.claude.json.kit-backup` first, reads it back, and never creates a
+  project entry Claude Code has not made. Only user-wide connectors are switched (one added for a single project is left alone).
+  Measured live: two connectors off saved about 37,000 characters per chat. Checked live: written while a chat was open in that
+  folder, the list survived two of Claude Code's own rewrites of the file, so running it as a workflow step is safe.
+- **A connector for one agent.** A connector marked `(agent)` gets a project agent (`.claude/agents/<name>-connector.md`) that
+  defines it inline, so only that agent loads its tools (proven live: it connected with the saved sign-in, the main chat saw
+  none). Only for a web connector with no headers or keys: the file is committed, so a key would be published and a program
+  would run on clone. Others are refused with the reason.
+- **The stop check no longer runs on `.claude/` config changes** (a new agent file, local settings): found live, a new agent file
+  made it run a whole browser suite on unchanged code. `.claude/kit.json` still counts, since it holds the check commands.
+- **README** says what the switch does, how to use it by hand, and that account connectors and the app's plugins are still the
+  biggest saving and can only be switched off in the app.
+- Not done, on purpose: switching skills (measured: saves nothing) and switching the kit off by default at user level (a new
+  project would then never see the kit's setup step).
+
 ## [2.35.0] — 2026-12-07
 Owner: "Should they be indexed and broken up by chapters ... so each session or agent doesn't read the entire markdown file?"
 Failing test first (`section.test.mjs`).

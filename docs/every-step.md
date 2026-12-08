@@ -145,7 +145,8 @@ correct.
     payments, AI), the top five risks, what is left for later, and every default it picked.
 11. **Has the plan challenged** by a second agent that looks for holes before you see it. You only get the choices that are really yours.
 12. **Waits for your approval.** Nothing is built until you approve.
-13. **Saves it** as `ROADMAP.md` (milestones with `Accepted: pending`, features with their criteria as checkboxes), `PROJECT.md`,
+13. **Saves it** as `ROADMAP.md` (milestones with `Accepted: pending` and a `Connectors:` line naming the connectors each one needs,
+    features with their criteria as checkboxes), `PROJECT.md`,
     `DECISIONS.md` (one numbered line per decision, with the reason and what was rejected), `.claude/ui.json` (the screen list), the
     `## One source` list in `PROJECT.md` (each number and rule, and later the one function that computes it), and, with a recipe,
     `.claude/rules/stack.md` (the stack's known mistakes and where its docs are, read by Claude Code in every session).

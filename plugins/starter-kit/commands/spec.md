@@ -181,7 +181,11 @@ Ask the user to approve or correct it. Don't build until they do.
 ## 9. Save and hand off
 On approval, write the project's memory so any later session can pick up with full context:
 - `ROADMAP.md`: milestones, each a heading `## Milestone 1 — what the user can do by then` followed by the line
-  `Accepted: pending`, then one checkbox per feature, in order (`- [ ] Feature name [M] — one-line goal`), with that
+  `Accepted: pending` and a line `Connectors:` naming which of the owner's own connectors (`claude mcp list`) the milestone
+  needs: `Connectors: none`, or names (`Connectors: imagegen (agent), figma`), where `(agent)` marks one only a single task
+  uses, so it gets an agent of its own and the main chat does not load it. The rest are switched off in this project while
+  the milestone is built (`scripts/connectors.mjs`, run by `/starter-kit:accept` at each milestone boundary); every unused
+  connector's tool list otherwise fills every chat. Then one checkbox per feature, in order (`- [ ] Feature name [M] — one-line goal`), with that
   feature's acceptance criteria (including its security criteria, and a `high-risk` tag where it applies) indented
   beneath it as unticked checkboxes. A box is ticked later, and only with proof: `- [x] Name — goal (merged <commit>)` and, per
   criterion, `→ test: <file>::<test name>` or `→ manual: <how it was checked>`, or `→ ci: <workflow file>::<job>` for what only GitHub can prove. A hook rejects ticks without proof.
@@ -207,7 +211,9 @@ On approval, write the project's memory so any later session can pick up with fu
 - `.claude/rules/package-guides.md`, once the first setup has installed the packages: `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .`
   (the guides the project's own packages ship for agents, such as Phaser's `skills/`, read as documentation for the installed version).
 - `## Helpers` in `PROJECT.md`: the helpers the plan recommended, and for each whether it was vetted and installed, declined, or not yet.
-Commit them. Then build the items in order with `/starter-kit:feature`, one at a time: after each merge the records
+Commit them. Set this project's connectors for the first milestone
+(`node "${CLAUDE_PLUGIN_ROOT}/scripts/connectors.mjs" --milestone "<its name>" --apply`; say in one line what it switched, and that
+it takes effect in a new chat). Then build the items in order with `/starter-kit:feature`, one at a time: after each merge the records
 are updated (see that command), tell the user in a line or two what now works and how to see it, and carry on to
 the next without being asked. When the last feature of a milestone is merged, run `/starter-kit:accept` before building
 the next milestone. Stop only for a real decision, a failing check you cannot fix, a milestone waiting for the user's

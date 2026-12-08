@@ -74,7 +74,11 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
 7. **Record it.**
    - They are happy: set the milestone's line to `Accepted: yes (<today's date>) — owner said: "<their own words, shortened if long>"`.
      Quote them truthfully; never write an acceptance they did not give. Commit it. Then make sure `HANDOFF.md` names the
-     next milestone, and tell the owner in one plain line to **start a new chat for it**: the project's records carry
+     next milestone. If its heading has a `Connectors:` line, set this project's connectors for it:
+     `node "${CLAUDE_PLUGIN_ROOT}/scripts/connectors.mjs" --milestone "<next milestone's name>" --apply` (it switches off the
+     owner's own connectors that milestone does not need, here only, after backing up the settings file, and gives an `(agent)`
+     one an agent of its own; commit a new `.claude/agents/` file it makes). Say in one line what it switched. Then tell the
+     owner in one plain line to **start a new chat for it** (a connector change only takes effect there): the project's records carry
      everything, and staying in this chat re-sends its whole history with every message. A milestone is the natural break.
    - They want changes: add each as an unticked feature under the milestone (so it can't be accepted until built), write what they said
      in `HANDOFF.md`, and carry on with `/starter-kit:feature`. Ask again when the changes are done.

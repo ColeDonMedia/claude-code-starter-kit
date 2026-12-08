@@ -8,7 +8,7 @@
 // It blocks at most once per turn and once per distinct state of the code, so it can never loop:
 //   - stop_hook_active (Claude is already continuing because of this hook) -> let the turn end
 //   - same code state as the last run -> nothing new to say
-// Does nothing when: the project isn't set up, there is no "verify" list, only docs changed, the checks time
+// Does nothing when: the project isn't set up, there is no "verify" list, only docs or .claude/ config changed, the checks time
 // out, or .claude/kit.json has { "verifyGate": false } or { "auto": false }.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -82,11 +82,14 @@ try {
 }
 if (last.fingerprint === fingerprint) done();
 
-// Only documentation changed since the last run: nothing to verify.
+// Only documentation, or Claude Code's own config under .claude/ (agent files, local settings, the kit's switches), changed
+// since the last run: nothing to verify. The kit itself writes .claude/ at milestone boundaries; that is not a code change.
+// Except .claude/kit.json: it holds the check commands themselves, and an edited command must be asked about again.
 const DOC = /\.(md|mdx|txt|rst)$/i;
+const notCode = (f) => DOC.test(f) || (/^\.claude\//.test(f.replace(/\\/g, "/")) && !/^\.claude\/kit\.json$/.test(f.replace(/\\/g, "/")));
 if (last.head === head.stdout.trim()) {
   const changed = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
-  if (changed.length && changed.every((f) => DOC.test(f))) done();
+  if (changed.length && changed.every(notCode)) done();
 }
 
 // SECURITY: these commands come from the project's own kit.json. Run them only if the user approved this exact

@@ -193,3 +193,8 @@ test("the command: never measured, blocking, the manual list by parts or by the 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the nine UX laws that make an app feel polished each have a checklist question that names them", () => {
+  const laws = ["Jakob", "Hick", "Fitts", "Von Restorff", "Doherty", "Miller", "Goal-gradient", "Aesthetic-usability", "Peak-end"];
+  for (const law of laws) assert.ok(ALL.some((it) => it.q.includes(law)), `no checklist question names ${law}'s law`);
+});

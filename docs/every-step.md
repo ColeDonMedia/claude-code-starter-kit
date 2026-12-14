@@ -236,7 +236,9 @@ Details: [Which model does what](how-it-works.md#which-model-does-what).
 - **Fast by default:** no database query inside a loop, every list is paged and indexed, a test proves the number of queries doesn't grow
   with the number of rows, slow work goes to a background job, every tap shows a response at once.
 - **For screens:** it follows `DESIGN.md`, builds every state (empty, loading, error, success), works at phone and desktop width, meets
-  WCAG 2.2 AA, and goes through the **UI checklist** for the screen's parts (lists, popups, forms, menus). Browser tests click through the
+  WCAG 2.2 AA, and goes through the **UI checklist** for the screen's parts (lists, popups, forms, menus), which also asks the nine UX laws (Jakob, Hick,
+  Fitts, Von Restorff, Doherty, Miller, Goal-gradient, Aesthetic-usability, Peak-end: one main action, the accent colour only on it, a
+  thumb-reachable button, feedback inside 0.4 seconds, short groups, a progress bar, the usual layout, a design pass, an ending screen). Browser tests click through the
   real app at both sizes and call `checkpoint()` at every state, which saves a screenshot and measures the screen: a way back, an X on every
   popup, Escape closes it, no duplicate or wrapping buttons, search on long lists. Then it runs everything again with **stress data**: the
   longest name, a long unbroken word, 0, 1 and 300 items, a huge number, a missing picture.

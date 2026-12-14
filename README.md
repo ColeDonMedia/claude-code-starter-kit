@@ -38,7 +38,9 @@
 - **Guards your computer and secrets.** Dangerous commands, leaked keys, fake packages and unchecked pushes are stopped, and its
   own security checks need nothing installed.
 - **Checks every screen like an agency would.** A way back from every page, an X on every popup, search on long lists, no
-  duplicate or wrapping buttons: measured in a real browser and checked by eye.
+  duplicate or wrapping buttons: measured in a real browser and checked by eye. The checklist also asks the nine UX laws that make
+  an app feel premium: one main action, a bright colour only on it, big buttons near the thumb, a response within 0.4 seconds, short
+  menus and forms with a progress bar, the familiar layout, a finishing design pass, and an ending that shows what you got.
 - **Builds screens that look finished.** One design system with a dark theme, one icon set, every state of every control, and a
   check for the tells of a generic AI-built page.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is

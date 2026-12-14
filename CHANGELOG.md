@@ -4,6 +4,17 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.37.0] — 2026-12-14
+Owner pasted a post on nine UX laws that make an app feel premium ("Continue"); its audit prompt was not in the paste, so the nine
+laws were taken as written. Failing test first (`ui.test.mjs`: every law is named by a checklist question).
+- **The UI checklist now asks all nine laws by name.** Already covered, now named in the question: Hick (`screen.primary`), Fitts
+  (`buttons.size`, `phone.thumb`), Miller (`form.length`), Doherty (`buttons.busy`). New items, all "later" (never block a merge):
+  `screen.accent` (Von Restorff: accent colour only on the main action), `screen.choices` (Hick and Miller: about seven choices a
+  group), `form.progress` (Goal-gradient: progress bar already part-filled), `states.instant` (Doherty: a visible change within
+  0.4 s), `nav.familiar` (Jakob: usual tab bar, logo goes home), `sweep.ending` (Peak-end: first-use and big tasks end on what you
+  got), `launch.polish` (Aesthetic-usability: a design pass of its own). `ui-reviewer` and the milestone sweep pick them up with
+  no other change. Not measured by the browser checkpoint: they are judged by eye.
+
 ## [2.36.0] — 2026-12-07
 Owner: "Can we make the starter kit disable skills and mcps until they're needed or used in a feature or milestone?", then "Go"
 on the narrowed plan after two live tests. Failing tests first (`connectors.test.mjs`, one new `verify-gate` test).

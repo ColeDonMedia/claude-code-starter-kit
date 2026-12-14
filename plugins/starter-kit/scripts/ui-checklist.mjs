@@ -15,7 +15,9 @@ export const PARTS = {
       i("screen.back", "On an inner page (a detail, a sub-page, a step), is there a visible way back or up, not only the browser's Back?", "B", { measured: ["way-back"], ux: [4, 6] }),
       i("screen.place", "Does going back keep my place: scroll position, the filter, the page of results, the open tab?", "L", { ux: [4] }),
       i("screen.link", "Does refreshing, or opening the address in a new tab, bring back the same view (the filter, the open item, the tab)?", "L", { ux: [5] }),
-      i("screen.primary", "Is there exactly one main action, and does it look like the main one (the others visibly quieter)?", "L"),
+      i("screen.primary", "Is there exactly one main action (Hick's Law: more choices, slower decisions), and does it look like the main one (the others visibly quieter)?", "L"),
+      i("screen.accent", "Does only the main action (and the current place) get the bright accent colour, so the one thing meant to stand out does (Von Restorff effect)?", "L"),
+      i("screen.choices", "Does each group of choices (a menu, a toolbar, a set of options, a settings page) hold about seven or fewer, the rest grouped under a heading or behind \"More\" (Hick's and Miller's Laws)?", "L"),
       i("screen.dupes", "Do no two controls on the screen do the same job (two Save buttons, a link and a button to the same place)? Repeated row actions are fine.", "L", { measured: ["duplicate-name", "same-target"] }),
       i("screen.dead", "Does every control do something visible, and does no path end where the only way out is the browser?", "B", { measured: ["dead-link"] }),
       i("screen.hover", "Is nothing only reachable by hovering (menus, row actions, tooltips holding information), which a phone cannot do?", "B", { ux: [11, 29] }),
@@ -38,8 +40,8 @@ export const PARTS = {
       i("buttons.order", "Are Cancel and the main action in the same order and place everywhere (for example Cancel left, Save right)?", "L", { measured: ["button-order"] }),
       i("buttons.danger", "Does a delete or other destructive button look different (the danger colour) and sit apart from Save, so it is not hit by mistake?", "L", { ux: [35] }),
       i("buttons.disabled", "Does a greyed-out button say why it is off (a hint next to it), or is it better left on with an error that explains?", "L", { measured: ["unexplained-disabled"], ux: [31, 134] }),
-      i("buttons.busy", "Does a button show it is working at once (spinner or \"Saving...\") and ignore a second click, so nothing is done twice?", "B", { ux: [32] }),
-      i("buttons.size", "Are tap targets at least 24 px (44 px on phones) and not crammed together?", "L", { measured: ["small-target", "crowded-targets"], ux: [22, 23, 104] }),
+      i("buttons.busy", "Does a button show it is working at once (spinner or \"Saving...\", Doherty threshold: under 0.4 seconds feels instant) and ignore a second click, so nothing is done twice?", "B", { ux: [32] }),
+      i("buttons.size", "Are tap targets at least 24 px (44 px on phones, Fitts's Law: big and close is easy to hit) and not crammed together?", "L", { measured: ["small-target", "crowded-targets"], ux: [22, 23, 104] }),
       i("buttons.reachable", "Is no control covered by another element or pushed off the screen at either size?", "B", { measured: ["covered-control", "offscreen-control"] }),
     ],
   },
@@ -78,9 +80,10 @@ export const PARTS = {
       i("form.leave", "Does leaving with unsaved changes (a link, Back, closing the tab, closing the popup) ask first?", "B", { ux: [135] }),
       i("form.double", "Does a double click or double Enter on save create one thing, not two?", "B", { ux: [32] }),
       i("form.done", "After saving, is there a clear confirmation, and do I land somewhere sensible (the new item, or the list with it in view)?", "B", { ux: [61, 83] }),
+      i("form.progress", "In a multi-step form or setup, does a progress bar show where I am and what is left, already part-filled on step one, with one idea per step (Goal-gradient effect: people speed up near the finish)?", "L"),
       i("form.cancel", "Is there a Cancel that returns me to where I came from without saving?", "L"),
       i("form.enter", "Does Enter submit a one-line form, and not submit by accident while typing in a multi-line box or with an input method?", "L", { ux: [120] }),
-      i("form.length", "Is it no longer than it needs to be: nothing asked that the app already knows, long forms split into steps with progress shown?", "L", { ux: [81, 106] }),
+      i("form.length", "Is it no longer than it needs to be (Miller's Law: people hold only a few things in mind): nothing asked that the app already knows, long forms split into steps with progress shown?", "L", { ux: [81, 106] }),
       i("form.formats", "Are typed formats forgiving (spaces in card or phone numbers, any date format the field accepts shown in the hint)?", "L", { ux: [136] }),
       i("form.upload", "File uploads: allowed types and size limit shown before choosing, progress while uploading, a way to remove or replace, a clear error for a wrong file?", "B"),
     ],
@@ -113,6 +116,7 @@ export const PARTS = {
       i("states.all", "Does each screen have a real version of: empty, loading, error, success, not found, not signed in, not allowed, session expired?", "B", { ux: [10, 79, 80] }),
       i("states.first", "Does a first-time user with no data see what the screen is for and the one thing to do first?", "L", { ux: [79, 88] }),
       i("states.slow", "On a slow connection is there a skeleton or the previous data at once, nothing jumping as it loads, and nothing double-sent if they tap again?", "B", { ux: [78, 19] }),
+      i("states.instant", "Within 0.4 seconds of a tap does something visible change (a pressed state, a skeleton, the new item already in the list), even if the data takes longer (Doherty threshold)?", "L"),
       i("states.offline", "When the connection drops, does it say so and keep what was typed, rather than failing silently?", "L"),
       i("states.stress", "Was it checked with stress data: the longest realistic name, one very long unbroken word, zero, one and a few hundred items, a huge number, a missing picture?", "B", { measured: ["no-stress-run"], ux: [111, 113] }),
     ],
@@ -129,7 +133,7 @@ export const PARTS = {
   phone: {
     title: "Phone",
     items: [
-      i("phone.thumb", "Is the main action reachable with a thumb (bottom area or a sticky bar) on long screens?", "L"),
+      i("phone.thumb", "Is the main action reachable with a thumb (bottom area or a sticky bar, Fitts's Law) on long screens?", "L"),
       i("phone.keyboard", "Does the on-screen keyboard never cover the field being typed in or the save button?", "B"),
       i("phone.zoom", "Do text boxes use 16 px text or more (smaller makes iPhones zoom in) and does pinch-zoom still work?", "L", { measured: ["input-zoom"], ux: [67, 68] }),
       i("phone.menu", "Does the menu work on a phone and close after choosing, with every page reachable from it?", "B"),
@@ -149,6 +153,7 @@ export const PARTS = {
     title: "Navigation",
     items: [
       i("nav.current", "Is the current page highlighted in the menu (and marked with aria-current)?", "L", { ux: [3] }),
+      i("nav.familiar", "Does it work like the apps people already know (Jakob's Law): the usual tab bar or menu in the usual place, the logo goes home, a cog for settings, standard names and icons?", "L"),
       i("nav.same", "Is the menu the same, in the same order, on every page?", "L"),
       i("nav.reach", "Can every page in the plan be reached by clicking, not only by typing its address?", "B"),
       i("nav.deep", "On pages three or more levels down, is there a breadcrumb or a clear trail back?", "L", { ux: [6] }),
@@ -165,11 +170,13 @@ export const SWEEP = [
   i("sweep.titles", "Does every page have its own title (no two pages called the same)?", "L", { measured: ["same-title"] }),
   i("sweep.design", "Do sizes, colours, corner radius and spacing match DESIGN.md on every screen, not only the new ones?", "L", { measured: ["too-many-sizes", "too-many-colours"] }),
   i("sweep.states", "Do empty, loading and error states look and read alike across screens?", "L"),
+  i("sweep.ending", "Does the first-use flow, and each big task, end on a screen that shows what I just got and what comes next, with the best moment early (Peak-end rule: people remember the peak and the last moment)?", "L"),
   i("sweep.journey", "Walked end to end in the order a real person would, does anything feel out of place or repeated?", "L"),
 ];
 
 // Finishing touches before the first launch.
 export const LAUNCH = [
+  i("launch.polish", "Did the design get its own finishing pass after the features worked, on every main screen, against rules/craft.md (Aesthetic-usability effect: a good looking app feels easier to use)?", "L"),
   i("launch.icon", "Does the browser tab show the app's icon (favicon), and is there an icon for phones' home screens?", "L", { measured: ["no-favicon"] }),
   i("launch.titles", "Does every page have a specific title and a short description for search results?", "L", { measured: ["title", "no-description"] }),
   i("launch.share", "Does a shared link show a preview (title, description, image)?", "L", { measured: ["no-share-preview"] }),

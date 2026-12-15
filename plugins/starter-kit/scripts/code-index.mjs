@@ -18,7 +18,7 @@ import { dataDir, isTrusted, projectKey } from "./trust-lib.mjs";
 export const SKIP_DIRS = new Set(["node_modules", ".git", ".venv", "venv", "env", "dist", "build", "target", "__pycache__", ".next", ".nuxt", "coverage", "vendor", "bower_components", ".gradle", ".idea", ".vs", "bin", "obj", ".tox", ".mypy_cache", ".pytest_cache", ".turbo", ".cache"]);
 const MAX_FILE = 1_000_000;
 
-const LANG = {
+export const LANG = {
   ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".vue": "js", ".svelte": "js",
   ".py": "py", ".go": "go", ".rs": "rs", ".java": "java", ".kt": "java", ".kts": "java", ".scala": "java",
   ".rb": "rb", ".php": "php", ".cs": "cs", ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".hpp": "c", ".cxx": "c", ".swift": "swift", ".dart": "dart",

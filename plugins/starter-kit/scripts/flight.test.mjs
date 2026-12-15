@@ -385,3 +385,27 @@ test("the session start shows the latest decisions and stays under the word limi
     s.done();
   }
 });
+
+test("each agent's turns and largest context are recorded, and the report shows them per role (2.40.0)", () => {
+  const s = sandbox();
+  try {
+    const msg = (id, inp, cw, cr) => JSON.stringify({ type: "assistant", message: { id, model: "claude-sonnet-5-5", usage: { input_tokens: inp, cache_creation_input_tokens: cw, cache_read_input_tokens: cr, output_tokens: 5 }, content: [] } });
+    const stop = (aid, lines) => {
+      const t = join(s.dir, `${aid}.jsonl`);
+      writeFileSync(t, lines.join("\n"));
+      fire(s.dir, s.logs, { hook_event_name: "SubagentStop", agent_type: "starter-kit:implementer", agent_id: aid, agent_transcript_path: t });
+    };
+    // three turns (m1 is written twice: one message), context growing to 2 + 100 + 9,000
+    stop("b1", [msg("m1", 2, 100, 1000), msg("m1", 2, 100, 1000), msg("m2", 2, 100, 5000), msg("m3", 2, 100, 9000)]);
+    stop("b2", [msg("n1", 2, 100, 20000)]);
+    const use = readLog(s.dir).filter((e) => e.ev === "use");
+    assert.deepEqual([use[0].turns, use[0].peak], ["3", "9102"]);
+    const a = analyze(readLog(s.dir));
+    assert.deepEqual(a.models.roles.implementer, { runs: 2, turns: 4, peak: 20102, cr: 35000 });
+    assert.match(report(readLog(s.dir)), /Turns and context by role: implementer 2 run\(s\), 2 turns each, largest context 20,102, re-read 35,000/);
+    // a log line written before 2.40.0 has no turns: the role is still listed, its turns shown as not recorded
+    assert.match(report([{ ev: "use", aid: "old", agent: "starter-kit:reviewer", ran: "claude-sonnet-5-5", out: "5", cr: "70" }]), /reviewer 1 run\(s\), turns not recorded/);
+  } finally {
+    s.done();
+  }
+});

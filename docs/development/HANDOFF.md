@@ -3,21 +3,21 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.39.0 (2026-12-15)
+## State at version 2.40.0 (2026-12-15)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 91 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
+  24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 91 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.39.0 pushed the same way.
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.40.0 pushed the same way.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.39.0: `finish.mjs` runs the post-merge tail (feature.md step 4); `prereview.mjs --test` hands MISSED mutants to the challenger; UI
-  `loud-buttons` and `too-many-choices` measured (real-browser test). `states.instant` still by eye. Token saving not measured on a real build.
-- 2.38.0: `prereview.mjs` runs script checks before any review agent (feature.md step 2); STOP = fix first. Node, not Python (reason in
-  CHANGELOG). Reviewer/challenger NOT skipped for low-risk items: a possible next saving, owner's call.
+- 2.40.0: measured token savings (builder = 55% of re-reading): `read-outline.mjs` (outline for a whole Read of a long file; builder and
+  conductor only), builder start note, UI reviewer tool allow-list (untried live), turns per role in `flight-report`. Not measured on a build.
+- 2.39.0 / 2.38.0: `prereview.mjs` (script checks, MISSED mutants) before review agents; `finish.mjs` after the merge; two more UI
+  items measured. Scripts are Node. `states.instant` by eye. Reviewer/challenger NOT skipped for low-risk items (owner's call).
 - 2.37.0: the UI checklist names the nine UX laws (7 new "later" items; the post's audit prompt was not included).
 - 2.36.0: `connectors.mjs` switches off the owner's unused connectors per milestone (`Connectors:` line in ROADMAP; writes
   `disabledMcpServers` in `~/.claude.json`, backup `.kit-backup`), `(agent)` ones get an inline-http agent; spec and accept run it.

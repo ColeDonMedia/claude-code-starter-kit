@@ -48,6 +48,14 @@
   changed lines and hands the ones no test noticed to the challenger as its starting list. After the merge, `finish.mjs` runs the
   bookkeeping checks (roadmap truth, gaps against the approved plan, notes, schema, the checkpoint test) in one go and prints only what needs
   a decision.
+- **Less re-reading, same work.** An agent re-reads its whole context on every turn, so what it reads early is paid for many times.
+  Measured over one project's whole history, the builder did 55% of all re-reading and every reviewer together about 18%, so the
+  savings are on the builder and nothing was taken from the reviews. A long file (20 KB or more) that the builder or conductor opens
+  whole is answered with its outline, functions and headings with their lines, and it reads the part it needs; asking again with a
+  limit still gives the whole file. The builder is told at its start to commit in one command and to send independent lookups
+  together. The UI reviewer is given the tools it uses (reading, the shell, the browser) instead of every connected tool, which was
+  about 65,000 tokens of unused tool descriptions on each of its turns. `flight-report.mjs` now shows turns and largest context per
+  role, so a later build shows whether this worked. It has not been measured on a real build yet.
 - **Builds screens that look finished.** One design system with a dark theme, one icon set, every state of every control, and a
   check for the tells of a generic AI-built page.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is

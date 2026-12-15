@@ -137,7 +137,7 @@ test("commands and agents name the kit's files only through ${CLAUDE_PLUGIN_ROOT
   assert.ok(existsSync(join(PLUGIN, "templates", "speed.spec.js")));
 });
 
-test("hooks run only for the tools that need them (no hook process for every Read, Grep or Glob), and every shell tool is covered", () => {
+test("hooks run only for the tools that need them (no gate for a Read, no hook at all for Grep or Glob), and every shell tool is covered", () => {
   const cfg = JSON.parse(readFileSync(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks;
   for (const ev of ["PreToolUse", "PostToolUse"]) {
     // The main group covers every shell and edit tool; extra groups (web fetches, MCP tools) are narrow. None runs for reads.
@@ -146,7 +146,11 @@ test("hooks run only for the tools that need them (no hook process for every Rea
       return g.matcher.split("|");
     });
     for (const t of ["Bash", "PowerShell", "Edit", "Write", "MultiEdit", "Skill", "Agent"]) assert.ok(cfg[ev][0].matcher.split("|").includes(t), `${ev} does not match ${t}`);
-    for (const t of ["Read", "Grep", "Glob"]) assert.ok(!all.includes(t), `${ev} should not start a hook for ${t}`);
+    for (const t of ["Grep", "Glob"]) assert.ok(!all.includes(t), `${ev} should not start a hook for ${t}`);
+    // Read (2.40.0): one small script of its own before the read, never the whole gate and nothing after it.
+    const reads = cfg[ev].filter((g) => g.matcher.split("|").includes("Read"));
+    if (ev === "PostToolUse") assert.equal(reads.length, 0, "PostToolUse should not start a hook for Read");
+    else assert.deepEqual(reads.map((g) => [g.matcher, g.hooks.length, /hooks\/read-outline\.mjs"$/.test(g.hooks[0].command)]), [["Read", 1, true]], "a Read starts read-outline.mjs alone, not gate.mjs");
     assert.equal(new Set(all).size, all.length, `${ev}: a tool matched by two groups would run the hooks twice`);
   }
   assert.ok(cfg.SubagentStart, "subagents must be told where the kit's scripts are");
@@ -350,4 +354,15 @@ test("an accepted milestone ends the chat: the owner is told to start a new one,
   const accept = readFileSync(join(PLUGIN, "commands", "accept.md"), "utf8");
   assert.match(accept, /HANDOFF\.md` names the\s+next milestone/);
   assert.match(accept, /start a new chat for it/);
+});
+
+// 2.40.0: with only a deny-list the UI reviewer was handed every connected tool (measured: about 79,000 tokens of context on
+// its first turn against about 14,000 for the other reviewers, re-read on every turn). It names what it uses instead.
+test("the UI reviewer names its tools: the browser families, reading and the shell, and nothing that writes or starts agents", () => {
+  const head = frontmatter(readFileSync(join(PLUGIN, "agents", "ui-reviewer.md"), "utf8"));
+  const tools = (/^tools:\s*(.+)$/m.exec(head)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const t of ["Read", "Grep", "Glob", "Bash", "PowerShell"]) assert.ok(tools.includes(t), `ui-reviewer needs ${t}`);
+  for (const server of ["Claude_Browser", "claude-in-chrome", "playwright", "chrome-devtools"]) assert.ok(tools.includes(`mcp__${server}__*`), `ui-reviewer cannot use the ${server} browser tools`);
+  for (const t of tools) assert.ok(/^(Read|Grep|Glob|Bash|PowerShell|mcp__[\w-]+__\*)$/.test(t), `ui-reviewer lists ${t}: a whole server is written mcp__<server>__*`);
+  assert.doesNotMatch(head, /^disallowedTools:/m, "an allow-list and a deny-list together hide which one decides");
 });

@@ -4,6 +4,33 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.40.0] — 2026-12-15
+Owner: "find other ways to save tokens without sacrificing quality", then "do all" to four measured savings. Measured first, over one
+project's whole history (291 agent runs): the builder is 55% of all context re-reading (about 167 turns a run, context growing from
+19K to 170K tokens), the conductor 17%, all review agents together about 18%. So nothing was taken from the reviewers. Failing tests first.
+- **A long file opened whole is answered with its outline** (new `hooks/read-outline.mjs`). When the builder or the conductor Reads a
+  code or Markdown file of 20 KB or more with no offset or limit, it gets the functions and classes with their lines (or the headings
+  with line ranges) and reads the part it needs. Everything read is re-read on every later turn, so a 6,000-token file read early in
+  a 150-turn build is paid for about 150 times. Nothing is hidden: the same Read with a limit goes through, and the answer gives the
+  number that covers the whole file. The owner's own session, every reviewer, short files, images and files with no outline are untouched.
+  It is the first hook that runs for Read: one small script started directly, not the whole gate. It costs every Read in every
+  session one process start (about 0.2 s on the Windows machine it was timed on). Three tests said "no hook runs for a Read"; they now
+  say no GUARD runs for a Read, exactly this one script may, and still none for Grep or Glob.
+- **The builder's start note carries three habits** (`hooks/subagent-start.mjs`, builder only, no words added to `implementer.md`): read
+  ranges in long files; stage, commit and check in ONE command naming the files (`git add <files> && git commit -m … && git status --short`,
+  optionally behind the test run); send independent lookups together. Measured: 262 times a builder ran `git add` in a turn of its own
+  right after another `git add`. A commit helper script was planned and dropped: the secret guard scans what leaves only when it sees a
+  real `git commit` command, and a script would have gone round it. A "print only failures" test helper was dropped too: test output was
+  already small (279 tokens on average, thanks to `quiet-output`).
+- **The UI reviewer names its tools** (`agents/ui-reviewer.md`): reading, the shell and the browser servers (`mcp__Claude_Browser__*`,
+  `mcp__claude-in-chrome__*`, `mcp__playwright__*`, `mcp__chrome-devtools__*` and four more), instead of everything except writing. It was
+  being handed every connected tool: about 79,000 tokens of context on its first turn against about 14,000 for the other reviewers.
+  A browser server under another name is not reachable for it any more; it then falls back to the saved screenshots, as before.
+- **`flight-report.mjs` shows turns and context per role.** Each agent's log line now carries its number of turns and the largest
+  context it read; the report adds "Turns and context by role", so the next build shows whether any of this (and 2.38.0, 2.39.0) helped.
+- Not verified: no real build has run on 2.40.0, so the saving is not measured yet, and the UI reviewer's tool list has not been
+  tried in a live session (the `mcp__<server>__*` form is from the Claude Code documentation).
+
 ## [2.39.0] — 2026-12-15
 Owner: "Do all" to three proposals for moving more work from agents to scripts. Failing tests first for each.
 - **New `scripts/finish.mjs`: the conductor's mechanical tail in one command.** After the merge and the ROADMAP tick it runs the

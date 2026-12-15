@@ -52,7 +52,8 @@ test("setup's deny rules keep Claude's file tools out of key files anywhere in t
   for (const rule of ["Read(./**/.env)", "Read(./**/.env.*)", "Read(./**/*.tfstate)", "Read(./**/*service-account*.json)", "Read(./**/*.p12)", "Read(./**/*.pfx)"])
     assert.ok(CREDENTIAL_DENY.includes(rule), `${rule} is not in setup's list`);
   const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse;
-  assert.ok(!pre.some((g) => g.matcher.split("|").includes("Read")), "no hook process runs for reads");
+  // No GUARD runs for reads: the deny rules do that work. The one Read hook (2.40.0, read-outline.mjs) saves context, guards nothing.
+  assert.ok(!pre.some((g) => g.matcher.split("|").includes("Read") && g.hooks.some((h) => /gate\.mjs/.test(h.command))), "no guard process runs for reads");
 });
 
 test("the shell guard uses the one shared list of key files: a private key file asks", () => {

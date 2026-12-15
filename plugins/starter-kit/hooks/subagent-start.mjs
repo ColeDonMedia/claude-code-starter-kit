@@ -9,6 +9,14 @@ import { switchedOff } from "../scripts/trust-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
 const SCRIPTS = fileURLToPath(new URL("../scripts", import.meta.url));
+// Said to the builder only, here and not in implementer.md: every turn re-reads the whole context, so these three habits are
+// what keep a long build cheap (measured over 37 builder runs: whole-file reads and one-command turns were the largest cost).
+const BUILDER =
+  " SPEND LESS, SAME WORK: (1) In a long file read the lines you need with offset and limit (the brief's pointers, Grep or" +
+  " `code-index.mjs --find <name>` give the lines); a long file opened whole is answered with its outline." +
+  " (2) Stage, commit and check in ONE command, naming the files: `git add <files> && git commit -m \"<message>\" && git status --short`;" +
+  " after a test run that must pass, chain it in front: `<test command> && git add <files> && git commit -m \"<message>\"`." +
+  " (3) Lookups that do not depend on each other go in one message, not one per turn.";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -34,7 +42,7 @@ process.stdout.write(
   JSON.stringify({
     hookSpecificOutput: {
       hookEventName: "SubagentStart",
-      additionalContext: `KIT SCRIPTS: ${SCRIPTS}. Wherever your instructions say \${CLAUDE_PLUGIN_ROOT}/scripts, this is that folder. If a script there is missing, say so and skip that step; never guess another path.`,
+      additionalContext: `KIT SCRIPTS: ${SCRIPTS}. Wherever your instructions say \${CLAUDE_PLUGIN_ROOT}/scripts, this is that folder. If a script there is missing, say so and skip that step; never guess another path.${input.agent_type === "starter-kit:implementer" ? BUILDER : ""}`,
     },
   }),
 );

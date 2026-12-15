@@ -269,6 +269,11 @@ checked before launch.
 goes straight back to the builder. With the project's test command it also lists the small mistakes no test noticed, which the challenger
 checks first. After the merge, `finish.mjs` runs the roadmap, gap, notes, schema and checkpoint checks in one command.
 
+**Less re-reading.** Everything an agent reads is read again on every later turn. So when the builder or the conductor opens a long file
+whole, `read-outline.mjs` answers with the file's outline (functions or headings, with their lines) and it reads the part it needs; a Read
+with a limit still returns everything. The builder's start note asks for one-command commits and grouped lookups. Reviewers are not
+steered: they must see all they judge. The flight report lists turns and largest context for each role.
+
 ### 5e. Fix rounds, and when to stop
 - BLOCKS findings go back to the **same builder** in the same folder.
 - The second look reads **only the fix**, and only the reviewers that objected re-check it. A fix touching a risky area also goes to the

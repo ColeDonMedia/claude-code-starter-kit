@@ -124,7 +124,8 @@ test("file guard: the kit's installed files, its plan markers and the pre-ship p
 
 // ---------- shell tools no hook watched ----------
 test("the Monitor tool and terminal tools are shell tools: hooks.json sends them to the guards, and the guards decide", () => {
-  const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse;
+  // The groups that run the guards (gate.mjs). A Read has one small script of its own since 2.40.0 (read-outline.mjs), no guard.
+  const pre = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PreToolUse.filter((g) => g.hooks.some((h) => /gate\.mjs/.test(h.command)));
   const matches = (name) => pre.some((h) => (/^[\w|, -]+$/.test(h.matcher) ? h.matcher.split("|").includes(name) : new RegExp(h.matcher).test(name)));
   for (const t of ["Bash", "PowerShell", "Monitor", "mcp__terminal__run_in_terminal", "mcp__other__run_in_terminal"]) assert.ok(matches(t), `${t} is not sent to the guards`);
   assert.ok(!matches("Read") && !matches("TodoWrite"), "the shell matcher must not catch other tools");
@@ -140,12 +141,12 @@ test("agents that use a deny-list also deny the Monitor tool, which runs shell c
   const research = readFileSync(join(HERE, "..", "agents", "researcher.md"), "utf8").split("---")[1];
   assert.equal(/^tools:(.*)$/m.exec(research)?.[1].trim(), "Read, Grep, Glob, WebSearch, WebFetch", "an allow-list: no terminal, browser, computer-use, Skill or SendMessage tools");
   assert.doesNotMatch(research, /^disallowedTools:/m);
+  // The UI reviewer had a deny-list naming Monitor, Agent and Task until 2.40.0; its allow-list must leave all three out.
   const ui = readFileSync(join(HERE, "..", "agents", "ui-reviewer.md"), "utf8").split("---")[1];
-  assert.match(/^disallowedTools:(.*)$/m.exec(ui)?.[1] ?? "", /\bTask\b/, "the deny-list names Task as well as Agent");
-  for (const n of ["ui-reviewer"]) {
-    const head = readFileSync(join(HERE, "..", "agents", `${n}.md`), "utf8").split("---")[1];
-    assert.match(/^disallowedTools:(.*)$/m.exec(head)?.[1] ?? "", /\bMonitor\b/, n);
-  }
+  assert.doesNotMatch(ui, /^disallowedTools:/m);
+  const uiTools = /^tools:(.*)$/m.exec(ui)?.[1] ?? "";
+  assert.ok(uiTools.trim(), "the UI reviewer must have an allow-list");
+  assert.doesNotMatch(uiTools, /\b(Monitor|Agent|Task|Write|Edit|MultiEdit|NotebookEdit|run_in_terminal)\b|mcp__(terminal|computer-use)/, "no tool that starts agents, writes files or runs a terminal outside Bash");
 });
 
 // ---------- off-switches need the owner's approval ----------

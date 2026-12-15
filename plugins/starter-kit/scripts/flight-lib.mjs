@@ -56,8 +56,10 @@ export function transcriptUsage(path) {
     return null;
   }
   if (!seen.size) return null;
-  const sum = { out: 0, inp: 0, cw: 0, cr: 0 };
+  // turns: how many messages it wrote; peak: the largest context any one of them read (what makes long runs dear).
+  const sum = { out: 0, inp: 0, cw: 0, cr: 0, turns: seen.size, peak: 0 };
   for (const u of seen.values()) {
+    sum.peak = Math.max(sum.peak, (count(u.input_tokens) ?? 0) + (count(u.cache_creation_input_tokens) ?? 0) + (count(u.cache_read_input_tokens) ?? 0));
     sum.out += count(u.output_tokens) ?? 0;
     sum.inp += count(u.input_tokens) ?? 0;
     sum.cw += count(u.cache_creation_input_tokens) ?? 0;
@@ -80,7 +82,7 @@ export function progName(command) {
 // Keep only harmless fields. Anything not on this list is dropped.
 export function sanitize(e) {
   const out = { t: e.t ?? new Date().toISOString() };
-  for (const k of ["ev", "tool", "skill", "agent", "prog", "src", "id", "sid", "stop", "item", "ask", "eff", "ran", "tok", "model", "miss", "ok", "bad", "lines", "kept", "rw", "res", "mt", "mk", "aid", "out", "inp", "cw", "cr"]) {
+  for (const k of ["ev", "tool", "skill", "agent", "prog", "src", "id", "sid", "stop", "item", "ask", "eff", "ran", "tok", "model", "miss", "ok", "bad", "lines", "kept", "rw", "res", "mt", "mk", "aid", "out", "inp", "cw", "cr", "turns", "peak"]) {
     if (e[k] !== undefined && e[k] !== null) out[k] = String(e[k]).replace(/[^\w:.\-/ ]/g, "").slice(0, 60);
   }
   return out;

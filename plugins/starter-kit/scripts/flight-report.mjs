@@ -93,6 +93,7 @@ export function modelUse(events) {
   // started in the background. Per model: tokens written, fresh input, and context re-read from the cache (the cheap part).
   const usage = {};
   const byRole = {};
+  const roles = {};
   for (const e of used.values()) {
     const m = e.ran || "unknown";
     const u = (usage[m] ??= { agents: 0, out: 0, inp: 0, cw: 0, cr: 0 });
@@ -100,12 +101,18 @@ export function modelUse(events) {
     for (const k of ["out", "inp", "cw", "cr"]) u[k] += Number(e[k]) || 0;
     const r = short(e.agent) || "unknown";
     byRole[r] = (byRole[r] ?? 0) + (Number(e.out) || 0);
+    // Turns and context per role (2.40.0): a long run re-reads its whole context every turn, so these two say where re-reading goes.
+    const x = (roles[r] ??= { runs: 0, turns: 0, peak: 0, cr: 0 });
+    x.runs++;
+    x.turns += Number(e.turns) || 0;
+    x.peak = Math.max(x.peak, Number(e.peak) || 0);
+    x.cr += Number(e.cr) || 0;
   }
   if (used.size) {
     for (const k of Object.keys(tokens)) delete tokens[k];
     for (const [m, u] of Object.entries(usage)) tokens[m] = u.out + u.inp + u.cw + u.cr;
   }
-  return { asked, tokens, usage, byRole, rounds: rounds.map((r) => Math.max(0, ...Object.values(r))), scout, misses, savings };
+  return { asked, tokens, usage, byRole, roles, rounds: rounds.map((r) => Math.max(0, ...Object.values(r))), scout, misses, savings };
 }
 
 // A build is stalled when the same roadmap item has been "next" at the start of `sessions` sessions in a row, or when one
@@ -150,6 +157,7 @@ export function report(events, { all = false } = {}) {
   if (Object.keys(m.usage).length) {
     lines.push(`Agent tokens by model (each agent's own record): ${Object.entries(m.usage).map(([k, u]) => `${k}: ${u.agents} agent(s), ${n(u.out)} written, ${n(u.inp + u.cw)} read new, ${n(u.cr)} re-read from cache`).join("; ")}`);
     lines.push(`Tokens written by role: ${Object.entries(m.byRole).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${n(v)}`).join(", ")}`);
+    lines.push(`Turns and context by role: ${Object.entries(m.roles).sort((a, b) => b[1].cr - a[1].cr).map(([k, x]) => `${k} ${x.runs} run(s), ${x.turns ? `${n(Math.round(x.turns / x.runs))} turns each, largest context ${n(x.peak)}` : "turns not recorded"}, re-read ${n(x.cr)}`).join("; ")}`);
   } else if (Object.keys(m.tokens).length) lines.push(`Agent tokens by model: ${Object.entries(m.tokens).map(([k, v]) => `${k} ${n(v)}`).join(", ")}`);
   if (m.rounds.length) lines.push(`Review rounds per build: ${m.rounds.join(", ")}`);
   if (m.scout.runs) lines.push(`Scout reports checked: ${m.scout.runs}; pointers ${m.scout.ok} good, ${m.scout.bad} wrong`);

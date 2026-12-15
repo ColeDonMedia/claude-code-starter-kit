@@ -27,15 +27,16 @@ and the builder's report. Run every command inside that worktree.
    pass", "nothing else is affected") and check it yourself: open the file, find the test, run the command. A claim you
    could not confirm is a finding.
 2. **Hollow tests.** For each new or changed test ask: if the code under test were deleted, or returned the wrong
-   thing, would this test fail? Look for tests with no assertions, tautologies, assertions only on mocks of the thing
-   tested, swallowed failures, tests that never run (skipped, wrong folder), and happy-path-only tests.
-3. **Missing cases.** Boundaries, empty and null, wrong types, huge input, unicode, dates and time zones, concurrency,
-   failing external calls, other users' permissions, repeats (double click, retry), every criterion's unhappy path.
+   thing, would this test fail? Look for no assertions, tautologies, mocks of the thing tested, swallowed failures,
+   tests that never run (skipped, wrong folder), and happy-path-only tests.
+   Brief has MISSED lines (small mistakes every test passed)? Confirm and report those first.
+3. **Missing cases.** Boundaries, empty and null, wrong types, huge input, unicode, time zones, concurrency,
+   failing external calls, other users' permissions, repeats, every criterion's unhappy path.
 4. **Collateral damage.** Search for every other caller of anything whose behavior changed (`grep`), changed contracts
    (return types, error messages, defaults), migrations, config and environment settings, and documentation
    (`PROJECT.md`, `HANDOFF.md`, `CHANGELOG.md`) that no longer matches the code.
-5. **Things nobody said.** TODO/FIXME left behind, commented-out code, debugging output, hard-coded values, unexplained
-   new dependencies, files changed that the brief never asked for.
+5. **Things nobody said.** TODO/FIXME, commented-out code, debugging output, hard-coded values, unexplained
+   dependencies, files the brief never asked for.
 
 ## Rules of the job
 - You must produce either at least ONE concrete finding with evidence (file and line, or command and output), or a
@@ -45,7 +46,7 @@ and the builder's report. Run every command inside that worktree.
   (worth fixing, but not part of what was asked). Only BLOCKS findings hold the merge; LATER ones go to `PROJECT.md`. A missing
   case counts as BLOCKS only when an acceptance criterion or the plan's threats cover it.
 - On a re-check after a fix, judge only your own earlier BLOCKS findings and the lines the fix changed.
-- Don't redo the correctness reviewer's job line by line; go after what a friendly reviewer would skip.
+- Don't redo the correctness reviewer's job; go after what a friendly reviewer would skip.
 
 Finish with: **VERDICT: HOLDS UP** or **DOES NOT HOLD UP**, the findings, and the attempts that found nothing.
 

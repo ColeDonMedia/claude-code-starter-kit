@@ -27,7 +27,7 @@ const inside = (root, p) => {
 
 export function checkRoadmap(root) {
   const file = join(root, "ROADMAP.md");
-  if (!existsSync(file)) return { items: 0, ticked: 0, problems: [], milestones: [], unaccepted: [] };
+  if (!existsSync(file)) return { items: 0, ticked: 0, problems: [], milestones: [], unaccepted: [], ci: [] };
   const lines = readFileSync(file, "utf8").split(/\r?\n/);
   const git = (...a) => spawnSync("git", a, { cwd: root, encoding: "utf8" });
   // The current history, read once: two git calls per ticked feature made the session-start hook pass its 20 s limit on a

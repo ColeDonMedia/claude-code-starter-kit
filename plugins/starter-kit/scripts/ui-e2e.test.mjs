@@ -37,7 +37,7 @@ test("the checkpoint catches every planted problem in a real browser and nothing
     const bad = judgeUi(records.filter((x) => (x.path ?? x.url ?? "").includes("/42")));
     const has = (list, c) => list.some((l) => l.endsWith(`[${c}]`));
     for (const c of ["way-back", "junk-text", "broken-image", "truncated-text", "list-no-search", "list-no-paging", "dialog-no-close", "dialog-too-tall", "page-error", "wrapped-label", "unnamed-control", "covered-control", "offscreen-control", "dialog-escape"]) assert.ok(has(bad.blocking, c), `missed ${c}:\n${bad.blocking.join("\n")}`);
-    for (const c of ["title", "tiny-text", "vague-label", "small-target", "table-no-sort", "left-numbers", "dialog-no-title", "duplicate-name", "dead-link", "console-error", "crowded-targets", "input-zoom"]) assert.ok(has(bad.later, c), `missed ${c}:\n${bad.later.join("\n")}`);
+    for (const c of ["title", "tiny-text", "vague-label", "small-target", "table-no-sort", "left-numbers", "dialog-no-title", "duplicate-name", "dead-link", "console-error", "crowded-targets", "input-zoom", "loud-buttons", "too-many-choices"]) assert.ok(has(bad.later, c), `missed ${c}:\n${bad.later.join("\n")}`);
     const goodRecs = records.filter((x) => (x.path ?? x.url ?? "").includes("/1042")).map((x) => ({ ...x }));
     assert.ok(goodRecs.length >= 4, "the good page was measured at both sizes, with its popup open, and Escape tried");
     const good = judgeUi([...goodRecs, ...goodRecs.map((x) => ({ ...x, data: "stress" }))]);

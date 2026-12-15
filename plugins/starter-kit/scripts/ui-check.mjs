@@ -68,7 +68,7 @@ const SYNONYMS = [["save", "save changes", "update", "apply", "submit"], ["delet
 export function judgeUi(records, config = { screens: [], exceptions: [], limits: {} }, { mode = "feature", projectTemplate = null } = {}) {
   const found = [];
   const add = (check, sev, rec, text) => found.push({ check, sev, path: rec?.path ?? "", where: rec ? `${rec.path ?? "?"} (${rec.size}) at "${rec.state}"` : "", text });
-  const limits = { fontSizes: 8, textColours: 10, ...config.limits };
+  const limits = { fontSizes: 8, textColours: 10, choices: 9, loudButtons: 2, ...config.limits };
   const states = records.filter((r) => !r.escape);
   const escapes = records.filter((r) => r.escape);
 
@@ -90,6 +90,8 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
     for (const t of r.tiny ?? []) add("tiny-text", "L", r, `text under 12 px: ${t}`);
     if ((r.fontSizes ?? []).length > limits.fontSizes) add("too-many-sizes", "L", r, `${r.fontSizes.length} different font sizes on one screen (${r.fontSizes.join(", ")} px); DESIGN.md's type scale should cover them`);
     if ((r.colourCount ?? 0) > limits.textColours) add("too-many-colours", "L", r, `${r.colourCount} different text colours on one screen; use DESIGN.md's colours`);
+    if ((r.loudButtons ?? []).length > limits.loudButtons) add("loud-buttons", "L", r, `${r.loudButtons.length} different buttons share the bright accent fill (${r.loudButtons.slice(0, 4).join(", ")}): only the main action should stand out`);
+    for (const g of r.groups ?? []) if (g.count > limits.choices) add("too-many-choices", "L", r, `${g.name} offers ${g.count} choices at once; group them under headings or put the rest behind "More"`);
     for (const v of r.vague ?? []) add("vague-label", "L", r, `button "${v}" doesn't say what it does ("Save invoice", "Delete report")`);
     for (const w of r.wrapped ?? []) add("wrapped-label", w.primary ? "B" : "L", r, `${w.primary ? "the main button" : "button"} "${w.text}" wraps onto two lines at ${r.viewport?.width ?? "?"} px: shorten it or let the button grow`);
     for (const t of r.truncated ?? []) add("truncated-text", t.essential ? "B" : "L", r, `"${t.text}" is cut off with no way to read the rest${t.essential ? " (a label, heading, button or message)" : ""}`);

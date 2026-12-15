@@ -1,12 +1,15 @@
 // Script-first gate before any review agent. The feature workflow used to launch the reviewer, challenger and others at once, so an
 // agent spent tokens finding what a script finds for free (a weakened test, a leftover debugger, a copied block, an open API route).
 // This runs the checks the changed files call for, with no model, and says whether to launch agents at all:
-//   node prereview.mjs --project <worktree> --base <main ref> [--json]
+//   node prereview.mjs --project <worktree> --base <main ref> [--test "<test command>"] [--json]
+//   With --test it also makes small deliberate mistakes in the changed lines (mutate.mjs) and lists the ones no test noticed: that is the
+//   challenger's starting list ("tests that could not fail"), so it checks those instead of searching. Never blocks; needs a git worktree.
 //   exit 0 nothing blocks (prints which agents to launch), 1 something blocks (fix first, launch no agent), 2 bad usage
 // A check that could not be measured (exit 2, for example no browser checkpoint yet) is listed, never silently passed.
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mutate } from "./mutate.mjs";
 import { RISKY } from "./model-route.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +47,7 @@ function changedFiles(project, base) {
   return r.status === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : null;
 }
 
-export function prereview(project, base) {
+export function prereview(project, base, { test = null, max = 20 } = {}) {
   const files = changedFiles(project, base);
   if (!files) return null;
   const results = plan(files).map((c) => {
@@ -53,12 +56,15 @@ export function prereview(project, base) {
     const lines = `${r.stdout}${r.stderr}`.split("\n").map((s) => s.trim()).filter(Boolean);
     return { name: c.name, status, settles: c.settles, detail: status === "ok" ? [] : lines.slice(0, 12) };
   });
+  const hasCode = files.some((f) => CODE.test(f) && !TEST.test(f));
+  const mutation = test && hasCode ? mutate({ project, test, base, max }) : undefined;
   return {
     files: files.length,
     results,
     blocking: results.filter((r) => r.status === "blocking").map((r) => r.name),
     unmeasured: results.filter((r) => r.status === "not measured").map((r) => r.name),
     launch: agentsFor(files),
+    ...(mutation ? { mutation } : {}),
   };
 }
 
@@ -67,9 +73,9 @@ function main() {
   const val = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
   const project = val("--project") && resolve(val("--project"));
   const base = val("--base");
-  const r = project && base ? prereview(project, base) : null;
+  const r = project && base ? prereview(project, base, { test: val("--test") }) : null;
   if (!r) {
-    console.error("usage: node prereview.mjs --project <worktree> --base <main ref> [--json]");
+    console.error("usage: node prereview.mjs --project <worktree> --base <main ref> [--test \"<test command>\"] [--json]");
     process.exitCode = 2;
     return;
   }
@@ -83,6 +89,12 @@ function main() {
       console.log(`Launch: ${r.launch.join(", ")}`);
       const ok = r.results.filter((c) => c.status === "ok").map((c) => c.settles);
       console.log(`Settled by scripts (tell each agent not to re-check): ${ok.join("; ") || "nothing"}.`);
+      if (r.mutation?.error) console.log(`Mutation test did not run: ${r.mutation.error}`);
+      else if (r.mutation) {
+        console.log(`Mutation test: tried ${r.mutation.tried}, tests caught ${r.mutation.killed}, missed ${r.mutation.survived.length}.`);
+        for (const m of r.mutation.survived) console.log(`MISSED ${m.file}:${m.line} (${m.change})  was: ${m.was}`);
+        if (r.mutation.survived.length) console.log("Give the MISSED lines to the challenger as its starting list: each is behaviour no test checks.");
+      }
       if (r.unmeasured.length) console.log(`Not measured (the agent must cover these): ${r.unmeasured.join(", ")}.`);
     }
   }

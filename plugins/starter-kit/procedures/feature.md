@@ -50,12 +50,13 @@ the WORKTREE path and its RED COMMIT (the failing tests, committed before any co
 step 2 — and give the CUT LIST and the RED COMMIT to the reviewer with the brief.
 
 ## 2. Review (subagents)
-**Scripts first.** Before any agent, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/prereview.mjs" --project <worktree> --base MAIN` (no tokens). It runs the
+**Scripts first.** Before any agent, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/prereview.mjs" --project <worktree> --base MAIN --test "<the project's test command, run once>"` (no tokens). It runs the
 checks the changed files call for (weakened tests, leftovers, committed keys, copied code, open routes, bad migrations, the measured UI parts). If it
 prints STOP, send those lines to the implementer and launch NO reviewer until it passes: an agent would only find them again at full price. When it
 prints `Launch:`, launch exactly those agents (it names `ui-reviewer` and `security-reviewer` by the changed files; the risk rules below still add
 `security-reviewer` for a `high-risk` feature), and put its "Settled by scripts" line in each brief so no agent re-checks what a script already
-settled; anything under "Not measured" the agent must cover itself. Run it again after every fix, before any re-review.
+settled; anything under "Not measured" the agent must cover itself. Its MISSED lines (small mistakes in the changed code that no test noticed) go
+to the `challenger` as its starting list: it checks those first and adds only what they do not show. Run it again after every fix, before any re-review.
 
 Launch the starter-kit `reviewer` agent, plus `ui-reviewer` in parallel if UI files changed, plus the
 `security-reviewer` agent (range mode, on `git diff MAIN...BRANCH`) right now — not only at ship time — whenever the
@@ -160,6 +161,11 @@ Done is something you can show, not something you say. Before reporting or ticki
   something went wrong. End with the line `node "${CLAUDE_PLUGIN_ROOT}/scripts/status.mjs" --project . --line` prints after the
   records commit, word for word: progress against the approved scope.
 - If anything stopped early, say exactly where the work is (branch and worktree path) so nothing is lost.
+- **Script tail.** After the ROADMAP tick and the records commit, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/finish.mjs" --project . --feature <its F-id, or its name> --before <MAIN's commit before the merge>`
+  once. It runs the cleanup, `roadmap-check`, `milestone-gaps`, `notes-graph`, the `SCHEMA.md` and package-guides refreshes (only when migrations or
+  `package.json` changed), the checkpoint test and the status line, and prints only what needs you. ATTENTION lines are fixed as described above
+  (a DROPPED criterion is still NEEDS OWNER). CHECKPOINT DUE means do the Checkpoint step below. Quote its PROGRESS line word for word. Do not run
+  those commands one by one.
 - **Checkpoint.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.mjs" --project .`. If one is due (every 3 merged features), stop building and
   re-verify everything first: the full test suite, `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/scripts/drift-check.mjs"`, and the approved plan in `PROJECT.md`
   read against what was really built (anything missing, changed or added without agreement). Fix what you can, report the rest in plain

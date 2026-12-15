@@ -265,6 +265,10 @@ All of these read the change in parallel, each in its own fresh context, running
 else's data or account. Only those go back to the builder. LATER findings are written under "Harden before launch" in `PROJECT.md` and
 checked before launch.
 
+**Scripts first.** Before any reviewer starts, `prereview.mjs` runs the script checks the changed files call for (no model). A blocking one
+goes straight back to the builder. With the project's test command it also lists the small mistakes no test noticed, which the challenger
+checks first. After the merge, `finish.mjs` runs the roadmap, gap, notes, schema and checkpoint checks in one command.
+
 ### 5e. Fix rounds, and when to stop
 - BLOCKS findings go back to the **same builder** in the same folder.
 - The second look reads **only the fix**, and only the reviewers that objected re-check it. A fix touching a risky area also goes to the

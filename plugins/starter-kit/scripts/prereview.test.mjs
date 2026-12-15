@@ -77,3 +77,29 @@ test("a clean change passes and names the agents to launch and what the scripts 
 test("bad usage exits 2", () => {
   assert.equal(spawnSync(process.execPath, [CLI], { encoding: "utf8" }).status, 2);
 });
+
+test("with --test, the mutation results go to the challenger: a line no test checks is listed, and it never blocks", () => {
+  const d = repo();
+  const wt = mkdtempSync(join(tmpdir(), "prereview-wt-"));
+  try {
+    git(d, "checkout", "-q", "main");
+    rmSync(wt, { recursive: true, force: true });
+    git(d, "worktree", "add", "-q", "-b", "feat2", wt, "main");
+    writeFileSync(join(wt, "src", "sub.js"), "export const sub = (a, b) => a - b;\n");
+    git(wt, "add", "-A");
+    git(wt, "commit", "-q", "-m", "add sub, untested");
+    const r = spawnSync(process.execPath, [CLI, "--project", wt, "--base", "main", "--test", "node --test tests/sum.test.js", "--json"], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.ok(j.mutation.survived.length >= 1, JSON.stringify(j.mutation));
+    assert.equal(j.mutation.survived[0].file, "src/sub.js");
+    const t = spawnSync(process.execPath, [CLI, "--project", wt, "--base", "main", "--test", "node --test tests/sum.test.js"], { encoding: "utf8" });
+    assert.match(t.stdout, /MISSED src\/sub\.js/);
+    assert.match(t.stdout, /challenger/i);
+    assert.equal(JSON.parse(run(d, "--json").stdout).mutation, undefined);
+  } finally {
+    git(d, "worktree", "remove", "--force", wt);
+    rmSync(d, { recursive: true, force: true });
+    rmSync(wt, { recursive: true, force: true });
+  }
+});

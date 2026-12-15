@@ -198,3 +198,17 @@ test("the nine UX laws that make an app feel polished each have a checklist ques
   const laws = ["Jakob", "Hick", "Fitts", "Von Restorff", "Doherty", "Miller", "Goal-gradient", "Aesthetic-usability", "Peak-end"];
   for (const law of laws) assert.ok(ALL.some((it) => it.q.includes(law)), `no checklist question names ${law}'s law`);
 });
+
+test("two UX-law items are measured: several equally loud buttons (Von Restorff) and too many choices in one group (Hick, Miller)", () => {
+  const item = (id) => ALL.find((i) => i.id === id);
+  assert.deepEqual(item("screen.accent").measured, ["loud-buttons"]);
+  assert.deepEqual(item("screen.choices").measured, ["too-many-choices"]);
+  const quiet = judgeUi(ok({ loudButtons: ["Save"], groups: [{ name: "nav Main", count: 6 }] }));
+  assert.deepEqual([quiet.blocking, quiet.later], [[], []]);
+  const r = judgeUi(ok({ loudButtons: ["Save", "Export", "Share", "Invite"], groups: [{ name: "nav Main", count: 14 }] }));
+  assert.deepEqual(r.blocking, []);
+  assert.ok(r.later.some((l) => l.includes("[loud-buttons]") && l.includes("4")), r.later.join("\n"));
+  assert.ok(r.later.some((l) => l.includes("[too-many-choices]") && l.includes("nav Main") && l.includes("14")), r.later.join("\n"));
+  const lim = judgeUi(ok({ groups: [{ name: "nav Main", count: 14 }] }), { screens: [], exceptions: [], limits: { choices: 15 } });
+  assert.ok(!lim.later.some((l) => l.includes("[too-many-choices]")), "the plan's own limit is used");
+});

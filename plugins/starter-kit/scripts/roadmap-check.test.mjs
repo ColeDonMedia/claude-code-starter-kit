@@ -131,7 +131,7 @@ test("a sibling folder that merely starts with the project's name is outside the
 test("no ROADMAP.md means nothing to check; unticked items need no proof", () => {
   const r = repo();
   try {
-    assert.deepEqual(checkRoadmap(r.dir), { items: 0, ticked: 0, problems: [], milestones: [], unaccepted: [] });
+    assert.deepEqual(checkRoadmap(r.dir), { items: 0, ticked: 0, problems: [], milestones: [], unaccepted: [], ci: [] });
     r.put("ROADMAP.md", "- [ ] Later — someday\n  - [ ] a thing\n");
     assert.deepEqual(checkRoadmap(r.dir).problems, []);
   } finally {
@@ -285,4 +285,13 @@ test("git is asked once for the whole history, not twice per ticked feature (ses
     rmSync(trace, { force: true });
     r.cleanup();
   }
+});
+
+test("the command does not crash in a project that has no ROADMAP.md", () => {
+  const r = repo();
+  try {
+    const out = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "roadmap-check.mjs"), "--project", r.dir], { encoding: "utf8" });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /No ROADMAP.md items to check/);
+  } finally { r.cleanup(); }
 });

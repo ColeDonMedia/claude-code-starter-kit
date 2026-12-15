@@ -225,6 +225,25 @@ function measurePage() {
     }
   }
 
+  // The bright accent on only the main action, and not too many choices in one group (Von Restorff, Hick, Miller).
+  const loudSet = new Set();
+  for (const b of buttons) {
+    if (b.disabled || b.closest(REPEAT)) continue;
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(getComputedStyle(b).backgroundColor);
+    if (!m || (m[4] !== undefined && Number(m[4]) < 0.9)) continue;
+    const [rr, gg, bb] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
+    const mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb), light = (mx + mn) / 2;
+    const sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * light - 1));
+    if (sat > 0.45 && light > 0.2 && light < 0.8) loudSet.add((b.getAttribute("aria-label") || b.textContent || b.value || "button").trim().replace(/\s+/g, " ").slice(0, 30));
+  }
+  const loudButtons = [...loudSet].slice(0, 8);
+  const groups = [];
+  for (const g of scope.querySelectorAll('nav,[role=menu],[role=menubar],[role=toolbar],[role=tablist],[role=radiogroup],[role=listbox],fieldset')) {
+    if (!visible(g)) continue;
+    const count = all.filter((c) => g.contains(c)).length;
+    if (count >= 8) groups.push({ name: `${g.getAttribute("aria-label") || g.tagName.toLowerCase()}`.slice(0, 30), count });
+  }
+
   // Two controls doing the same job, links to nowhere, vague labels, disabled with no reason.
   const norm = (s) => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim();
   const hrefOf = (el) => {
@@ -406,6 +425,8 @@ function measurePage() {
     offscreen: cap(offscreen),
     small: cap(small, 15),
     crowded,
+    loudButtons,
+    groups: groups.slice(0, 6),
     duplicates: cap(duplicates),
     sameTarget: cap(sameTarget, 6),
     deadLinks,

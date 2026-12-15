@@ -4,6 +4,24 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.39.0] — 2026-12-15
+Owner: "Do all" to three proposals for moving more work from agents to scripts. Failing tests first for each.
+- **New `scripts/finish.mjs`: the conductor's mechanical tail in one command.** After the merge and the ROADMAP tick it runs the
+  cleanup, `roadmap-check`, `milestone-gaps`, `notes-graph`, the `SCHEMA.md` and package-guides refreshes (only when migrations or
+  `package.json` changed since `--before`), the checkpoint test and the status line, and prints only what needs a decision (ATTENTION,
+  CHECKPOINT DUE, the PROGRESS line). The agent keeps the judgment: DECISIONS lines, the plain-words summary, DROPPED / SKIPPED gaps.
+  `procedures/feature.md` step 4 now calls it instead of about eight separate turns. Found by its own test: `roadmap-check` crashed in a
+  project with no `ROADMAP.md` (it lacked the `ci` list); fixed, with a test.
+- **The challenger starts from mutation results.** `prereview.mjs --test "<cmd>"` makes small deliberate mistakes in the changed lines
+  (`mutate.mjs`, in the worktree) and lists the ones every test still passed (MISSED). Those go to the challenger as its starting list;
+  it confirms them and looks only for hollow tests a script cannot see. It never blocks, and the challenger is not removed or downgraded.
+- **Two more UX-law items are measured, not judged by eye.** `screen.accent` is measured as `loud-buttons` (more than two different
+  buttons with the bright accent fill; repeated row buttons ignored) and `screen.choices` as `too-many-choices` (a menu, toolbar, tab list
+  or option group with more than 9 choices; `limits.choices` / `limits.loudButtons` in the plan override). Both "later". Proven in a real
+  browser on the planted-problem page (caught) and the good page (no false alarm).
+- Not done: `states.instant` (Doherty, time to the first visible change after a tap) still needs a tap, which the page-measuring checkpoint
+  does not do; it stays judged by eye.
+
 ## [2.38.0] — 2026-12-14
 Owner: "Can we get the testing to run primarily on python scripts instead of using tokens". Measured first on a real project's flight
 log: of about 815K tokens written, the review agents wrote about 450K (red-team 92K, user-tester 92K, security-reviewer 84K,

@@ -133,9 +133,8 @@ Done is something you can show, not something you say. Before reporting or ticki
   - `ROADMAP.md`: tick the feature as `- [x] <name> — <goal> (merged <short id>)`, tick each criterion and add
     `→ test: <file>::<test name>` (or `→ manual: <how it was checked by hand>` for things a test can't show, such as how a screen looks, or
     `→ ci: .github/workflows/<file>::<job>` for what this computer cannot run, such as a container build; the job must exist).
-    Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-check.mjs" --project .` and fix anything it reports; it checks the commit and tests are real.
-    Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gaps.mjs" --project . --feature <its F-id, or its name>`, which compares the
-    feature with the roadmap the owner approved. DROPPED (an approved criterion gone or reworded) with no owner decision in
+    The Script tail below checks that the commit and tests are real (`roadmap-check`: fix anything it reports) and compares the
+    feature with the roadmap the owner approved (`milestone-gaps`). A result of DROPPED (an approved criterion gone or reworded) with no owner decision in
     `DECISIONS.md`: put the approved wording back, unticked, untick the feature, and stop with NEEDS OWNER asking whether to build it
     now or drop it. SKIPPED, SHARED or MANUAL: treat each as a review finding. Either fix it (a new implementer on a new branch from
     MAIN with the gap list, the reviewers that apply on that fix only, merge, then tick) or, when it is not a real gap (one test that
@@ -147,18 +146,18 @@ Done is something you can show, not something you say. Before reporting or ticki
   - `DECISIONS.md`: one new line per decision made (`- <date> — <decision> {#D-nnn}, because <reason>; rejected: <alternative>`), with the next
     number from `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project . --next-id D`. Append only; it is what later sessions read first, so keep each
     line short. If a decision replaces an earlier one, add `status: superseded by [[D-nnn]]` to the OLD line (or `status: reversed`), then
-    run `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` and update every note it lists as still relying on it. In `ROADMAP.md` and `PROJECT.md`, point at
+    the Script tail lists every note still relying on it (`notes-graph`); update each. In `ROADMAP.md` and `PROJECT.md`, point at
     decisions with `[[D-nnn]]` and give features and areas their own `{#F-nnn}` / `{#A-name}` anchors, so a change shows what depends on it.
-  - `SCHEMA.md`, when migrations changed: `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project . --write` (the one-page picture of the database).
-  - `.claude/rules/package-guides.md`, when `package.json` changed (the first recipe setup included): `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .`
-    (the guides the installed packages ship for agents, read as documentation).
+  - `SCHEMA.md`, when migrations changed: the Script tail refreshes it (the one-page picture of the database); commit it.
+  - `.claude/rules/package-guides.md`, when `package.json` changed (the first recipe setup included): the Script tail runs `node "${CLAUDE_PLUGIN_ROOT}/scripts/package-guides.mjs" --write --project .` for you; commit the file
+    (the guides the installed packages ship for agents, read as documentation); commit it.
   - `HANDOFF.md`: rewrite it for the next session, and set its `Covers-through:` line to the newest code commit
     (`git log -1 --format=%H -- . ':(exclude)*.md' ':(exclude).claude'`).
   Write only what is true. If something was not verified, say so in "Failed or not verified" instead of leaving it out.
 - If `ROADMAP.md` lists this feature, tick its box as described above and commit that.
 - Tell the user in plain words, a few lines at most (a conductor puts this in its report): what now works, how to see it for
   themselves (you start it; they get an address to open or something to click, never a command to type), and anything the reviewer flagged that was left as-is. No git details unless
-  something went wrong. End with the line `node "${CLAUDE_PLUGIN_ROOT}/scripts/status.mjs" --project . --line` prints after the
+  something went wrong. End with the PROGRESS line the Script tail prints after the
   records commit, word for word: progress against the approved scope.
 - If anything stopped early, say exactly where the work is (branch and worktree path) so nothing is lost.
 - **Script tail.** After the ROADMAP tick and the records commit, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/finish.mjs" --project . --feature <its F-id, or its name> --before <MAIN's commit before the merge>`

@@ -241,7 +241,7 @@ function measurePage() {
   for (const g of scope.querySelectorAll('nav,[role=menu],[role=menubar],[role=toolbar],[role=tablist],[role=radiogroup],[role=listbox],fieldset')) {
     if (!visible(g)) continue;
     const count = all.filter((c) => g.contains(c)).length;
-    if (count >= 8) groups.push({ name: `${g.getAttribute("aria-label") || g.tagName.toLowerCase()}`.slice(0, 30), count });
+    if (count >= 5) groups.push({ name: `${g.getAttribute("aria-label") || g.tagName.toLowerCase()}`.slice(0, 30), count });
   }
 
   // Two controls doing the same job, links to nowhere, vague labels, disabled with no reason.
@@ -426,7 +426,7 @@ function measurePage() {
     small: cap(small, 15),
     crowded,
     loudButtons,
-    groups: groups.slice(0, 6),
+    groups: groups.sort((a, b) => b.count - a.count).slice(0, 6),
     duplicates: cap(duplicates),
     sameTarget: cap(sameTarget, 6),
     deadLinks,

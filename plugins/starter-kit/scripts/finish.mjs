@@ -21,7 +21,7 @@ export function plan(files, feature) {
   if (feature) steps.push({ name: "gaps", script: "milestone-gaps.mjs", args: ["--feature", feature], bad: "attention" });
   steps.push({ name: "notes", script: "notes-graph.mjs", args: [], bad: "attention" });
   if (files.some((f) => MIGRATION.test(f))) steps.push({ name: "schema", script: "schema-map.mjs", args: ["--write"], bad: "info" });
-  if (files.includes("package.json")) steps.push({ name: "guides", script: "package-guides.mjs", args: ["--write"], bad: "info" });
+  if (files.some((f) => /(^|\/)package\.json$/.test(f))) steps.push({ name: "guides", script: "package-guides.mjs", args: ["--write"], bad: "info" });
   steps.push({ name: "checkpoint", script: "checkpoint.mjs", args: [], bad: "due" });
   steps.push({ name: "status", script: "status.mjs", args: ["--line"], bad: "info" });
   return steps;

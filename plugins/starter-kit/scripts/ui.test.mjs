@@ -209,6 +209,8 @@ test("two UX-law items are measured: several equally loud buttons (Von Restorff)
   assert.deepEqual(r.blocking, []);
   assert.ok(r.later.some((l) => l.includes("[loud-buttons]") && l.includes("4")), r.later.join("\n"));
   assert.ok(r.later.some((l) => l.includes("[too-many-choices]") && l.includes("nav Main") && l.includes("14")), r.later.join("\n"));
+  const edge = (n) => judgeUi(ok({ groups: [{ name: "menu", count: n }] })).later.some((l) => l.includes("[too-many-choices]"));
+  assert.deepEqual([edge(9), edge(10)], [false, true]);
   const lim = judgeUi(ok({ groups: [{ name: "nav Main", count: 14 }] }), { screens: [], exceptions: [], limits: { choices: 15 } });
   assert.ok(!lim.later.some((l) => l.includes("[too-many-choices]")), "the plan's own limit is used");
 });

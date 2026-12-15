@@ -26,6 +26,7 @@ test("plan: always the checks; schema and package guides only when their files c
   assert.ok(names([], "F-001").includes("gaps"));
   assert.ok(names(["db/migrations/001.sql"], null).includes("schema"));
   assert.ok(names(["package.json"], null).includes("guides"));
+  assert.ok(names(["apps/web/package.json"], null).includes("guides"));
   assert.ok(!names(["src/a.js"], null).includes("schema"));
 });
 

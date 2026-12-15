@@ -401,10 +401,28 @@ test("each agent's turns and largest context are recorded, and the report shows 
     const use = readLog(s.dir).filter((e) => e.ev === "use");
     assert.deepEqual([use[0].turns, use[0].peak], ["3", "9102"]);
     const a = analyze(readLog(s.dir));
-    assert.deepEqual(a.models.roles.implementer, { runs: 2, turns: 4, peak: 20102, cr: 35000 });
+    assert.deepEqual(a.models.roles.implementer, { runs: 2, turns: 4, peak: 20102, cr: 35000, cold: 0, gaps: 0 });
     assert.match(report(readLog(s.dir)), /Turns and context by role: implementer 2 run\(s\), 2 turns each, largest context 20,102, re-read 35,000/);
     // a log line written before 2.40.0 has no turns: the role is still listed, its turns shown as not recorded
     assert.match(report([{ ev: "use", aid: "old", agent: "starter-kit:reviewer", ran: "claude-sonnet-5-5", out: "5", cr: "70" }]), /reviewer 1 run\(s\), turns not recorded/);
+  } finally {
+    s.done();
+  }
+});
+
+test("context written again after a pause longer than the cache lasts is recorded per agent and shown per role (2.41.0)", () => {
+  const s = sandbox();
+  try {
+    const msg = (id, at, cw, cr) => JSON.stringify({ type: "assistant", timestamp: new Date(Date.UTC(2026, 0, 1, 10, at)).toISOString(), message: { id, model: "claude-sonnet-5-5", usage: { input_tokens: 1, cache_creation_input_tokens: cw, cache_read_input_tokens: cr, output_tokens: 5 }, content: [] } });
+    const t = join(s.dir, "b1.jsonl");
+    // minute 0, 2 (warm), 20 (cold: 90,000 written again), 21 (warm), 40 (cold: 60,000); the run ends holding 60,000 + 500 + 1
+    writeFileSync(t, [msg("m1", 0, 9000, 0), msg("m2", 2, 300, 9000), msg("m3", 20, 90000, 0), msg("m4", 21, 400, 90000), msg("m5", 40, 60000, 500)].join("\n"));
+    fire(s.dir, s.logs, { hook_event_name: "SubagentStop", agent_type: "starter-kit:conductor", agent_id: "c1", agent_transcript_path: t });
+    const use = readLog(s.dir).filter((e) => e.ev === "use");
+    assert.deepEqual([use[0].cold, use[0].gaps, use[0].end], ["150000", "2", "60501"]);
+    assert.match(report(readLog(s.dir)), /Written again after a pause of over 5 minutes \(the cache had expired\): conductor 150,000 in 2 pause\(s\)/);
+    // nothing to say when no agent paused, or for log lines from before 2.41.0
+    assert.doesNotMatch(report([{ ev: "use", aid: "old", agent: "starter-kit:reviewer", ran: "claude-sonnet-5-5", out: "5", cr: "70" }]), /Written again after a pause/);
   } finally {
     s.done();
   }

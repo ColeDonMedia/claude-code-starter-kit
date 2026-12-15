@@ -55,7 +55,7 @@ else if (ev === "SubagentStop") {
   // fires again later with bigger totals; the report keeps the last line per agent.
   const u = typeof input.agent_transcript_path === "string" ? transcriptUsage(input.agent_transcript_path) : null;
   if (!u) process.exit(0);
-  Object.assign(e, { ev: "use", agent: input.agent_type, aid: input.agent_id, ran: u.model, out: u.out, inp: u.inp, cw: u.cw, cr: u.cr, turns: u.turns, peak: u.peak });
+  Object.assign(e, { ev: "use", agent: input.agent_type, aid: input.agent_id, ran: u.model, out: u.out, inp: u.inp, cw: u.cw, cr: u.cr, turns: u.turns, peak: u.peak, cold: u.cold, gaps: u.gaps, end: u.end });
 }
 else if (ev === "PostCompact") Object.assign(e, { ev: "compact", src: input.trigger === "manual" ? "manual" : "auto" });
 else if (ev === "PostToolUseFailure") {

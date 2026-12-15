@@ -82,10 +82,11 @@ collected for the records (step 4) and never start a round. The red team attacks
 Tell the UI reviewer which look this is (first, second, third ...).
 
 If a reviewer says CHANGES REQUESTED:
-- Send the findings to the SAME implementer (message it with its agent ID) so it keeps working in its
-  existing worktree. Do not launch a fresh implementer: that would create a second, empty worktree.
-- If the original implementer can't be resumed, launch a new one and tell it to ignore the worktree it
-  was given, and instead work in the existing WORKTREE path on the existing BRANCH, naming that path in every command the same way.
+- Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/fix-round.mjs" --project .` and do what it prints. RESUME: send the findings to the SAME
+  implementer (message it with its agent ID) so it keeps working in its existing worktree. FRESH BUILDER: the first one holds too
+  much context to wake cheaply, so launch a new implementer with the brief it prints, every `<PASTE …>` filled in word for word.
+- Never launch an implementer for a fix without that brief: it would work in a second, empty worktree. If the original can't be
+  resumed, launch a new one the same way: the existing WORKTREE path on the existing BRANCH, named in every command.
 - Then review again, but only the fix, and only by the reviewers that objected, each launched with the model `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
   --mode recheck` prints: give each `git diff <the commit it reviewed>..BRANCH`
   and its own earlier findings, to confirm each is resolved and that the fix broke nothing that depends on it. A reviewer that

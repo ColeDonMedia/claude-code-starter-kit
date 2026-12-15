@@ -4,6 +4,36 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.41.0] — 2026-12-15
+Owner: "Any other ways to save tokens?", then "Do all" to five ideas. Each was measured first on the same project history (291 agent
+runs, 14,493 turns). One was built, two were measured and dropped, and the measuring found something bigger than any of them.
+- **Found: the cache expires in the middle of builds.** An agent's prompt cache lasts five minutes. 43% of everything written to the
+  cache (32.7M of 76.5M tokens) was written by a turn that came after a longer pause, which means the whole context was sent again
+  at full price. Builders: 119 pauses, 14.4M tokens. Conductors: 99 pauses (92 of them while waiting for an agent), 9.2M tokens.
+- **A fix round starts a fresh builder when the first one is large and cold** (new `scripts/fix-round.mjs`, named in
+  `procedures/feature.md`). 41 times a builder was woken after review holding a median 145,000 tokens, none of it cached any more,
+  and then ran a median 46 more turns at that size. The script reads the build state and the log and prints RESUME or FRESH BUILDER.
+  FRESH needs both: the builder ended with 80,000 tokens or more, and it stopped five minutes ago or longer. Then the conductor
+  launches a new builder in the SAME worktree and branch with a brief the script prints: the commits and files that exist, that
+  dependencies are installed, and marked places for every finding in full and for the first builder's hand-back. A smaller builder,
+  a still-warm one, or one whose size was not recorded is woken exactly as before. This is the "split long builder runs" idea, put at
+  the one point where the measurement shows the cost and where the procedure already knew how to start a second builder. Splitting a
+  run between writing the tests and making them pass was NOT built: there is no pause there, so it would add a second setup for no measured gain.
+- **`flight-report.mjs` shows the pauses.** Each agent's log line now carries `cold` (tokens written after a pause of over five
+  minutes), `gaps` (how many pauses) and `end` (the context it finished with); the report adds "Written again after a pause of over
+  5 minutes" per role.
+- Measured and not built: **trimming git output.** A builder's `git diff` averages 693 tokens and 4 of 71 passed 2,000; all builder git
+  output in the whole history is about 160,000 tokens, well under 1% of what builders read.
+- Measured and not built: **refusing a second read of an unchanged file.** 29 such reads in the whole history, 233,000 tokens, and
+  203,000 of those were 7 long files that the 2.40.0 outline now answers. The 30,000 left are not worth a refused Read, which costs a
+  turn of its own. The earlier figure of 587,000 counted re-reads after an edit, which are needed.
+- Not built: **more conductor steps as scripts.** Its file reads are about 9,000 tokens a run; 2.38.0 and 2.39.0 are still unmeasured.
+- Not changed: **a one-hour cache.** Claude Code has a setting for it (`subagentPromptCacheTtl`, and `cacheTtl` per agent). Writes cost
+  more with it, and on these numbers it would cost the builder more than it saves and help the conductor only slightly. Owner's choice.
+- Side effect to know: a fresh builder counts as a builder launch, so the "launched 4 times for one item" stall note can now appear at
+  the third fix round, which is also where the stop rule (`worth-it.mjs`) starts.
+- Not verified: no real build has run on 2.41.0 (or 2.38.0 to 2.40.0). The fresh-builder brief has not been tried on a live fix round.
+
 ## [2.40.0] — 2026-12-15
 Owner: "find other ways to save tokens without sacrificing quality", then "do all" to four measured savings. Measured first, over one
 project's whole history (291 agent runs): the builder is 55% of all context re-reading (about 167 turns a run, context growing from

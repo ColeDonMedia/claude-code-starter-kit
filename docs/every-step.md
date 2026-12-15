@@ -269,6 +269,14 @@ checked before launch.
 goes straight back to the builder. With the project's test command it also lists the small mistakes no test noticed, which the challenger
 checks first. After the merge, `finish.mjs` runs the roadmap, gap, notes, schema and checkpoint checks in one command.
 
+**A fresh builder for a fix, when the first is large.** An agent's cache lasts five minutes. A review takes longer, so a builder woken
+with the findings is sent its whole context again at full price and carries it through every step of the fix. Before a fix round the
+conductor runs `fix-round.mjs`. It prints RESUME (wake the same builder: it is small, still cached, or its size is unknown) or FRESH
+BUILDER (it ended with 80,000 tokens or more and stopped five minutes ago or longer). For FRESH it prints the brief: the worktree and
+branch to work in, the commits and files that exist, and marked places where the conductor pastes every finding and the first
+builder's hand-back. The work stays in one worktree either way. The build report (`flight-report.mjs`) shows per role how much was
+written again after a pause.
+
 **Less re-reading.** Everything an agent reads is read again on every later turn. So when the builder or the conductor opens a long file
 whole, `read-outline.mjs` answers with the file's outline (functions or headings, with their lines) and it reads the part it needs; a Read
 with a limit still returns everything. The builder's start note asks for one-command commits and grouped lookups. Reviewers are not

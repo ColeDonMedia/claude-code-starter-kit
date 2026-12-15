@@ -102,11 +102,13 @@ export function modelUse(events) {
     const r = short(e.agent) || "unknown";
     byRole[r] = (byRole[r] ?? 0) + (Number(e.out) || 0);
     // Turns and context per role (2.40.0): a long run re-reads its whole context every turn, so these two say where re-reading goes.
-    const x = (roles[r] ??= { runs: 0, turns: 0, peak: 0, cr: 0 });
+    const x = (roles[r] ??= { runs: 0, turns: 0, peak: 0, cr: 0, cold: 0, gaps: 0 });
     x.runs++;
     x.turns += Number(e.turns) || 0;
     x.peak = Math.max(x.peak, Number(e.peak) || 0);
     x.cr += Number(e.cr) || 0;
+    x.cold += Number(e.cold) || 0;
+    x.gaps += Number(e.gaps) || 0;
   }
   if (used.size) {
     for (const k of Object.keys(tokens)) delete tokens[k];
@@ -158,6 +160,8 @@ export function report(events, { all = false } = {}) {
     lines.push(`Agent tokens by model (each agent's own record): ${Object.entries(m.usage).map(([k, u]) => `${k}: ${u.agents} agent(s), ${n(u.out)} written, ${n(u.inp + u.cw)} read new, ${n(u.cr)} re-read from cache`).join("; ")}`);
     lines.push(`Tokens written by role: ${Object.entries(m.byRole).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${n(v)}`).join(", ")}`);
     lines.push(`Turns and context by role: ${Object.entries(m.roles).sort((a, b) => b[1].cr - a[1].cr).map(([k, x]) => `${k} ${x.runs} run(s), ${x.turns ? `${n(Math.round(x.turns / x.runs))} turns each, largest context ${n(x.peak)}` : "turns not recorded"}, re-read ${n(x.cr)}`).join("; ")}`);
+    const cold = Object.entries(m.roles).filter(([, x]) => x.gaps > 0).sort((a, b) => b[1].cold - a[1].cold);
+    if (cold.length) lines.push(`Written again after a pause of over 5 minutes (the cache had expired): ${cold.map(([k, x]) => `${k} ${n(x.cold)} in ${x.gaps} pause(s)`).join("; ")}`);
   } else if (Object.keys(m.tokens).length) lines.push(`Agent tokens by model: ${Object.entries(m.tokens).map(([k, v]) => `${k} ${n(v)}`).join(", ")}`);
   if (m.rounds.length) lines.push(`Review rounds per build: ${m.rounds.join(", ")}`);
   if (m.scout.runs) lines.push(`Scout reports checked: ${m.scout.runs}; pointers ${m.scout.ok} good, ${m.scout.bad} wrong`);

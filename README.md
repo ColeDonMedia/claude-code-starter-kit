@@ -48,6 +48,10 @@
   changed lines and hands the ones no test noticed to the challenger as its starting list. After the merge, `finish.mjs` runs the
   bookkeeping checks (roadmap truth, gaps against the approved plan, notes, schema, the checkpoint test) in one go and prints only what needs
   a decision.
+- **A fix does not wake a huge, cold builder.** An agent's cache lasts five minutes, and a review takes longer. So after a failed review
+  a script checks the builder that built the feature: if it ended with 80,000 tokens of context or more, a fresh builder fixes the findings
+  in the same folder and branch, from a written brief (what exists, every finding in full, what the first builder handed back). A small
+  builder is woken as before. Measured on one project: 43% of all cache writing was context sent again after such a pause.
 - **Less re-reading, same work.** An agent re-reads its whole context on every turn, so what it reads early is paid for many times.
   Measured over one project's whole history, the builder did 55% of all re-reading and every reviewer together about 18%, so the
   savings are on the builder and nothing was taken from the reviews. A long file (20 KB or more) that the builder or conductor opens

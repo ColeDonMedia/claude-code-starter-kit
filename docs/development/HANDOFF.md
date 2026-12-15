@@ -3,26 +3,26 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.37.0 (2026-12-14)
+## State at version 2.38.0 (2026-12-14)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  23 hook scripts (`gate.mjs` runs the rest), 89 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
+  23 hook scripts (`gate.mjs` runs the rest), 90 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 pushed the same way.
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 and 2.38.0 pushed the same way.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
+- 2.38.0: `prereview.mjs` runs script checks before any review agent (feature.md step 2); STOP = fix first. Node, not Python (reason in
+  CHANGELOG). Tested on temp repos only. Reviewer/challenger NOT skipped for low-risk items: a possible next saving, owner's call.
 - 2.37.0: the UI checklist names the nine UX laws (7 new "later" items; owner's pasted post, its audit prompt was not included).
   Judged by eye only; no real review has used them yet.
 - 2.36.0: `connectors.mjs` switches off the owner's unused connectors per milestone (`Connectors:` line in ROADMAP; writes
   `disabledMcpServers` in `~/.claude.json`, backup `.kit-backup`), `(agent)` ones get an inline-http agent; spec and accept run it.
   Stop check skips `.claude/` config except kit.json. TL-4/TL-5 not done (plan, "Lean loading").
-- 2.35.0: `section.mjs` (a record's headings with line ranges; one section by title); feature workflow and the CLAUDE.md
-  template read one section, not the whole file.
-- 2.34.5: a real new chat's start hook hit the 20 s limit (roadmap-check: 2 git calls per ticked feature) and the kit never
-  started; now one history read, limit 60 s. 2.34.4: resume sends a short "still on" line; accept says start a new chat.
+- 2.35.0: `section.mjs` reads one section of a record. 2.34.5: start hook hit its 20 s limit (roadmap-check git calls); now 60 s.
+  2.34.4: resume sends a short "still on" line; accept says start a new chat.
 - 2.34.3 and older: see CHANGELOG (2.34.3 init asks "how involved"; 2.34.2 secret guard skips public-key names; 2.34.0 recipe `game-3d` and game cards; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).

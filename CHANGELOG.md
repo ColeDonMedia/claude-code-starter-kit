@@ -4,6 +4,20 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.38.0] — 2026-12-14
+Owner: "Can we get the testing to run primarily on python scripts instead of using tokens". Measured first on a real project's flight
+log: of about 815K tokens written, the review agents wrote about 450K (red-team 92K, user-tester 92K, security-reviewer 84K,
+challenger 71K, reviewer 66K, ui-reviewer 47K), and the feature workflow launched them all before any script had run. Failing tests
+first (`prereview.test.mjs`). Kept in Node, not Python: every helper is `.mjs`, Node is always present where Claude Code runs and
+Python is not.
+- **New `scripts/prereview.mjs`: scripts first, agents second.** Runs, with no model, the checks the changed files call for
+  (`test-guard`, `lean-check`, `secret-scan`, `dup-check`, `api-check`, `migration-check`, `access-check`, `ui-check`, `a11y-check`,
+  `icon-check`). A blocking check prints STOP (exit 1): the builder fixes it and no reviewer is launched. Otherwise it prints which
+  agents to launch (reviewer and challenger always; `ui-reviewer` and `security-reviewer` by the changed files) and a "Settled by
+  scripts" line for each brief. A check that could not be measured is listed, never passed. `procedures/feature.md` step 2 runs it
+  before the reviewers and again after every fix. `model-route.mjs` now exports its `RISKY` list so both use one definition.
+- Not changed: no agent was removed or downgraded; the saving is review rounds an agent would have spent on what a script finds.
+
 ## [2.37.0] — 2026-12-14
 Owner pasted a post on nine UX laws that make an app feel premium ("Continue"); its audit prompt was not in the paste, so the nine
 laws were taken as written. Failing test first (`ui.test.mjs`: every law is named by a checklist question).

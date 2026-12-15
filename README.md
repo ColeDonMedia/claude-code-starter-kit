@@ -41,6 +41,10 @@
   duplicate or wrapping buttons: measured in a real browser and checked by eye. The checklist also asks the nine UX laws that make
   an app feel premium: one main action, a bright colour only on it, big buttons near the thumb, a response within 0.4 seconds, short
   menus and forms with a progress bar, the familiar layout, a finishing design pass, and an ending that shows what you got.
+- **Scripts check first, agents second.** Before any review agent starts, `prereview.mjs` runs the checks the changed files call for
+  (weakened tests, leftovers, committed keys, copied code, open routes, bad migrations, the measured UI parts) with no model. If one
+  blocks, the builder fixes it first and no reviewer is paid for finding it again. The scripts are Node, not Python, because Node is
+  always there when Claude Code is and Python is not.
 - **Builds screens that look finished.** One design system with a dark theme, one icon set, every state of every control, and a
   check for the tells of a generic AI-built page.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is

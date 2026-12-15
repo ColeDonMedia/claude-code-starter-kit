@@ -50,6 +50,13 @@ the WORKTREE path and its RED COMMIT (the failing tests, committed before any co
 step 2 — and give the CUT LIST and the RED COMMIT to the reviewer with the brief.
 
 ## 2. Review (subagents)
+**Scripts first.** Before any agent, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/prereview.mjs" --project <worktree> --base MAIN` (no tokens). It runs the
+checks the changed files call for (weakened tests, leftovers, committed keys, copied code, open routes, bad migrations, the measured UI parts). If it
+prints STOP, send those lines to the implementer and launch NO reviewer until it passes: an agent would only find them again at full price. When it
+prints `Launch:`, launch exactly those agents (it names `ui-reviewer` and `security-reviewer` by the changed files; the risk rules below still add
+`security-reviewer` for a `high-risk` feature), and put its "Settled by scripts" line in each brief so no agent re-checks what a script already
+settled; anything under "Not measured" the agent must cover itself. Run it again after every fix, before any re-review.
+
 Launch the starter-kit `reviewer` agent, plus `ui-reviewer` in parallel if UI files changed, plus the
 `security-reviewer` agent (range mode, on `git diff MAIN...BRANCH`) right now — not only at ship time — whenever the
 feature is tagged `high-risk` in ROADMAP.md or its diff touches sign-in or sessions, permissions or roles,

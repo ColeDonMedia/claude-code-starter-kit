@@ -24,7 +24,7 @@ export const RIGORS = ["prototype", "product", "critical"];
 export const REACH = 10; // a file with this many dependents makes a change far-reaching
 export const SCOUT_FILES = 150; // above this many source files, a scout's pointers beat searching from scratch
 // Areas where a mistake costs real money, data or trust (the same list as feature.md step 2).
-const RISKY = /\b(sign[- ]?in|sign[- ]?up|log[- ]?in|auth\w*|sessions?|passwords?|permissions?|roles?|admin|payments?|billing|checkout|subscriptions?|stripe|square|paypal|invoices?|refunds?|uploads?|migrations?|database rules?|row[- ]level|secrets?|api keys?|access tokens?|environment (settings|variables)|cors|personal data|privacy|gdpr|children)\b/i;
+export const RISKY = /\b(sign[- ]?in|sign[- ]?up|log[- ]?in|auth\w*|sessions?|passwords?|permissions?|roles?|admin|payments?|billing|checkout|subscriptions?|stripe|square|paypal|invoices?|refunds?|uploads?|migrations?|database rules?|row[- ]level|secrets?|api keys?|access tokens?|environment (settings|variables)|cors|personal data|privacy|gdpr|children)\b/i;
 
 // The decision itself: a pure function of the facts, so it can be tested case by case.
 export function route(f) {

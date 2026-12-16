@@ -68,6 +68,14 @@
   role, so a later build shows whether this worked. It has not been measured on a real build yet.
 - **Builds screens that look finished.** One design system with a dark theme, one icon set, every state of every control, and a
   check for the tells of a generic AI-built page.
+- **Talks in your language, and builds apps in many.** Add `{ "language": "es" }` to `.claude/kit.json` and Claude talks to
+  you in Spanish, or any of 37 languages ([settings](docs/settings.md)); `/init` sets it when you write in another language. For an
+  app in several languages, planning asks which ones and whether any is written right to left, a pattern card keeps the words out of
+  the code, and the screen checks measure each page's language and direction, a right-to-left run, and a pseudo-locale run that lists
+  every word that skipped translation ([how](docs/design-and-accessibility.md#apps-in-more-than-one-language)).
+- **Knows the major programming languages' tools.** JavaScript and TypeScript, Python, Rust, Go, Ruby, PHP, C#, Dart and Flutter
+  installs are checked against their own registries, lockfiles of those and of Java and Elixir are scanned for known flaws, tests
+  run after each edit for Vitest, Jest, pytest, Go, RSpec, PHPUnit and Dart, and publishing a library is held until the pre-ship scan passes.
 - **Reviews in proportion.** Only problems that break what you agreed, or let a stranger in, hold a feature back; the rest is
   listed to fix before launch.
 - **Can run without you watching.** With one setting you approve once ([hands-off](docs/settings.md#hands-off)), the kit
@@ -454,7 +462,7 @@ How models are picked: [which model does what](docs/how-it-works.md#which-model-
 | Safety guard | Commands that wipe drives or history, in Bash and PowerShell; asks before risky ones, and before deleting code, moving it out of the project or overwriting a code file |
 | Snapshots | Before every risky command, the work as it is (unsaved files included), a copy of a local database file and a dump of a local Postgres or MySQL database are saved on your computer, so a wrong "yes" can be undone |
 | Secret guard | Keys, `.env` files and your private terms leaving in a commit, push or deploy |
-| Package guard | Installing packages that don't exist (invented names attackers register) |
+| Package guard | Installing packages that don't exist (invented names attackers register), checked against npm, PyPI, crates.io, RubyGems, the Go proxy, Packagist, NuGet and pub.dev |
 | Push gate | Pushes and deploys before the pre-ship scan passes for that exact commit |
 | Database guard | Connecting to any database that isn't on your computer |
 | Model check | A review started on a weaker model than its job needs |

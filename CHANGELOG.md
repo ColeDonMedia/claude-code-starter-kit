@@ -4,6 +4,25 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.47.0] — 2026-12-16
+Owner: "do the pseudo local run next" and "has the github readme been updated to include all the new items and languages?" (it had not).
+- **Pseudo-locale run.** `scripts/pseudo-locale.mjs --from en.json --to en-XA.json` makes a fake language from the app's JSON
+  catalog (i18next, FormatJS, vue-i18n, next-intl, Flutter ARB): every letter accented, vowels doubled (about 40% longer), each string
+  in brackets, with placeholders, tags and ICU plural/select syntax kept exactly. Run the screen tests in it with `UI_DATA=pseudo` and
+  the checkpoint lists every visible label, heading, control, placeholder and tab title still in plain letters: text that never went
+  through the catalog (`untranslated`, Later; the user's own data can show up there, so it does not block).
+- **Right-to-left run.** With `UI_DATA=rtl` each checkpoint lays the page out right to left, measures, then puts it back, and lists
+  text still aligned to a physical left or right (`physical-align`). Needs nothing from the app.
+- **Asked for only when the plan has the languages:** `.claude/ui.json` may list `"languages"`; with two or more, a missing
+  pseudo run is a Later line, and with a right-to-left one, a missing right-to-left run (real Arabic pages measured count too).
+  An English-only app is never asked (tested). The checkpoint template is v3, so older copies are reported as old.
+- **Tried in a real browser this time** (the built-in browser pane, Chromium), on a test page around the template's own
+  `measurePage`: language and direction read correctly (2.46.0's fields, untried until now); the right-to-left run found the one
+  heading set to `text-align: left`; the pseudo run listed the plain heading, button, placeholder and tab title and skipped the
+  accented ones and the body text. Not tried: the Playwright side (`checkpoint()` setting and restoring `dir`) and a real app.
+- **README:** a section on the `language` setting and apps in several languages, one on the programming languages' tools, and the
+  package guard's eight registries. `docs/design-and-accessibility.md` has a new "Apps in more than one language" section.
+
 ## [2.46.0] — 2026-12-16
 Last of three for "support all major languages": apps built in several human languages.
 - **Planning asks which languages** the app is for (default: the owner's own) and whether any is written right to left; the gap

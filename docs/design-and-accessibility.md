@@ -79,6 +79,19 @@ paging? Do two buttons do the same job? Does any button label wrap onto two line
 is measured in a real browser at every state and answered by eye by the UI reviewer, using the 141 UX rules above for the details.
 How it works: [Quality, the UI checklist](quality.md#the-ui-checklist).
 
+## Apps in more than one language
+
+| Piece | What it does |
+|---|---|
+| Planning | Asks which languages the app is for and whether any is written right to left; the gap check has a Languages line. |
+| `cards/i18n.md` | Handed to the builder when a feature talks about translation or several languages: text in catalogs, plurals and formats from the library, `<html lang dir>`, start/end instead of left/right, a font for every script. |
+| Every screen | The checkpoint records the page's language and direction. No `lang` is for later; a right-to-left language laid out left to right blocks. |
+| `UI_DATA=rtl` | Runs the screen tests with each page laid out right to left and lists text still pinned to the left or right. |
+| `UI_DATA=pseudo` | `scripts/pseudo-locale.mjs` turns the app's JSON catalog into a fake, accented and 40% longer language (en-XA). Run in it, the check lists every visible label still in plain English: text that never went through the catalog. The screenshots show where longer words break the layout. |
+
+Both runs are asked for only when `.claude/ui.json` lists more than one language (and a right-to-left one, for the second).
+The pseudo-locale needs the app's own translation setup to switch to it; the kit makes the catalog, the app loads it.
+
 ## Accessibility (WCAG 2.2 AA)
 
 | Piece | What it does |

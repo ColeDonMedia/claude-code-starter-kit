@@ -1,4 +1,4 @@
-// ui-checkpoint v2
+// ui-checkpoint v3
 // The starter kit's UI checkpoint for Playwright tests. Copied into e2e/ by the kit; don't edit it (the kit replaces it when a
 // newer version exists). In a browser test, import `test` and `expect` from here instead of @playwright/test, and call
 //   await checkpoint(page, testInfo, "empty list")
@@ -9,11 +9,14 @@
 // .claude/ui-results/<size>/<test>--<state>.json. `node <starter-kit>/scripts/ui-check.mjs --project .` judges them.
 // With a popup open, also call `await checkEscape(page, testInfo, "<state>")` last: it presses Escape and records whether it closed.
 // Run the same tests a second time with stress data (UI_DATA=stress, see STRESS below) so long names and big lists are seen.
+// An app in more than one language: run them once with UI_DATA=rtl (each checkpoint lays the page out right to left, then puts it
+// back) when one language is written right to left, and once in the pseudo-locale with UI_DATA=pseudo (the app switched to the
+// en-XA catalog made by the kit's pseudo-locale.mjs), which lists the words that never went through translation.
 import { test as base, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-export const UI_CHECKPOINT_VERSION = 2;
+export const UI_CHECKPOINT_VERSION = 3;
 export { expect };
 
 // Values for the stress run: put them in the app's test data (a seed or fixture) when UI_DATA=stress.
@@ -59,8 +62,16 @@ export async function checkpoint(page, testInfo, state, { fullPage = true } = {}
   const shots = join(".claude", "screens", basename(testInfo.file).replace(/\.(spec|test)\.[jt]sx?$/, ""));
   mkdirSync(shots, { recursive: true });
   const screenshot = join(shots, `${slug(state)}-${size}.png`).replace(/\\/g, "/");
+  const mode = process.env.UI_DATA || "normal";
+  const dirBefore = mode === "rtl" ? await page.evaluate(() => {
+    const h = document.documentElement;
+    const was = h.getAttribute("dir");
+    h.setAttribute("dir", "rtl");
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(was))));
+  }) : undefined;
   await page.screenshot({ path: screenshot, fullPage }).catch(() => {});
-  const measured = await page.evaluate(measurePage);
+  const measured = await page.evaluate(measurePage, mode);
+  if (mode === "rtl") await page.evaluate((was) => (was === null ? document.documentElement.removeAttribute("dir") : document.documentElement.setAttribute("dir", was)), dirBefore);
   let axe = null;
   if (process.env.UI_AXE !== "0") {
     try {
@@ -88,7 +99,7 @@ export async function checkEscape(page, testInfo, state) {
 }
 
 // Runs inside the page. Self-contained: no outside variables.
-function measurePage() {
+function measurePage(mode = "normal") {
   const cap = (a, n = 12) => a.slice(0, n);
   const W = innerWidth;
   const H = innerHeight;
@@ -408,6 +419,30 @@ function measurePage() {
   const hasParentLink = parents.some((p) => links.includes(p));
   const hasBackControl = [...document.querySelectorAll(CTRL)].filter(visible).some((el) => /^(back|cancel|close|done|return|all \w+)\b|back to|^[←‹<]/i.test(nameOf(el).trim())) || !!document.querySelector('nav[aria-label*="breadcrumb" i]');
 
+  // The language runs. Right to left: text blocks whose alignment is still a physical left or right. Pseudo-locale: the visible
+  // labels, headings and controls still in plain letters, so never taken from the catalog.
+  const physicalAlign = [];
+  const untranslated = [];
+  if (getComputedStyle(document.documentElement).direction === "rtl") {
+    for (const el of document.body.querySelectorAll("*")) {
+      if (physicalAlign.length >= 8) break;
+      const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+      if (!own || !visible(el) || el.closest("code,pre")) continue;
+      if (/^(left|right|-webkit-left|-webkit-right)$/.test(getComputedStyle(el).textAlign)) physicalAlign.push(textOf(el).slice(0, 40));
+    }
+  }
+  if (mode === "pseudo") {
+    const PSEUDO = /[àƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÀƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ]/;
+    const chrome = [...document.querySelectorAll(CTRL + ",label,legend,h1,h2,h3,h4,h5,h6,th,[role=heading],nav a,[placeholder],[aria-label]")].filter(visible);
+    for (const el of chrome) {
+      if (untranslated.length >= 12) break;
+      for (const t of [textOf(el), el.getAttribute("placeholder") ?? "", el.getAttribute("aria-label") ?? ""]) {
+        if (/[A-Za-z]{3,}/.test(t) && !PSEUDO.test(t) && !untranslated.includes(t.slice(0, 40))) untranslated.push(t.slice(0, 40));
+      }
+    }
+    if (document.title && !PSEUDO.test(document.title) && /[A-Za-z]{3,}/.test(document.title)) untranslated.push(`(tab title) ${document.title.slice(0, 30)}`);
+  }
+
   const meta = {
     favicon: !!document.querySelector('link[rel~="icon"]'),
     description: !!document.querySelector('meta[name="description"]')?.content,
@@ -422,6 +457,8 @@ function measurePage() {
     title: document.title.trim(),
     lang: (document.documentElement.getAttribute("lang") || "").trim(),
     dir: getComputedStyle(document.documentElement).direction,
+    physicalAlign,
+    untranslated: untranslated.slice(0, 12),
     meta,
     wrapped: cap(wrapped),
     truncated: cap(truncated),

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ALL, LAUNCH, PARTS, PARTS_FOR_KIND, SWEEP } from "./ui-checklist.mjs";
-import { judgeUi, matchPath } from "./ui-check.mjs";
+import { judgeUi, loadConfig, matchPath } from "./ui-check.mjs";
 import { loadLibrary } from "./style-library.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -75,6 +75,40 @@ test("the page says its language, and a right-to-left one is laid out right to l
   assert.deepEqual(checks({}), [], "a record from before this check is not judged on it");
   assert.ok(lines({ lang: "ar", dir: "ltr" }).some(([s, l]) => s === "B" && l.endsWith("[direction]")), "a wrong direction blocks");
   assert.ok(lines({ lang: "", dir: "ltr" }).every(([s, l]) => !l.endsWith("[lang]") || s === "L"), "a missing lang is for later");
+});
+
+test("the language runs: a forced right-to-left run and a pseudo-locale run, asked for only when the plan has those languages", () => {
+  const cfg = (languages) => ({ screens: [], exceptions: [], limits: {}, languages });
+  const all = (r) => [...r.blocking.map((l) => ["B", l]), ...r.later.map((l) => ["L", l])];
+  const has = (r, c) => all(r).filter(([, l]) => l.endsWith(`[${c}]`));
+  const withStress = (o = {}) => [...ok(o), { ...base, data: "stress" }];
+  // An English-only app is never asked for either run.
+  for (const c of ["no-pseudo-run", "no-rtl-run"]) assert.equal(has(judgeUi(withStress()), c).length, 0, c);
+  assert.equal(has(judgeUi(withStress(), cfg(["en"])), "no-pseudo-run").length, 0);
+  // Two languages: the pseudo run is asked for (for later, not blocking); an Arabic one adds the right-to-left run.
+  const two = judgeUi(withStress(), cfg(["en", "de"]));
+  assert.deepEqual(has(two, "no-pseudo-run").map(([s]) => s), ["L"]);
+  assert.equal(has(two, "no-rtl-run").length, 0);
+  assert.deepEqual(has(judgeUi(withStress(), cfg(["en", "ar-EG"])), "no-rtl-run").map(([s]) => s), ["L"]);
+  // Done: a record from each run, or real Arabic pages measured, settles them.
+  const done = judgeUi([...withStress(), { ...base, data: "pseudo" }, { ...base, data: "rtl", dir: "rtl" }], cfg(["en", "ar"]));
+  assert.equal(has(done, "no-pseudo-run").length + has(done, "no-rtl-run").length, 0);
+  assert.equal(has(judgeUi([...withStress(), { ...base, lang: "ar", dir: "rtl" }], cfg(["en", "ar"])), "no-rtl-run").length, 0);
+  // What the runs find: text pinned left or right in a right-to-left layout, and words that skipped the catalog.
+  const found = judgeUi(withStress({ physicalAlign: ["Total due"], untranslated: ["Save draft"] }));
+  assert.ok(has(found, "physical-align").length && has(found, "untranslated").length);
+  assert.ok(all(found).some(([, l]) => l.includes("Save draft")), "the untranslated words are named");
+});
+
+test("ui.json may list the plan's languages; anything but a list of codes is ignored", () => {
+  const dir = mkdtempSync(join(tmpdir(), "uicfg-"));
+  mkdirSync(join(dir, ".claude"));
+  const write = (o) => writeFileSync(join(dir, ".claude", "ui.json"), JSON.stringify(o));
+  write({ languages: ["en", "ar", 5] });
+  assert.deepEqual(loadConfig(dir).languages, ["en", "ar"]);
+  write({ languages: "en,ar" });
+  assert.deepEqual(loadConfig(dir).languages, []);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("each measured problem lands where the checklist says", () => {
@@ -144,6 +178,8 @@ test("an old copy of the checkpoint is noted", () => {
   assert.deepEqual(judgeUi(ok(), undefined, { projectTemplate: TEMPLATE }).later, []);
   // v2 records the page's lang and direction: a project still on v1 never would, so it must be told to update.
   assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v1\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v1 copy is old");
+  // v3 adds the right-to-left and pseudo-locale runs.
+  assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v2\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v2 copy is old");
 });
 
 // The template is about 24,000 characters: copied by the script, it never passes through a model (which could also change it).

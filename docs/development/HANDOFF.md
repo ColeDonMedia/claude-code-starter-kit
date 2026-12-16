@@ -3,19 +3,19 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.46.0 (2026-12-16)
+## State at version 2.47.0 (2026-12-16)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
-  24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 95 helper scripts, 13 pattern cards, 6 stack recipes, vetted data in `library/`.
+  24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 96 helper scripts, 13 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push").
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 NOT pushed.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
-- 2.44.0-2.46.0 (LG-1/2/3): other programming languages (registry lookups tried live; runners, audits only in tests); `language`
-  setting (closed list, untried live); i18n card, lang/direction measured (untried in a browser); pseudo-locale run open.
+- 2.44.0-2.47.0 (LG-1/2/3): programming languages' tools (registries tried live, runners only in tests); `language` setting (untried
+  live); i18n card; lang/dir, RTL and pseudo-locale runs (in-page code tried in the browser pane; Playwright side and a real app not).
 - 2.43.0: builder `autoCompactWindow: 200000`; `[M]` = Sonnet builder unless risky/far-reaching; conductor Sonnet unless critical;
   flight report counts a conductor/builder launch as the feature workflow. WATCH: fix rounds on `[M]`, builder compactions. Needs Claude Code 2.1.296+.
 - 2.42.0: untagged item = Sonnet builder; medium effort for conductor, user tester, re-checks; conductor cache 1h; `related-note.mjs`,

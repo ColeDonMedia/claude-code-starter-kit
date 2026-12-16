@@ -1131,6 +1131,6 @@ Three meanings, three releases. Order by harm: a package the guard never checks 
   `starter-kit:managed`) as they are. DECIDE FIRST: the value comes from a project file and goes into Claude's instructions, so
   under the SECURITY RULE it is either approved on this computer (trust-lib) or limited to a fixed list of language codes.
   The guards' own prompts and direct-output scripts stay English.
-- [x] **LG-3, apps in many languages (2.46.0):** DONE except the pseudo-locale run (open). spec asks which languages and whether any is right-to-left; DESIGN.md fonts per
+- [x] **LG-3, apps in many languages (2.46.0):** DONE; the pseudo-locale and right-to-left runs came in 2.47.0. spec asks which languages and whether any is right-to-left; DESIGN.md fonts per
   script; an `i18n` pattern card; UI checklist items; `lang`/`dir` measured by the UI checkpoint and a pseudo-locale run;
   reviewer, user tester and accept check a second language. Advisory scripts for hard-coded strings and catalog keys, maybe.

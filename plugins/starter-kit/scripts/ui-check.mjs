@@ -49,7 +49,8 @@ export function loadResults(root) {
 export function loadConfig(root) {
   try {
     const c = JSON.parse(read(join(root, ".claude", "ui.json")) ?? "{}");
-    return { screens: Array.isArray(c.screens) ? c.screens : [], exceptions: Array.isArray(c.exceptions) ? c.exceptions : [], limits: c.limits ?? {} };
+    const languages = Array.isArray(c.languages) ? c.languages.filter((l) => typeof l === "string") : [];
+    return { screens: Array.isArray(c.screens) ? c.screens : [], exceptions: Array.isArray(c.exceptions) ? c.exceptions : [], limits: c.limits ?? {}, languages };
   } catch {
     return { screens: [], exceptions: [], limits: {}, broken: true };
   }
@@ -78,6 +79,8 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
     // Only records that measured it (older checkpoints wrote no lang) are judged on the page's language and direction.
     if (r.lang === "") add("lang", "L", r, "the page doesn't say its language (<html lang>): screen readers and translators guess, and dates and plurals can't follow it");
     if (isRtl(r.lang) && r.dir !== "rtl") add("direction", "B", r, `the page is in a right-to-left language (${r.lang}) but laid out left to right: set dir="rtl" on <html> and use start/end, not left/right`);
+    if (r.physicalAlign?.length) add("physical-align", "L", r, `in a right-to-left layout, text stays pinned to one side ("${r.physicalAlign.slice(0, 3).join('", "')}"): use text-align start/end, not left/right`);
+    if (r.untranslated?.length) add("untranslated", "L", r, `words that never went through the translation catalog (plain in the pseudo-locale): "${r.untranslated.slice(0, 5).join('", "')}" (fine if it is the user's own data)`);
     const wb = r.wayBack ?? {};
     if (wb.depth >= 2 && !wb.hasParentLink && !wb.hasBackControl) add("way-back", "B", r, "an inner page with no visible way back or up (no link to the page above, no Back, no breadcrumb)");
     for (const d of r.duplicates ?? []) add("duplicate-name", "L", r, `${d.count} controls are named "${d.name}"${d.sameTarget ? " and do the same thing" : ""}: keep one, or name each for what it does`);
@@ -144,6 +147,10 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
   if (orders.size > 1) add("button-order", "L", null, "popups put Cancel and the main button in different orders on different screens: pick one order");
 
   if (states.length && !states.some((r) => r.data === "stress")) add("no-stress-run", "B", null, "no state was measured with stress data (UI_DATA=stress: long names, an unbroken long word, 0, 1 and 300 items, a huge number)");
+  // The language runs are asked for only when .claude/ui.json lists the plan's languages: an English-only app needs neither.
+  const languages = config.languages ?? [];
+  if (states.length && languages.length > 1 && !states.some((r) => r.data === "pseudo")) add("no-pseudo-run", "L", null, "the plan has more than one language but no screen was measured in the pseudo-locale (scripts/pseudo-locale.mjs makes it from the catalog; then UI_DATA=pseudo)");
+  if (states.length && languages.some(isRtl) && !states.some((r) => r.data === "rtl" || isRtl(r.lang))) add("no-rtl-run", "L", null, "the plan has a right-to-left language but no screen was measured right to left (run the screen tests with UI_DATA=rtl)");
   const sizes = new Set(states.map((r) => r.size));
   if (states.length && sizes.size < 2) add("one-size", "L", null, `only measured at one size (${[...sizes][0]}): run the phone and desktop projects`);
   if (projectTemplate !== null && versionOf(projectTemplate) < versionOf(read(KIT_TEMPLATE))) add("old-checkpoint", "L", null, "e2e/ui-checkpoint.js is older than the kit's copy: replace it with `ui-check.mjs --install --project .`");

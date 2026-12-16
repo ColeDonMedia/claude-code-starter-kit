@@ -3,7 +3,9 @@ name: conductor
 description: "Runs one roadmap item's whole build in its own fresh context (builder, reviewers, merge, proof, records) and returns a short result, so the main conversation stays small. Used by /starter-kit:feature."
 tools: Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage
 model: sonnet
-effort: high
+effort: medium
+experimental:
+  cacheTtl: 1h
 maxTurns: 200
 ---
 

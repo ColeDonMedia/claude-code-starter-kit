@@ -87,7 +87,7 @@ If a reviewer says CHANGES REQUESTED:
   much context to wake cheaply, so launch a new implementer with the brief it prints, every `<PASTE …>` filled in word for word.
 - Never launch an implementer for a fix without that brief: it would work in a second, empty worktree. If the original can't be
   resumed, launch a new one the same way: the existing WORKTREE path on the existing BRANCH, named in every command.
-- Then review again, but only the fix, and only by the reviewers that objected, each launched with the model `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
+- Then review again, but only the fix, and only by the reviewers that objected, each launched with the model and effort `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
   --mode recheck` prints: give each `git diff <the commit it reviewed>..BRANCH`
   and its own earlier findings, to confirm each is resolved and that the fix broke nothing that depends on it. A reviewer that
   approved is not re-run, except that a fix touching a risky area (the list above) also goes to the security reviewer, and a fix

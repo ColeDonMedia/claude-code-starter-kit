@@ -88,7 +88,20 @@ test("the builder's start note names the range rule and the one-command commit; 
     assert.match(builder, /offset and limit/);
     assert.match(builder, /git add <files> && git commit -m/);
     assert.doesNotMatch(builder, /git add -A|git add \./, "never stage everything");
-    assert.ok(builder.split(/\s+/).length <= 150, "the note is read by every builder: keep it short");
+    assert.ok(builder.split(/\s+/).length <= 300, "the note is read by every builder: keep it short");
+    assert.match(builder, /never `cat`, `sed -n`, `head` or `grep` in the shell/);
+    assert.match(builder, /No heredocs/);
+    assert.match(builder, /Before you hand back, read your own diff/);
+    assert.match(builder, /SHORT REPORT/);
+    assert.doesNotMatch(builder, /FEWER TURNS|TESTS ONCE/, "the builder's own list already covers lookups, and it does not review");
+    for (const judge of ["reviewer", "challenger", "security-reviewer", "ui-reviewer"]) {
+      const n = note(`starter-kit:${judge}`);
+      assert.match(n, /FEWER TURNS/, judge);
+      assert.match(n, /SHORT REPORT/, judge);
+      assert.match(n, /test-once\.mjs" --project <worktree> -- <test command>/, judge);
+      assert.ok(n.split(/\s+/).length <= 170, `${judge}: keep it short`);
+    }
+    for (const quiet of ["scout", "researcher", "conductor"]) assert.doesNotMatch(note(`starter-kit:${quiet}`), /FEWER TURNS|SHORT REPORT|TESTS ONCE/, quiet);
     assert.doesNotMatch(note("starter-kit:reviewer"), /git add/);
   } finally {
     p.done();

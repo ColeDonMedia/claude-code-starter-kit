@@ -17,6 +17,7 @@ import { isTrusted, switchedOff } from "../scripts/trust-lib.mjs";
 import { remoteDbHosts } from "../scripts/db-lib.mjs";
 import { runLimited } from "../scripts/run-limited.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
+import { relatedNote } from "../scripts/related-note.mjs";
 
 const done = () => process.exit(0);
 
@@ -164,5 +165,6 @@ if (/is not recognized as an internal or external command|: command not found|No
 }
 
 const tail = output.trimEnd().split("\n").slice(-30).join("\n");
-process.stderr.write(`Related tests failed after editing ${file} (expected during TDD's RED step):\n$ ${cmd}\n${tail}\n`);
+// The same failure again, to the same agent, is one line (scripts/related-note.mjs).
+process.stderr.write(relatedNote(root, { session: String(input.session_id ?? ""), agent: String(input.agent_id ?? "") }, { file, cmd, tail }));
 process.exit(2);

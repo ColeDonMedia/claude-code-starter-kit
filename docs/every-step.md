@@ -269,6 +269,18 @@ checked before launch.
 goes straight back to the builder. With the project's test command it also lists the small mistakes no test noticed, which the challenger
 checks first. After the merge, `finish.mjs` runs the roadmap, gap, notes, schema and checkpoint checks in one command.
 
+**Which model and how much effort.** `model-route.mjs` decides both before every launch. The builder gets the strong model for an
+item tagged `[M]` or `[L]`, a risky area, a file many others depend on, or a third attempt; an item with no size tag alone does not
+(before 2.42.0 it did, and four of five builder turns ran on the strong model). The conductor and the user tester start at medium
+effort, as does the re-check of a fix. First reviews, the builder and critical projects stay at high effort. The conductor keeps
+its cache for an hour, because it spends most of its time waiting for other agents.
+
+**Said once, run once.** When related tests fail after an edit the builder sees the output in full the first time; while the same
+failure repeats it sees one line, and a different failure is shown in full again. Review agents run a full suite through
+`test-once.mjs`, which runs it once per commit and afterwards prints that run's real result, marked as reused; unsaved changes,
+a new commit or `--fresh` run it again. Each agent's start note carries the habits that save turns: read with the file tools,
+put independent lookups in one message, no heredocs in the worktree, a short hand-back report. At planning, `[L]` items are split.
+
 **A fresh builder for a fix, when the first is large.** An agent's cache lasts five minutes. A review takes longer, so a builder woken
 with the findings is sent its whole context again at full price and carries it through every step of the fix. Before a fix round the
 conductor runs `fix-round.mjs`. It prints RESUME (wake the same builder: it is small, still cached, or its size is unknown) or FRESH

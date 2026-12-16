@@ -148,7 +148,9 @@ this file, and the ui-reviewer scores each screen against it. The accessibility 
 - **How we'll know it worked** — two or three measurable goals tied to why the user wants this ("20 bookings in the
   first month", "a visitor can finish signing up in under a minute"). Ask what success looks like if they haven't said.
 - **Roadmap** — 3 to 10 features in build order, smallest useful version first, each with its criteria and a size
-  (`[S]` a few hours of work, `[M]` about a day, `[L]` several days: your honest guess, labelled as a guess), grouped
+  (`[S]` a few hours of work, `[M]` about a day, `[L]` several days: your honest guess, labelled as a guess; split every `[L]` into
+  `[S]` and `[M]` items that each work alone, and keep an `[L]` only when it truly cannot be split, saying why: the
+  largest builds cost the most by far), grouped
   into milestones of about three features. Each milestone ends with the user trying it and saying whether it is what they wanted.
 - **Size** — in plain words, from the scale profile: how many people, how many at once, what that means in numbers, and what
   will be built (and deliberately not built) because of it. Then how it will be proven: an app on the user's own computer gets a

@@ -4,6 +4,42 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.42.0] — 2026-12-15
+Owner: "Find other ways to save tokens. Find gaps.", then "do all" to the fourteen gaps found. Same measured history as 2.41.0
+(291 agent runs, 14,493 turns, all from before 2.38.0). Twelve are answered in the kit; one is the owner's; one is a setting.
+- **An item with no size tag no longer buys the strong model for the builder** (`scripts/model-route.mjs`). No tag used to count
+  as medium, and medium means Opus: 5,112 of 6,292 measured builder turns ran on Opus, at twice the price. Now an untagged item is
+  built on Sonnet unless it is in a risky area, touches a file many others depend on, or is on its third attempt. `[M]` and `[L]`
+  items, critical projects and every review are unchanged: the reviewer and security reviewer stay on Opus.
+- **Medium effort for the roles that follow written steps.** Visible output was 22% to 43% of what agents wrote; the rest was
+  thinking. The conductor and the user tester now start at medium effort, and so does a re-check of a fix (it reads its own
+  findings and the changed lines). High effort stays for the builder, every first review, the security reviewer's re-check,
+  critical projects, and a conductor that a large or risky item moved to Opus.
+- **The conductor's cache lasts an hour** (`experimental.cacheTtl: 1h` in `agents/conductor.md`, Claude Code 2.1.248 or later;
+  older versions ignore it). 175 of its 242 agent calls took over five minutes, so it came back to an expired cache almost every
+  time. Writing a one-hour cache costs more per token than a five-minute one, so no other agent gets it.
+- **The same test failure is shown once** (new `scripts/related-note.mjs`, used by `hooks/test-related.mjs`). The "related tests
+  failed" note came back 956 times at about 520 tokens. The first failure is shown in full; the same failure again, to the same
+  agent in the same session, is one line with the command to see it; a different failure is shown in full again. Timings are
+  ignored when comparing, nothing else.
+- **A test suite runs once per commit** (new `scripts/test-once.mjs`, named to the review agents in their start note). The
+  challenger alone ran tests 256 times in 38 features. The script runs the command and remembers the result for that exact commit
+  inside `.git`; asked again at the same commit with no unsaved changes it prints that run's real output and exit code and says
+  so. A new commit, another command, unsaved changes, a run that changed files, or `--fresh` runs it for real.
+- **The start note says more, once** (`hooks/subagent-start.mjs`). Builder: read code with Read, Grep and Glob, not `cat`, `sed`,
+  `head` or shell `grep` (2,068 shell reads, about 2M tokens, skipped the outline from 2.40.0); no heredocs and no `cd` out of the
+  worktree (233 heredoc scripts, and 124 commands the worktree refused as "too complex to verify": that refusal is Claude
+  Code's own, so the kit can only say which forms pass); read your own diff against the criteria before handing back (32% of
+  builder turns were fix rounds). Review agents: independent lookups in one message (548 turns were one lookup after another).
+  Every reporting agent: BLOCKS findings in full, LATER findings in one line, counts instead of pasted passing output (280
+  reports, about 554,000 tokens, sat in the conductor's context).
+- **Large items are split at planning** (`commands/spec.md`). The ten largest of 38 builds were 45% of the cost, and builders
+  compacted about 61 times, nearly all in those. The roadmap step now splits every `[L]` unless it cannot be split.
+- Not built, the owner's: connector instructions are 7,000 to 9,500 tokens in every agent; removing connectors that are installed
+  twice is done in Claude Code's own settings.
+- Not verified: none of this has run on a real build. The savings are estimates from old logs; whether Sonnet at the builder's
+  seat causes more fix rounds on untagged items is the thing to watch in the next build report.
+
 ## [2.41.0] — 2026-12-15
 Owner: "Any other ways to save tokens?", then "Do all" to five ideas. Each was measured first on the same project history (291 agent
 runs, 14,493 turns). One was built, two were measured and dropped, and the measuring found something bigger than any of them.

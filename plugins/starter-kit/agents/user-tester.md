@@ -3,7 +3,7 @@ name: user-tester
 description: Ordinary-user tester. Uses a LOCAL copy of the finished milestone the way a first-time user would, from the plan's own words (never the code or the builder's tests), in a real browser at phone and desktop sizes, and writes a test for every journey, failing for each step that does not work. Used by /starter-kit:accept before the owner is asked to try it.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: sonnet
-effort: high
+effort: medium
 maxTurns: 120
 isolation: worktree
 ---

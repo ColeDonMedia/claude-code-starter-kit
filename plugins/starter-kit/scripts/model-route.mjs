@@ -20,6 +20,9 @@ const atLeast = (m, floor) => (rank(m) >= rank(floor) ? m : floor);
 // The lowest model each role may ever run on (before a plan's ceiling). Unknown roles have no minimum.
 export const FLOOR = { scout: "haiku", researcher: "haiku", conductor: "sonnet", implementer: "sonnet", reviewer: "sonnet", challenger: "sonnet", "ui-reviewer": "sonnet", investigator: "sonnet", "red-team": "sonnet", "user-tester": "sonnet", "security-reviewer": "opus" };
 export const EFFORT = { scout: "low", researcher: "medium" }; // every other role: high
+// Roles that follow written steps: medium effort unless the project is critical or the item moved them to the stronger model.
+// (Measured: 57% of the conductor's output and 63% of the user tester's was thinking.) A re-check gets the same, see `recheck`.
+export const STEPS = ["conductor", "user-tester"];
 export const RIGORS = ["prototype", "product", "critical"];
 export const REACH = 10; // a file with this many dependents makes a change far-reaching
 export const SCOUT_FILES = 150; // above this many source files, a scout's pointers beat searching from scratch
@@ -52,8 +55,9 @@ export function route(f) {
       else {
         const triggers = rigor === "prototype"
           ? [when(size === "L", "large feature"), when(f.risk, risk), when(attempt >= 3, "third attempt after two failed reviews")]
-          : [when(size !== "S", f.size ? `${size === "L" ? "large" : "medium"} feature` : "no size tag, so treated as medium"), when(f.risk, risk), when(f.reach, f.reachWhy || "far-reaching change"), when(attempt >= 3, "third attempt after two failed reviews")];
-        model = any(triggers) ? "opus" : (when(true, "small, contained feature"), "sonnet");
+          : [when(Boolean(f.size) && size !== "S", `${size === "L" ? "large" : "medium"} feature`), when(f.risk, risk), when(f.reach, f.reachWhy || "far-reaching change"), when(attempt >= 3, "third attempt after two failed reviews")];
+        // No size tag used to count as medium and so as Opus: 5,112 of 6,292 measured builder turns. A tag, a risky area, far reach or a third attempt still buy it.
+        model = any(triggers) ? "opus" : (when(true, f.size ? "small, contained feature" : "no size tag, and neither risky nor far-reaching"), "sonnet");
       }
       break;
     case "reviewer":
@@ -96,7 +100,8 @@ export function route(f) {
     reasons.push(`capped at ${f.ceiling}: this computer's plan has no ${model}${below ? "; say so at the top of the report" : ""}`);
     model = f.ceiling;
   }
-  return { role, model, effort: EFFORT[role] ?? "high", reasons };
+  const lighter = rigor !== "critical" && (recheck || (STEPS.includes(role) && rank(model) < rank("opus")));
+  return { role, model, effort: EFFORT[role] ?? (lighter ? "medium" : "high"), reasons };
 }
 
 // The starting model of each role: what its agent file says, and what an agent launched without a model runs on.

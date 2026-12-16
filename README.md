@@ -48,6 +48,12 @@
   changed lines and hands the ones no test noticed to the challenger as its starting list. After the merge, `finish.mjs` runs the
   bookkeeping checks (roadmap truth, gaps against the approved plan, notes, schema, the checkpoint test) in one go and prints only what needs
   a decision.
+- **The strong model and full effort only where they earn it.** An item with no size tag is built on the standard model unless it is
+  risky, far-reaching or on its third attempt; the conductor, the user tester and re-checks of a fix run at medium effort. Every first
+  review keeps the strong model and high effort.
+- **Nothing is said or run twice.** A test failure that repeats unchanged is one line instead of the whole output again. Review
+  agents share one test run per commit (`test-once.mjs`) instead of each running the suite. Agents are told once, at start, to read with
+  the file tools, to batch lookups, and to keep hand-back reports to findings and counts. Large roadmap items are split at planning.
 - **A fix does not wake a huge, cold builder.** An agent's cache lasts five minutes, and a review takes longer. So after a failed review
   a script checks the builder that built the feature: if it ended with 80,000 tokens of context or more, a fresh builder fixes the findings
   in the same folder and branch, from a written brief (what exists, every finding in full, what the first builder handed back). A small

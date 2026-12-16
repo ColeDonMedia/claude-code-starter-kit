@@ -48,7 +48,7 @@ Nothing counts as accepted because the tests pass. The owner has to see it and s
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --project . --sweep`: it compares every measured screen (the same action named
    differently, dates or money written two ways, popups with Cancel on different sides, pages sharing a title, plan screens never
    measured) and prints the sweep list to check by eye across the milestone's screens (same name for the same thing everywhere, the
-   same icon for the same meaning, buttons in the same places, states that look alike). Go through every item. Fix BLOCKING lines
+   same icon for the same meaning, buttons in the same places, states that look alike, every word in each of the plan's languages). Go through every item. Fix BLOCKING lines
    and anything that would confuse a first-time user before asking the owner (unticked fixes under the milestone, built with
    `/starter-kit:feature`); the rest go to PROJECT.md `Harden before launch`. A deliberate difference goes into `.claude/ui.json`
    `exceptions` with the reason and who decided (`"by": "owner"` only when the owner said so in words, otherwise `"claude"`).

@@ -16,6 +16,8 @@ allows paste and password managers. If CLAUDE.md names an `Accessibility test:`,
 If CLAUDE.md lists an "End-to-end (browser) tests" command, every feature a user can see or click gets an end-to-end test for
 its user-facing criteria: the test opens the running app, does what a person would do, and checks what they would see,
 at the phone (375 px) and desktop (1280 px) sizes. Map the criterion to it as `→ test: e2e/<file>::<test name>`.
+More than one language (the plan says which): no user-facing text in the code, `<html lang dir>` set, start and end instead
+of left and right (the `i18n` card).
 UI checklist: before building a screen, read `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --manual --parts <its parts>` (the
 parts are in `.claude/ui.json`'s `screens`; add the screen there if missing, with its path, name, parts and the plan's expected
 number of items) and build so every [BLOCKS] item is a yes. In the browser tests import `test` and `expect` from

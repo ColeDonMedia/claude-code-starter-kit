@@ -4,6 +4,24 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.46.0] — 2026-12-16
+Last of three for "support all major languages": apps built in several human languages.
+- **Planning asks which languages** the app is for (default: the owner's own) and whether any is written right to left; the gap
+  check has a Languages line, and shown numbers, dates and money follow the reader's language and region.
+- **New pattern card `cards/i18n.md`** (13 cards now): text in translation catalogs, plurals and word order from the library,
+  `Intl` formatting, `<html lang dir>`, mirrored layouts with start/end, room for longer words, a font for every script, and five
+  tests that prove it. Handed over when a feature talks about translating, locales, a language switcher, right to left or "in
+  English and Arabic"; "programming language", "language for the backend" and an English-only "in English" do not (tested).
+- **Measured on every screen:** the browser checkpoint now records the page's `lang` and its laid-out direction. No `lang` is a
+  Later finding; a right-to-left language (by the flags in `scripts/languages.mjs`, so `he-IL` counts) laid out left to right
+  BLOCKS. The checkpoint template is now v2, so a project's older copy is reported as old with the command to replace it; records
+  from older copies are not judged on it.
+- **Two checklist items** (`screen.language`, `screen.translated`); the UI reviewer looks at changed screens in a second
+  language, the user tester walks one journey in each other language, and the accept sweep checks every word in each.
+- **DESIGN.md** says to add the Noto font for a script the chosen fonts can't write.
+- Not done: a pseudo-locale run (fake, longer translations to catch cut-off text); it needs the app's own translation setup.
+  The new checkpoint fields have not been run in a real browser here.
+
 ## [2.45.0] — 2026-12-16
 Second of three for "support all major languages": the language the kit talks to the owner in.
 - **`{ "language": "es" }` in `.claude/kit.json`** makes Claude talk to the owner in that language, records' prose included

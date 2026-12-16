@@ -42,6 +42,13 @@ export const LANGUAGES = {
 };
 
 // The list's own code for a setting, or null. Case is ignored ("PT-br" is pt-BR); "zh" alone is too vague to guess.
+// Right to left by the base language of an html lang value ("ar", "he-IL", "fa-AF"), from the list's own flags.
+export function isRtl(lang) {
+  if (typeof lang !== "string") return false;
+  const base = lang.trim().toLowerCase().split(/[-_]/)[0];
+  return Object.entries(LANGUAGES).some(([code, l]) => l.rtl && code.toLowerCase() === base);
+}
+
 export function languageOf(value) {
   if (typeof value !== "string") return null;
   const v = value.trim().toLowerCase();

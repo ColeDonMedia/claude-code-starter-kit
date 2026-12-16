@@ -1,4 +1,4 @@
-// ui-checkpoint v1
+// ui-checkpoint v2
 // The starter kit's UI checkpoint for Playwright tests. Copied into e2e/ by the kit; don't edit it (the kit replaces it when a
 // newer version exists). In a browser test, import `test` and `expect` from here instead of @playwright/test, and call
 //   await checkpoint(page, testInfo, "empty list")
@@ -13,7 +13,7 @@ import { test as base, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-export const UI_CHECKPOINT_VERSION = 1;
+export const UI_CHECKPOINT_VERSION = 2;
 export { expect };
 
 // Values for the stress run: put them in the app's test data (a seed or fixture) when UI_DATA=stress.
@@ -420,6 +420,8 @@ function measurePage() {
     path: path || "/",
     viewport: { width: W, height: H },
     title: document.title.trim(),
+    lang: (document.documentElement.getAttribute("lang") || "").trim(),
+    dir: getComputedStyle(document.documentElement).direction,
     meta,
     wrapped: cap(wrapped),
     truncated: cap(truncated),

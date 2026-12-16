@@ -63,6 +63,20 @@ test("a clean set passes; no stress run blocks; one size is noted", () => {
   assert.ok(judgeUi([base, { ...base, data: "stress" }]).later.some((l) => l.includes("[one-size]")));
 });
 
+test("the page says its language, and a right-to-left one is laid out right to left (the languages list's own flags)", () => {
+  const lines = (o) => { const r = judgeUi(ok(o)); return [...r.blocking.map((l) => ["B", l]), ...r.later.map((l) => ["L", l])]; };
+  const checks = (o) => [...new Set(lines(o).map(([, l]) => l.match(/\[([\w-]+)\]$/)?.[1]).filter((c) => c === "lang" || c === "direction"))];
+  assert.deepEqual(checks({ lang: "", dir: "ltr" }), ["lang"]);
+  assert.deepEqual(checks({ lang: "ar", dir: "ltr" }), ["direction"]);
+  assert.deepEqual(checks({ lang: "he-IL", dir: "ltr" }), ["direction"], "a region code is still Hebrew");
+  assert.deepEqual(checks({ lang: "fa", dir: "rtl" }), []);
+  assert.deepEqual(checks({ lang: "de", dir: "ltr" }), []);
+  assert.deepEqual(checks({ lang: "en", dir: "rtl" }), [], "a left-to-right language laid out right to left is a choice, not measured");
+  assert.deepEqual(checks({}), [], "a record from before this check is not judged on it");
+  assert.ok(lines({ lang: "ar", dir: "ltr" }).some(([s, l]) => s === "B" && l.endsWith("[direction]")), "a wrong direction blocks");
+  assert.ok(lines({ lang: "", dir: "ltr" }).every(([s, l]) => !l.endsWith("[lang]") || s === "L"), "a missing lang is for later");
+});
+
 test("each measured problem lands where the checklist says", () => {
   const r = judgeUi(ok({
     path: "/invoices/42",
@@ -128,6 +142,8 @@ test("the whole-app sweep compares screens; the launch check looks for the finis
 test("an old copy of the checkpoint is noted", () => {
   assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v0\n" }).later.some((l) => l.includes("[old-checkpoint]")));
   assert.deepEqual(judgeUi(ok(), undefined, { projectTemplate: TEMPLATE }).later, []);
+  // v2 records the page's lang and direction: a project still on v1 never would, so it must be told to update.
+  assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v1\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v1 copy is old");
 });
 
 // The template is about 24,000 characters: copied by the script, it never passes through a model (which could also change it).

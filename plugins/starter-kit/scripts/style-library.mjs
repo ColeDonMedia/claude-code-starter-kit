@@ -252,6 +252,7 @@ export function designMd({ style, palette, fonts }, refs = "") {
     "",
     `Headings: ${fonts["Heading Font"]}. Body: ${fonts["Body Font"]} (${fonts["Font Pairing Name"]}: ${fonts["Mood/Style Keywords"]}).`,
     `Load: ${fonts["Google Fonts URL"]} (open-licensed Google Fonts; self-host them for speed and privacy).`,
+    "Other scripts: if the plan has a language these fonts can't write (Arabic, Hebrew, Hindi, Thai, Chinese, Japanese, Korean ...), add its Noto font (Noto Sans Arabic, Noto Sans JP ...) after each font in the stack.",
     "Size scale (1.25 ratio, 16 px base): 12, 14, 16, 20, 25, 31, 39 px. Body text never below 16 px; line height 1.5 for text, 1.2 for headings.",
     "Tokens: --text-xs to --text-3xl, each with a matching --leading-* and --tracking-*; headings tighter tracking, body 0; numbers in tables use tabular figures (`.tabular`).",
     "",

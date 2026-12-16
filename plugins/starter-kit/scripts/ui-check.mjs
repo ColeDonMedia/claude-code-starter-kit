@@ -10,6 +10,7 @@
 //      node ui-check.mjs --install --project <dir>     copy the kit's checkpoint to e2e/ when missing or older
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isRtl } from "./languages.mjs";
 import { fileURLToPath } from "node:url";
 import { LAUNCH, PARTS, PARTS_FOR_KIND, SWEEP } from "./ui-checklist.mjs";
 
@@ -74,6 +75,9 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
 
   for (const r of states) {
     if (GENERIC_TITLE.test(r.title ?? "")) add("title", "L", r, `the browser tab title is ${r.title ? `"${r.title}", which doesn't say which page this is` : "empty"}`);
+    // Only records that measured it (older checkpoints wrote no lang) are judged on the page's language and direction.
+    if (r.lang === "") add("lang", "L", r, "the page doesn't say its language (<html lang>): screen readers and translators guess, and dates and plurals can't follow it");
+    if (isRtl(r.lang) && r.dir !== "rtl") add("direction", "B", r, `the page is in a right-to-left language (${r.lang}) but laid out left to right: set dir="rtl" on <html> and use start/end, not left/right`);
     const wb = r.wayBack ?? {};
     if (wb.depth >= 2 && !wb.hasParentLink && !wb.hasBackControl) add("way-back", "B", r, "an inner page with no visible way back or up (no link to the page above, no Back, no breadcrumb)");
     for (const d of r.duplicates ?? []) add("duplicate-name", "L", r, `${d.count} controls are named "${d.name}"${d.sameTarget ? " and do the same thing" : ""}: keep one, or name each for what it does`);

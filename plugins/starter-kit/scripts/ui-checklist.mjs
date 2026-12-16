@@ -27,6 +27,8 @@ export const PARTS = {
       i("screen.text", "Is body text at least 16 px on phones and nothing important under 12 px; lines not too long to read on desktop?", "L", { measured: ["tiny-text"], ux: [67, 73] }),
       i("screen.consistent", "Does it use only the DESIGN.md sizes, colours and spacing (no one-off font size or grey)?", "L", { measured: ["too-many-sizes", "too-many-colours"] }),
       i("screen.icons", "Are all icons from the one set DESIGN.md names, at its sizes and one stroke width, with no emoji standing in for icons (scripts/icon-check.mjs checks the packages)?", "L"),
+      i("screen.language", "Does the page say its language (<html lang>), and in a right-to-left language (Arabic, Hebrew, Persian, Urdu) is the whole layout mirrored: text, menus, the back arrow?", "B", { measured: ["lang", "direction"] }),
+      i("screen.translated", "In an app with more than one language: is every visible word, error and email in the chosen language, with dates, numbers and money in its format, and nothing cut off or overlapping when the words get longer?", "L"),
       i("screen.motion", "Can anything that moves, blinks or scrolls by itself for more than 5 seconds (a looping animation, a carousel) be paused or stopped (WCAG 2.2.2)?", "B"),
       i("screen.reduce-motion", "With \"reduce motion\" switched on, do animations stop or shrink to a fade, and does a Lottie or animated icon show a still frame?", "L"),
     ],

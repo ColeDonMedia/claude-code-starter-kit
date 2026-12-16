@@ -30,7 +30,8 @@ Read CLAUDE.md and skim the project (manifest, folders, existing screens or rout
 ## 2. Ask once, with defaults
 Send ONE message with at most 6 plain-language questions, each with your proposed default so the user can just
 say "yes". Ask only about what they'd care about: who it's for, the one thing it must do well, must-haves versus
-later, phone, computer or both, whether people sign in, anything it must connect to, budget or deadline, and (if it
+later, phone, computer or both, whether people sign in, which languages people will use it in (default: the owner's own;
+name any written right to left), anything it must connect to, budget or deadline, and (if it
 has a screen) two or three apps whose look they like and one they dislike.
 Always include ONE question about size, because it decides how the app is built: "Will this run on each person's own computer,
 or online for everyone? About how many people in a year, and how many using it at the same moment at the busiest time? What
@@ -97,6 +98,8 @@ Check the idea against what people expect and what usually gets forgotten. Mark 
 - Money and email, if any: failure paths, receipts, retries
 - Phones: small screens, touch targets, slow connections
 - Accessibility: keyboard use, contrast, labels
+- Languages, if more than one or not English: text in translation catalogs, not code; dates, numbers and money in each
+  reader's format; longer words; right-to-left layout and fonts for each script (the `i18n` card)
 - Security and privacy: secrets, user data, rate limits, children's data if relevant
 - Running it: settings it needs, where it's hosted, how the owner sees errors
 - Table stakes from the research that the plan lacks
@@ -141,6 +144,7 @@ this file, and the ui-reviewer scores each screen against it. The accessibility 
 - **Numbers and rules** — every number shown to users or used to decide something (monthly income, totals, counts, prices,
   tax, "active customer", "overdue"), each with one plain definition ("monthly income: paid invoices this calendar month,
   refunds subtracted"). Approving the plan approves the definitions; the same number must mean the same thing everywhere.
+  Shown numbers, dates and money follow the reader's language and region (`1.234,56 €` in German), never a hand-made format.
 - **Acceptance criteria** — observable, testable statements ("a visitor can reset their password by email
   and sign in with the new one"). Each becomes a test.
 - **Security** — what's protected, the main threats and the defence for each, as testable criteria, and which

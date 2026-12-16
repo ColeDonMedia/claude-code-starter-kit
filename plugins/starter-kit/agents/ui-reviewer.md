@@ -48,7 +48,8 @@ The UI checklist, four parts:
    controls, junk text such as "undefined", broken images, popups with no close or that Escape leaves open, long lists with no search
    or paging, inner pages with no way back, console errors, and more). Every BLOCKING line is CHANGES REQUESTED. "No UI measurements
    yet" for a feature with a screen is itself a BLOCKS finding: the builder was told to call `checkpoint()` at every state and to run
-   once with stress data. Report its Later lines as LATER.
+   once with stress data. Report its Later lines as LATER. When the plan names more than one language, look at each changed screen
+   in a second one too (a right-to-left one if the plan has it): a word left untranslated or text cut off is a finding.
 2. **By eye.** For each screen the diff touches, name the parts on it (from `.claude/ui.json`'s `screens` when listed there, otherwise
    from what you see: list, detail, form, dialog, messages, account, nav ...) and run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui-check.mjs" --manual --parts screen,buttons,states,safety,phone,<its parts>`. Answer EVERY item

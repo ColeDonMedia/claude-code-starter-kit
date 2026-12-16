@@ -12,8 +12,8 @@ import { DIR, GAME_ONLY, TRIGGERS, listCards, matchCards } from "./cards.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, "..");
 
-test("twelve cards, each with When, Rules, tests that prove it, and common mistakes", () => {
-  assert.deepEqual(listCards(), ["background-jobs", "billing-webhooks", "data-tables", "email", "file-uploads", "game-accessibility", "game-assets", "game-loop", "multiplayer", "roles-permissions", "sign-in-sessions", "tenant-isolation"]);
+test("thirteen cards, each with When, Rules, tests that prove it, and common mistakes", () => {
+  assert.deepEqual(listCards(), ["background-jobs", "billing-webhooks", "data-tables", "email", "file-uploads", "game-accessibility", "game-assets", "game-loop", "i18n", "multiplayer", "roles-permissions", "sign-in-sessions", "tenant-isolation"]);
   for (const c of listCards()) {
     const t = readFileSync(join(DIR, `${c}.md`), "utf8");
     assert.match(t, /^# Card: /m, c);
@@ -42,6 +42,8 @@ test("cards are matched to a feature by its wording", () => {
   assert.deepEqual(matchCards("Users choose a sort order for their dashboard widgets"), []);
   assert.deepEqual(matchCards("Clients can filter which notifications they receive by email"), ["email"]);
   assert.deepEqual(matchCards("Show search results for products, sorted by price"), ["data-tables"]);
+  for (const s of ["The site is in English and Arabic", "Translate the app into Spanish and French", "Add a language switcher to the header", "Support right-to-left layouts", "Customers see prices in their own locale", "Make the app multilingual"]) assert.deepEqual(matchCards(s), ["i18n"], s);
+  for (const s of ["All error messages are in English", "A contact form in English", "Rewrite the API in another programming language", "Pick the language for the backend", "The parser handles several file formats"]) assert.deepEqual(matchCards(s), [], s);
   const out = spawnSync(process.execPath, [join(HERE, "cards.mjs"), "--match", "multi-tenant SaaS with Stripe subscriptions"], { encoding: "utf8" }).stdout;
   assert.match(out, /CARD tenant-isolation: /);
   assert.match(out, /CARD billing-webhooks: /);

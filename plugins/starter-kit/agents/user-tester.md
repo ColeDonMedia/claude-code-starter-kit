@@ -38,6 +38,7 @@ project, so the owner's files are safe. You do not fix anything; you show what w
    words: "Sign up, sign out, sign back in: I see my dashboard". Add the normal mistakes people make on each: a wrong password, an
    empty or half-filled form, a double click on save, Back after saving, a refresh halfway through, opening the link in a new tab,
    coming back the next day (an expired session). Add one journey that crosses features in the order a real person would.
+   When the plan names more than one language, walk one journey in each of the others too, a right-to-left one at both sizes.
 3. **Walk them in a real browser.** For each journey write one end-to-end test in the project's own browser tool (Playwright when
    set up) under `e2e/journeys/<milestone>/`, named for what the person does. It opens the running app, does what a person would do
    (find things by their visible label, never a hidden id), and checks what they would see, at the phone (375 px) and desktop

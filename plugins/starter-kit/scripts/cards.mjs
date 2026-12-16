@@ -28,6 +28,9 @@ export const TRIGGERS = {
   "game-assets": /\b(assets?|sprites?|sprite ?sheets?|atlas(es)?|textures?|models?|glb|gltf|meshes|animations?|tile ?sets?|tile ?maps?|sounds?|music|sfx|sound effects|audio|fonts?|art(work)?|images?)\b/i,
   "game-accessibility": /\b(accessib\w*|remap\w*|rebind\w*|key ?bindings?|subtitles?|captions?|colou?r ?blind\w*|difficulty|assist modes?|options (menu|screen)|settings (menu|screen)|screen shake|flash\w*|gamepads?|controllers?|touch controls?|one[- ]handed)\b/i,
   multiplayer: /\b(multi-?player|online play|play online|online|co-?op|versus|pvp|lobb(y|ies)|matchmaking|rooms?|netcode|other players|leaderboards?|high ?score tables?)\b/i,
+  // "language" alone also means a programming language, so only wording about people's languages counts, and "in English" alone is
+  // an English-only app: a language other than English must be named.
+  i18n: /\b(i18n|l10n|translat(e|ed|es|ing|ions?)|locali[sz]\w*|locales?|multi-?lingual|bilingual|languages? (switcher|picker|selector|menu)|right-to-left|rtl|(in|into|and) (spanish|french|german|italian|portuguese|dutch|polish|turkish|russian|ukrainian|arabic|hebrew|persian|urdu|hindi|bengali|indonesian|vietnamese|thai|japanese|korean|chinese)|(spanish|french|german|italian|portuguese|dutch|polish|turkish|russian|ukrainian|arabic|hebrew|persian|urdu|hindi|bengali|indonesian|vietnamese|thai|japanese|korean|chinese) and english)\b/i,
   "file-uploads": /\b(upload(s|ed|ing)?|attachments?|file (inputs?|pickers?)|avatars?|profile (photos?|pictures?)|photos?|drag(-| and )drop|import(s|ing)? (a |from )?(csv|spreadsheets?|excel))\b/i,
 };
 

@@ -11,6 +11,7 @@ protection, you approve it in a permission prompt.
 |---|---|
 | `{ "lean": false }` | Turns off the token-saving reply rules. |
 | `{ "plainLanguage": false }` | Turns off the plain-words rule for non-programmers. |
+| `{ "language": "es" }` | Claude talks to you in that language (37 to choose from, such as `fr`, `de`, `pt-BR`, `hi`, `ja`, `ko`, `zh-Hans`, `ar`; the list is in `scripts/languages.mjs`). Commands, code and the records' headings stay as they are; the guards' own warnings stay in English. Any value not on the list is ignored. |
 | `{ "autoUpdate": false }` | Stops the daily self-update (or set the environment variable `KIT_AUTOUPDATE=0`). |
 | `{ "verifyGate": false }` | Lets a turn end without running the project's checks. |
 | `{ "docsGate": false }` | Stops holding a turn when the records fall behind the code. |

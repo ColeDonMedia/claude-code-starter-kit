@@ -1126,7 +1126,7 @@ Three meanings, three releases. Order by harm: a package the guard never checks 
   recognise .NET, Dart, Swift, C/C++, Elixir; full suite for C#/Swift; RSpec, PHPUnit, dart/flutter test after an edit; language
   audit tools when installed; build folders; English-only plural check. Open: non-JS stack recipes (vetted versions), C#/Swift
   import reading, API route check for other frameworks.
-- [ ] **LG-2, the kit speaks the owner's language (2.45.0):** a `language` setting; the session note tells Claude to reply in it
+- [x] **LG-2, the kit speaks the owner's language (2.45.0):** DECIDED: a closed list of codes (`scripts/languages.mjs`), no approval step. a `language` setting; the session note tells Claude to reply in it
   and keep commands, paths, code, quoted errors and record markers (`## Milestone N —`, `Accepted:`, `Covers-through:`, `[ ]`,
   `starter-kit:managed`) as they are. DECIDE FIRST: the value comes from a project file and goes into Claude's instructions, so
   under the SECURITY RULE it is either approved on this computer (trust-lib) or limited to a fixed list of language codes.

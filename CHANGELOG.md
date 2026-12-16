@@ -4,6 +4,20 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.45.0] — 2026-12-16
+Second of three for "support all major languages": the language the kit talks to the owner in.
+- **`{ "language": "es" }` in `.claude/kit.json`** makes Claude talk to the owner in that language, records' prose included
+  (`scripts/languages.mjs`, 37 languages including Arabic, Hebrew, Hindi, Japanese, Korean and both Chinese scripts). Commands,
+  paths, code, quoted errors and the records' headings and labels stay as written, because the kit's scripts read them.
+  `/init` sets it when the owner writes in another language.
+- **SECURITY: only a code on the kit's list has any effect, and Claude is told the list's own wording.** The setting is a project
+  file, so under the rule that a project's own files take effect only with the owner's approval, free text from it must never reach
+  Claude's instructions. A closed list lets a cloned project choose a language but say nothing else; a test feeds it an
+  instruction and checks that nothing appears. No approval step is needed for that reason.
+- Costs 25 words of session note, only when set (the cap test allows 510 with a language, 480 without).
+- Not translated: the guards' own warnings and the scripts' direct output stay in English; Claude explains them.
+- `/init` now names RSpec, PHPUnit and dart/flutter test among the runners found by itself (added in 2.44.0, missed there).
+
 ## [2.44.0] — 2026-12-16
 Owner: "can you update this to support all major languages", then "All of the above" (programming languages, the language the kit
 speaks, the languages an app is built in). This release is the first: programming languages, security gaps first. 2.45.0 and 2.46.0 follow.

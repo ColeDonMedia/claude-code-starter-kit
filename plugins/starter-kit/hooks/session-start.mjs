@@ -21,6 +21,7 @@ import { readLog } from "../scripts/flight-lib.mjs";
 import { cutOffLine } from "../scripts/build-state.mjs";
 import { staleAllowRules } from "../scripts/doctor.mjs";
 import { projectRoot, staleProjectDir } from "../scripts/project-root.mjs";
+import { languageNote } from "../scripts/languages.mjs";
 
 // The commands and agents call the kit's helper scripts "${CLAUDE_PLUGIN_ROOT}/scripts/…", which Claude Code fills in when it
 // loads them. Say the real folder too, so a session can still find them if that ever does not happen, and so it can pass the
@@ -190,6 +191,10 @@ try {
 } catch {
   /* never let this break session start */
 }
+
+// The owner's language (a code from scripts/languages.mjs; any other value is ignored, so no project text reaches this note).
+const langLine = languageNote(cfg.language);
+if (langLine) parts.push(langLine);
 
 if (cfg.plainLanguage !== false) {
   parts.push(

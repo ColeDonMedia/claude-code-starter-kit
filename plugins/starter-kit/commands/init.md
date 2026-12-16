@@ -95,9 +95,12 @@ plain sentence that it is public history risk, and that the key must be rotated.
 - `verify` lists the project's own check commands, fastest first, leaving out any that don't exist. A hook runs
   them when Claude finishes a turn with changed code and won't let the turn end while one fails. Use `[]` if the
   project has no checks yet, and update the list when checks are added.
-- The related-tests hook auto-detects Vitest, Jest, pytest and Go. For another runner add
+- The related-tests hook auto-detects Vitest, Jest, pytest, Go, RSpec, PHPUnit and dart/flutter test. For another runner add
   `"relatedTests": "<command with {file}>", "extensions": [".ext"]`, or `"relatedTests": false` if there is no
   fast way to run a subset.
+- If the user writes to you in a language other than English, add `"language": "<code>"` (`es`, `fr`, `de`, `pt-BR`, `ja`,
+  `zh-Hans`, `ar` and the others in `scripts/languages.mjs`) and say so in one line in that language; the kit then talks to
+  them in it from the next session. Only a code on that list has any effect.
 - Off switches exist (`"auto"`, `"guard"`, `"secretGuard"`, `"packageGuard"`, `"dbGuard"`, `"autoGate"`, `"verifyGate"`,
   `"docsGate"`, `"flightLog"`, `"lean"`, `"plainLanguage"`, `"autoUpdate"`, and `"guardAllow": [rule ids]`). Never set one on your own. Only if the user
   asks in chat to turn something off may you set it, and it then does nothing until the user approves it in a

@@ -48,8 +48,8 @@
   changed lines and hands the ones no test noticed to the challenger as its starting list. After the merge, `finish.mjs` runs the
   bookkeeping checks (roadmap truth, gaps against the approved plan, notes, schema, the checkpoint test) in one go and prints only what needs
   a decision.
-- **The strong model and full effort only where they earn it.** An item with no size tag is built on the standard model unless it is
-  risky, far-reaching or on its third attempt; the conductor, the user tester and re-checks of a fix run at medium effort. Every first
+- **The strong model and full effort only where they earn it.** An `[M]` or untagged item is built on the standard model unless it is
+  risky, far-reaching or on its third attempt, and the conductor stays on it unless the project is critical; the conductor, the user tester and re-checks of a fix run at medium effort. Every first
   review keeps the strong model and high effort.
 - **Nothing is said or run twice.** A test failure that repeats unchanged is one line instead of the whole output again. Review
   agents share one test run per commit (`test-once.mjs`) instead of each running the suite. Agents are told once, at start, to read with

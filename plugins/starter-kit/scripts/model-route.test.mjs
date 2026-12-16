@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,23 +35,28 @@ test("each role starts where the plan says", () => {
   assert.equal(baseline("conductor").effort, "medium", "it runs a written workflow");
   assert.equal(route({ role: "user-tester", rigor: "critical" }).effort, "high");
   assert.equal(route({ role: "conductor", rigor: "critical" }).effort, "high");
-  assert.equal(route({ role: "conductor", size: "L" }).effort, "high", "a large or risky item keeps full effort");
+  assert.equal(route({ role: "conductor", size: "L", risk: true }).effort, "medium", "size and risk no longer move the conductor");
   assert.equal(route({ role: "reviewer", mode: "recheck" }).effort, "medium", "a re-check reads its own findings and the changed lines");
   assert.equal(route({ role: "reviewer", mode: "recheck", rigor: "critical" }).effort, "high");
   assert.equal(route({ role: "security-reviewer", mode: "recheck" }).effort, "high");
   assert.equal(baseline("implementer").effort, "high");
-  assert.equal(route({ role: "conductor", size: "L" }).model, "opus");
-  assert.equal(route({ role: "conductor", size: "M", risk: true }).model, "opus");
+  assert.equal(route({ role: "conductor", size: "L" }).model, "sonnet", "it follows the workflow; the builder and reviewers get the stronger model");
+  assert.equal(route({ role: "conductor", size: "M", risk: true }).model, "sonnet");
+  assert.equal(route({ role: "conductor", rigor: "critical" }).model, "opus");
   assert.equal(route({ role: "conductor", size: "M" }).model, "sonnet");
   assert.equal(baseline("scout").effort, "low");
   assert.equal(baseline("researcher").effort, "medium");
   assert.equal(baseline("reviewer").effort, "high");
 });
 
-test("the builder moves up for size, risk, reach and a third attempt", () => {
+test("the builder moves up for a large item, risk, reach and a third attempt", () => {
   const m = (f) => route({ role: "implementer", ...f }).model;
   assert.equal(m({ size: "S" }), "sonnet");
-  assert.equal(m({ size: "M" }), "opus");
+  assert.equal(m({ size: "M" }), "sonnet", "a medium item alone no longer buys the stronger model");
+  assert.equal(m({ size: "M", risk: true }), "opus");
+  assert.equal(m({ size: "M", reach: true }), "opus");
+  assert.equal(m({ size: "M", attempt: 3 }), "opus");
+  assert.match(route({ role: "implementer", size: "M" }).reasons.join(), /medium feature, neither risky nor far-reaching/);
   assert.equal(m({ size: "L" }), "opus");
   assert.equal(m({}), "sonnet", "no size tag alone no longer buys the stronger model");
   assert.equal(m({ risk: true }), "opus", "an untagged item in a risky area");
@@ -212,5 +217,14 @@ test("the command line prints one decision line, and the ceiling is set only thr
     assert.match(cli(["--project", p.dir, "--role", "security-reviewer"]).stdout, /^MODEL opus/);
   } finally {
     p.done();
+  }
+});
+
+test("the builder's agent file compacts its own context at 200,000 tokens", () => {
+  const head = readFileSync(new URL("../agents/implementer.md", import.meta.url), "utf8").split(/^---$/m)[1];
+  assert.match(head, /^autoCompactWindow: 200000$/m, "top level, a plain integer (Claude Code 2.1.296 or later)");
+  for (const other of ["conductor", "reviewer", "challenger", "security-reviewer", "ui-reviewer"]) {
+    const h = readFileSync(new URL(`../agents/${other}.md`, import.meta.url), "utf8").split(/^---$/m)[1];
+    assert.doesNotMatch(h, /autoCompactWindow/, `${other} keeps the default`);
   }
 });

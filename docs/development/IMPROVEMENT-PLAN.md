@@ -45,6 +45,7 @@ then stop and report. Do not start the next phase in the same release.
 | Owner request | 2.34.1 | **Done** (owner: "Yes do all", 2026-12-03): Sakuga VFX vetted as an optional anime style for games and playful brands (`docs/vetted.md`, `/design` step 4; CHANGELOG). Not used in a real build. |
 | Owner request | 2.34.4, 2.34.5 | **Done** (2026-12-07, not pushed): resume says the kit is still on; accept says start a new chat per milestone; the start hook no longer passes its time limit on a grown project (one history read; limit 60 s). |
 | Owner request | 2.35.0 | **Done** (owner: "Do all", 2026-12-07): `section.mjs`, so sessions and agents read one section of a long record; README explains the token work. No roadmap archive (CHANGELOG says why). Not measured in a live build. |
+| Owner request | 2.43.0 | **Done** (owner: "Do all", 2026-12-15): builder compacts at 200K; `[M]` builds on Sonnet unless risky or far-reaching; conductor on Sonnet unless critical; flight report no longer calls a conductor build "edited without a workflow". No live build yet. |
 | Owner request | 2.36.0 | **Done** (owner: "Go", 2026-12-07): `scripts/connectors.mjs` switches off the owner's unused connectors per milestone and gives an `(agent)` one its own agent (TL-1 to TL-3); stop check skips `.claude/` config. TL-4 and TL-5 not done (see "Lean loading"). |
 | Owner requests | — | **Planned** (2026-11-29): the design pitch as two measured releases after T-1 (DP-1 to DP-7); a `control` dial for hands-off and hands-on users (CL-1 to CL-6, D16); a team mode for agencies in this plugin (TM-1 to TM-6, D18). Nothing built. |
 | OC — one-click shipping | 2.20.0, 2.21.0 | Not started. Waits for the first live trial (P1-6), whose flight report decides the order inside the phase. Absorbs P2-1, P2-2, P2-3, P2-5 and P4-2. |
@@ -340,7 +341,8 @@ writes (it can only cap at Sonnet, and status and security reports show it).
 - **Scout:** keep it on by default only if pack misses stay under 30% of pointers and builds of the same size use fewer
   strong-model tokens with it than without. Otherwise make it off by default and say so in the changelog.
 - **Opus for medium features:** keep it if Opus builds need fewer review rounds than Sonnet builds of the same size. If ten
-  features show no difference, move size M back to Sonnet at `product` rigor.
+  features show no difference, move size M back to Sonnet at `product` rigor. **2.43.0 moved M to Sonnet on the owner's "Do all"
+  (2026-12-15) before this comparison could be made:** every measured build was on Opus. The next build report decides whether it stays.
 - Samples will be small. Write down what was seen, not a conclusion the numbers cannot carry.
 
 ---
@@ -396,7 +398,8 @@ Not built: the builder making its own worktree when started without one (S-6 (1)
   - One reviewer for small features: fold the challenger's checks into the reviewer for size S (OC-1's rigor table already does
     this at `product`). The largest structural saving left, and a small quality trade.
   - `effort: medium` for the UI reviewer and the challenger.
-  - `autoCompactWindow` on the implementer for very long builds.
+  - ~~`autoCompactWindow` on the implementer for very long builds.~~ Done in 2.43.0 (200,000; owner: "Do all", 2026-12-15), from
+    one project's history, not a trial: watch the builder's compactions and fix rounds in the next build report.
   - A lower or higher project window than 300K.
   - Conductors for `full-scan`, `audit`, `redteam`, `onboard`.
 - Samples will be small. Write down what was seen.

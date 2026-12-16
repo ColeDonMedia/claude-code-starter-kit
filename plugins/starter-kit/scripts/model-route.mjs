@@ -55,9 +55,10 @@ export function route(f) {
       else {
         const triggers = rigor === "prototype"
           ? [when(size === "L", "large feature"), when(f.risk, risk), when(attempt >= 3, "third attempt after two failed reviews")]
-          : [when(Boolean(f.size) && size !== "S", `${size === "L" ? "large" : "medium"} feature`), when(f.risk, risk), when(f.reach, f.reachWhy || "far-reaching change"), when(attempt >= 3, "third attempt after two failed reviews")];
-        // No size tag used to count as medium and so as Opus: 5,112 of 6,292 measured builder turns. A tag, a risky area, far reach or a third attempt still buy it.
-        model = any(triggers) ? "opus" : (when(true, f.size ? "small, contained feature" : "no size tag, and neither risky nor far-reaching"), "sonnet");
+          : [when(f.size === "L", "large feature"), when(f.risk, risk), when(f.reach, f.reachWhy || "far-reaching change"), when(attempt >= 3, "third attempt after two failed reviews")];
+        // A medium or untagged item used to buy Opus: 5,112 of 6,292 measured builder turns. Now only a large item, a risky area, far reach
+        // or a third attempt does; the Opus reviewer still checks every first build, and round 3 still moves the builder up.
+        model = any(triggers) ? "opus" : (when(true, f.size === "S" ? "small, contained feature" : f.size === "M" ? "medium feature, neither risky nor far-reaching" : "no size tag, and neither risky nor far-reaching"), "sonnet");
       }
       break;
     case "reviewer":
@@ -70,7 +71,8 @@ export function route(f) {
         : any([when(f.mode === "plan", "checking the plan"), when(size === "L" && Boolean(f.size), "large feature"), when(attempt >= 3, "third attempt after two failed reviews")]) ? "opus" : (when(true, f.risk ? "the security reviewer covers the risky area; the challenger checks the evidence" : "checks the evidence"), "sonnet");
       break;
     case "conductor": // it runs the workflow and judges the reports; the builder and reviewers get their own models
-      model = any([when(rigor === "critical", "critical project"), when(size === "L" && Boolean(f.size), "large feature"), when(f.risk, risk)]) ? "opus" : (when(true, "runs the workflow; the agents it starts get their own models"), "sonnet");
+      // Size and risk move the builder and the reviewers, not the conductor (it was on Opus for 757 of 2,387 measured turns).
+      model = when(rigor === "critical", "critical project") ? "opus" : (when(true, "runs the workflow; the agents it starts get their own models"), "sonnet");
       break;
     case "investigator":
       model = any([when(rigor === "critical", "critical project"), when(f.mode === "emergency", "live emergency"), when(attempt >= 2, "a first hypothesis failed"), when(f.risk, risk)]) ? "opus" : "sonnet";

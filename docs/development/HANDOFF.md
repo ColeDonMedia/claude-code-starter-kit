@@ -3,28 +3,28 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.42.0 (2026-12-15)
+## State at version 2.43.0 (2026-12-15)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 94 helper scripts, 12 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way.
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 committed locally, NOT pushed.
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
+- 2.43.0: builder `autoCompactWindow: 200000`; `[M]` = Sonnet builder unless risky/far-reaching; conductor Sonnet unless critical;
+  flight report counts a conductor/builder launch as the feature workflow. WATCH: fix rounds on `[M]`, builder compactions. Needs Claude Code 2.1.296+.
 - 2.42.0: untagged item = Sonnet builder; medium effort for conductor, user tester, re-checks; conductor cache 1h; `related-note.mjs`,
   `test-once.mjs`; longer start note; `[L]` split at spec. WATCH: more fix rounds on untagged items? 2.38.0 to 2.42.0 unmeasured on a build.
 - 2.41.0: `fix-round.mjs` (fresh builder, same worktree, when the first ended at 80K+ and is cold); `cold`/`gaps`/`end` in log and report.
   2.40.0: `read-outline.mjs`, UI reviewer allow-list (untried live). 2.39.0 / 2.38.0: `prereview.mjs`, `finish.mjs`. Scripts are Node.
   `states.instant` by eye. Reviewer/challenger NOT skipped for low-risk items (owner's call).
-- 2.37.0: the UI checklist names the nine UX laws (7 new "later" items; the post's audit prompt was not included).
-- 2.36.0: `connectors.mjs` switches off the owner's unused connectors per milestone (`Connectors:` line in ROADMAP; writes
+- 2.37.0: UI checklist names the nine UX laws. 2.36.0: `connectors.mjs` switches off the owner's unused connectors per milestone (`Connectors:` line in ROADMAP; writes
   `disabledMcpServers` in `~/.claude.json`, backup `.kit-backup`), `(agent)` ones get an inline-http agent; spec and accept run it.
   Stop check skips `.claude/` config except kit.json. TL-4/TL-5 not done (plan, "Lean loading").
-- 2.35.0 and older: see CHANGELOG (2.35.0 `section.mjs`; 2.34.5 start hook limit now 60 s; 2.34.4 resume line).
-- 2.34.3 and older: see CHANGELOG (2.34.3 init asks "how involved"; 2.34.2 secret guard skips public-key names; 2.34.0 recipe `game-3d` and game cards; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
+- 2.35.0 and older: see CHANGELOG (2.35.0 `section.mjs`; 2.34.3 init asks "how involved"; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
 ## Not verified (be honest about this)
@@ -35,8 +35,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.31.0: no live build has reached round 6 under it; the conductor's reaction to the refusal is untried.
 - 2.30.0: no live run. Untried: auto mode's classifier on a let-through command; `tool_use_id` in the after-event (the "it
   ran" mark needs it); the gate's cost. Open (plan, RA-6 a to k): the approval outlives the `kit.json` line; `mv .git`; forms the guard does not read.
-- 2.27 to 2.29.12: no live run; open items are in the plan (RA-8, N-7, T-1, G-6) and CHANGELOG.
-- 2.18 on: untried live (M-14, S-12, T-1); macOS/Linux on GitHub only. Monitor and run_in_terminal matchers: from the docs.
+- 2.18 to 2.29.12: untried live (plan: RA-8, N-7, T-1, G-6, M-14, S-12); macOS/Linux on GitHub only. Monitor and run_in_terminal matchers: from the docs.
 - Pattern-based screens, not proof: the shell reader, code index, API and migration checks, quiet-lib's lists, fetch guard, riskOf.
 
 ## Known risks

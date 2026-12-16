@@ -432,8 +432,8 @@ Claude starts these itself; you can also type them.
 
 | Agent | Model | Job |
 |---|---|---|
-| `conductor` | Sonnet; Opus for large or risky features | Runs one feature's whole build in a fresh context |
-| `implementer` | Sonnet; Opus for medium, large or risky features | Builds one feature in its own branch and folder |
+| `conductor` | Sonnet; Opus only for critical projects | Runs one feature's whole build in a fresh context |
+| `implementer` | Sonnet; Opus for large, risky or far-reaching features | Builds one feature in its own branch and folder |
 | `scout` | Haiku | In big projects, finds the files and lines a job needs |
 | `researcher` | Haiku | Researches the web, returns a sourced report |
 | `reviewer` | Opus | Reviews correctness and runs the tests (read-only) |

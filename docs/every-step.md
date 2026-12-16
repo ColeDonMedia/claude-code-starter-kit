@@ -270,8 +270,9 @@ goes straight back to the builder. With the project's test command it also lists
 checks first. After the merge, `finish.mjs` runs the roadmap, gap, notes, schema and checkpoint checks in one command.
 
 **Which model and how much effort.** `model-route.mjs` decides both before every launch. The builder gets the strong model for an
-item tagged `[M]` or `[L]`, a risky area, a file many others depend on, or a third attempt; an item with no size tag alone does not
-(before 2.42.0 it did, and four of five builder turns ran on the strong model). The conductor and the user tester start at medium
+item tagged `[L]`, a risky area, a file many others depend on, or a third attempt; an `[M]` or untagged item alone does not
+(before 2.42.0 both did, and four of five builder turns ran on the strong model). The conductor stays on Sonnet unless the project is
+`critical`. The builder's own context is summarised at 200,000 tokens (`autoCompactWindow` in its agent file), so only long builds compact. The conductor and the user tester start at medium
 effort, as does the re-check of a fix. First reviews, the builder and critical projects stay at high effort. The conductor keeps
 its cache for an hour, because it spends most of its time waiting for other agents.
 

@@ -176,6 +176,14 @@ test("code edited with no workflow at all is flagged; an empty log says so", () 
   assert.match(report([]), /Nothing recorded/);
 });
 
+test("a build run by the conductor or the builder is not 'edited without a workflow'", () => {
+  const e = (o) => ({ t: "x", sid: "s", ...o });
+  for (const agent of ["starter-kit:conductor", "starter-kit:implementer"]) {
+    const a = analyze([e({ ev: "try", tool: "Agent", id: "a", agent }), e({ ev: "ok", tool: "Agent", id: "a", agent }), e({ ev: "try", tool: "Edit", id: "1" }), e({ ev: "ok", tool: "Edit", id: "1" })]);
+    assert.ok(!a.notes.some((n) => /without the feature, tdd or debug/.test(n)), agent);
+  }
+});
+
 test("agent launches record the model asked for, the model that ran and the tokens, and never the prompt", () => {
   const s = sandbox();
   try {

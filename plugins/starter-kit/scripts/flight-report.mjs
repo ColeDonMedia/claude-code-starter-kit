@@ -38,7 +38,9 @@ export function analyze(events) {
   const flow = skills.filter((s, i) => s !== skills[i - 1]);
   const notes = [];
   const ran = (n) => skills.includes(n);
-  if (edits > 0 && !ran("feature") && !ran("tdd") && !ran("debug")) notes.push(`Code was edited ${edits} time(s) without the feature, tdd or debug workflow running.`);
+  // A conductor or builder launched means the feature workflow ran, even when the main conversation never opened it as a skill.
+  const built = ran("feature") || agents.conductor > 0 || agents.implementer > 0;
+  if (edits > 0 && !built && !ran("tdd") && !ran("debug")) notes.push(`Code was edited ${edits} time(s) without the feature, tdd or debug workflow running.`);
   if (ran("feature") && !agents.implementer) notes.push("The feature workflow ran but the implementer agent never started.");
   if (ran("feature") && !agents.reviewer) notes.push("The feature workflow ran but the reviewer agent never started.");
   if (ran("feature") && !agents.challenger) notes.push("The feature workflow ran but the challenger agent never started.");

@@ -103,12 +103,12 @@ One script, `scripts/model-route.mjs`, decides before each agent starts, from fa
 
 | Agent | Starts on | Moves up to Opus when |
 |---|---|---|
-| Builder (`implementer`) | Sonnet | the roadmap item is medium or large, is risky (sign-in, payments, uploads, personal data and the like), touches code that 10 or more files depend on, or two review rounds have failed |
+| Builder (`implementer`) | Sonnet | the roadmap item is large, is risky (sign-in, payments, uploads, personal data and the like), touches code that 10 or more files depend on, or two review rounds have failed |
 | `reviewer` | Opus | already there, and never weaker than the builder |
 | `challenger` | Sonnet | it is checking the plan, the feature is large, or two rounds have failed (a risky feature gets the security reviewer instead) |
 | `investigator` | Sonnet | a first guess about a bug was wrong, the area is risky, or the live site is down |
 | `security-reviewer`, `red-team` | Opus | already there; the security review is never lowered |
-| `conductor` | Sonnet | the feature is large or risky, or the project is `critical` (the agents it starts get their own models) |
+| `conductor` | Sonnet | the project is `critical` (the agents it starts get their own models; size and risk move them, not the conductor) |
 | `ui-reviewer` | Sonnet | never: it judges screens against `DESIGN.md`, the measured checks and the UI checklist |
 | `user-tester` | Sonnet | only for a `critical` project: it follows the plan's steps, so size and risk don't change it |
 | `scout`, `researcher` | Haiku | never: if Haiku isn't enough, the job goes to a stronger agent instead |

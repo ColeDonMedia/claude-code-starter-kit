@@ -4,6 +4,34 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.43.0] — 2026-12-15
+Owner: "Find any gaps in the starter kit. Find ways to save tokens", then "Do all" to five savings and five gaps. Measured on one project's
+agent transcripts (308 runs, kit 2.27 to 2.35), weighted by price (cache read 0.1, write 1.25, output 5, Opus twice Sonnet). Four built,
+two measured and dropped, one is the owner's.
+- **The builder summarises its own context at 200,000 tokens** (`autoCompactWindow: 200000` in `agents/implementer.md`; Claude Code
+  2.1.296 or later, ignored by older versions). Builder contexts peaked at a median 333,000 (largest 433,000) because the only window was the
+  project's 300,000 or a machine's own setting. 76% of builder cost was paid in turns above 100,000. 200,000 sits above the builder's median
+  final context (136,000), so most builds never compact and only the long ones do. A simulation that restarted the builder at that size
+  (carrying 45,000) put the saving near 15% of builder input; compaction is not the same as a restart, so treat that as an upper guess.
+  This reverses S-12's "measure first" for this one setting, on the owner's word.
+- **An `[M]` item builds on Sonnet unless it is risky, far-reaching or on its third attempt** (`scripts/model-route.mjs`). 2.42.0 did this
+  for untagged items; `[M]` still bought Opus. `[L]`, risky areas, far reach, a third attempt and critical projects still do, and the first
+  review stays on Opus. M-14 wanted a same-size comparison first; it could not be made (every measured build was on Opus), so the next build
+  report is where this is checked: more review rounds on `[M]` items would argue for moving it back.
+- **The conductor stays on Sonnet unless the project is critical.** It moved to Opus for large or risky items, 757 of 2,387 measured turns,
+  although it follows written steps and the agents it starts get their own models. Its effort is medium unless critical.
+- **The flight report no longer flags a conductor's build as "edited without a workflow"** (`scripts/flight-report.mjs`). A session that
+  launched six conductors and seven builders reported "Code was edited 450 time(s) without the feature, tdd or debug workflow running",
+  because the check looked only for the `feature` skill. A conductor or builder launch now counts as the feature workflow.
+- Measured and not built: **a guard for `cat` on long files.** Plain whole-file `cat` reads of 20 KB or more: 5 in the whole history,
+  about 0.4% of spend. Most shell reads were `sed -n` ranges, which are already the cheap form. A refusal costs a turn at full context,
+  so 2.42.0's start note is the better fix.
+- Not built, the owner's: every agent carries 4,000 to 9,500 tokens of connector instructions it cannot use, and one connector is installed
+  twice on the measuring machine. That is Claude Code's own settings.
+- Found: the measuring machine's `claude` command was 2.1.226, older than both `autoCompactWindow` (2.1.296) and 2.42.0's one-hour
+  conductor cache (2.1.248). Both do nothing there until Claude Code updates.
+- Not verified: no real build has run on 2.43.0 (or 2.38.0 to 2.42.0).
+
 ## [2.42.0] — 2026-12-15
 Owner: "Find other ways to save tokens. Find gaps.", then "do all" to the fourteen gaps found. Same measured history as 2.41.0
 (291 agent runs, 14,493 turns, all from before 2.38.0). Twelve are answered in the kit; one is the owner's; one is a setting.

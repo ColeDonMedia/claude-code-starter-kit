@@ -5,6 +5,7 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 effort: high
 maxTurns: 150
+autoCompactWindow: 200000
 isolation: worktree
 ---
 

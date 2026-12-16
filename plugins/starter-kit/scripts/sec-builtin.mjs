@@ -163,6 +163,25 @@ export function parseLock(name, text) {
       for (const m of text.matchAll(/^(\S+)\s+(v[^\s/]+)(\/go\.mod)?\s/gm)) add("Go", m[1], m[2]);
     } else if (name === "Gemfile.lock") {
       for (const m of text.matchAll(/^ {4}([\w.-]+) \(([\w.]+)\)\s*$/gm)) add("RubyGems", m[1], m[2]);
+    } else if (name === "composer.lock") {
+      const j = JSON.parse(text);
+      for (const p of [...(j.packages ?? []), ...(j["packages-dev"] ?? [])]) add("Packagist", p.name, String(p.version ?? "").replace(/^v(?=\d)/, ""));
+    } else if (name === "pubspec.lock") {
+      // Only packages from the registry: path, git and sdk packages have no published versions to look up
+      for (const block of text.split(/^ {2}(?=[\w-]+:\s*$)/m).slice(1)) {
+        if (/^ {4}source:\s*hosted\s*$/m.test(block)) add("Pub", block.match(/^([\w-]+):/)?.[1], block.match(/^ {4}version:\s*"?([^"\s]+)"?/m)?.[1]);
+      }
+    } else if (name === "Pipfile.lock") {
+      const j = JSON.parse(text);
+      for (const [n, v] of [...Object.entries(j.default ?? {}), ...Object.entries(j.develop ?? {})]) add("PyPI", n, String(v?.version ?? "").replace(/^==/, ""));
+    } else if (name === "packages.lock.json") {
+      for (const deps of Object.values(JSON.parse(text).dependencies ?? {})) {
+        for (const [n, v] of Object.entries(deps ?? {})) if (v?.type !== "Project") add("NuGet", n, v?.resolved);
+      }
+    } else if (name === "gradle.lockfile") {
+      for (const m of text.matchAll(/^([\w.-]+):([\w.-]+):([^=\s]+)=/gm)) add("Maven", `${m[1]}:${m[2]}`, m[3]);
+    } else if (name === "mix.lock") {
+      for (const m of text.matchAll(/\{:hex,\s*:"?([\w-]+)"?,\s*"([^"]+)"/g)) add("Hex", m[1], m[2]);
     }
   } catch {
     return [];
@@ -174,7 +193,8 @@ export function parseLock(name, text) {
   });
 }
 
-const LOCK_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "requirements.txt", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "Gemfile.lock"]);
+const LOCK_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "requirements.txt", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "Gemfile.lock",
+  "composer.lock", "pubspec.lock", "Pipfile.lock", "packages.lock.json", "gradle.lockfile", "mix.lock"]);
 
 // `known` is false when no detail record was fetched (past the lookup limit): the severity is then "UNKNOWN", never a made-up MEDIUM.
 function severityOf(v, known = true) {

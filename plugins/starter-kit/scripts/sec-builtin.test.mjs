@@ -47,6 +47,13 @@ test("lockfiles from each language are read into name and version", () => {
   assert.deepEqual(parseLock("yarn.lock", "\"@babel/core@^7.0.0\":\n  version \"7.23.0\"\nlodash@^4:\n  version \"4.17.20\"\n").map((p) => `${p.name}@${p.version}`), ["@babel/core@7.23.0", "lodash@4.17.20"]);
   assert.deepEqual(parseLock("Gemfile.lock", "GEM\n  specs:\n    rack (2.2.3)\n      x (>= 1)\n").map((p) => p.name), ["rack"]);
   assert.deepEqual(parseLock("package-lock.json", "not json"), []);
+  const pairs = (n, t) => parseLock(n, t).map((p) => `${p.ecosystem}:${p.name}@${p.version}`);
+  assert.deepEqual(pairs("composer.lock", JSON.stringify({ packages: [{ name: "monolog/monolog", version: "3.5.0" }], "packages-dev": [{ name: "phpunit/phpunit", version: "v10.5.1" }] })), ["Packagist:monolog/monolog@3.5.0", "Packagist:phpunit/phpunit@10.5.1"]);
+  assert.deepEqual(pairs("pubspec.lock", 'packages:\n  http:\n    dependency: "direct main"\n    description:\n      name: http\n      url: "https://pub.dev"\n    source: hosted\n    version: "1.2.0"\n  mine:\n    dependency: "direct main"\n    description:\n      path: "../mine"\n    source: path\n    version: "0.0.1"\n'), ["Pub:http@1.2.0"]);
+  assert.deepEqual(pairs("Pipfile.lock", JSON.stringify({ default: { requests: { version: "==2.31.0" } }, develop: { pytest: { version: "==8.0.0" } } })), ["PyPI:requests@2.31.0", "PyPI:pytest@8.0.0"]);
+  assert.deepEqual(pairs("packages.lock.json", JSON.stringify({ version: 1, dependencies: { "net8.0": { "Newtonsoft.Json": { type: "Direct", resolved: "13.0.3" }, "Mine": { type: "Project" } } } })), ["NuGet:Newtonsoft.Json@13.0.3"]);
+  assert.deepEqual(pairs("gradle.lockfile", "# comment\ncom.google.guava:guava:32.1.3-jre=runtimeClasspath\nempty=\n"), ["Maven:com.google.guava:guava@32.1.3-jre"]);
+  assert.deepEqual(pairs("mix.lock", '%{\n  "jason": {:hex, :jason, "1.4.1", "af1504e3", [:mix], [], "hexpm", "fb"},\n  "mine": {:git, "https://x", "abc", []},\n}\n'), ["Hex:jason@1.4.1"]);
 });
 
 test("dependencies: OSV answers become findings with severity and the fixed version; known malware is HIGH", async () => {

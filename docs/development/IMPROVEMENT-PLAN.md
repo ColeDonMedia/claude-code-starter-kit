@@ -1116,3 +1116,21 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   agent file written from the owner's own config, web connectors without headers only; no `trust.mjs` step, since the kit writes
   it from the owner's own settings at the owner's own milestone step. TL-4 stays as it was (accept tells the owner to open a new
   chat). TL-5 not done: with the kit off by default a new project never sees init; the README says how to switch it off per folder.
+
+## Every major language (owner: "can you update this to support all major languages", then "All of the above", 2026-12-16)
+
+Three meanings, three releases. Order by harm: a package the guard never checks is a hole; a reply in the wrong language is not.
+
+- [x] **LG-1, programming languages (2.44.0):** package guard for RubyGems, Go, Packagist, NuGet, pub.dev; private-source ask;
+  six more lockfiles for OSV; other languages' publish commands gated; setup files allowed before the plan; session start and init
+  recognise .NET, Dart, Swift, C/C++, Elixir; full suite for C#/Swift; RSpec, PHPUnit, dart/flutter test after an edit; language
+  audit tools when installed; build folders; English-only plural check. Open: non-JS stack recipes (vetted versions), C#/Swift
+  import reading, API route check for other frameworks.
+- [ ] **LG-2, the kit speaks the owner's language (2.45.0):** a `language` setting; the session note tells Claude to reply in it
+  and keep commands, paths, code, quoted errors and record markers (`## Milestone N —`, `Accepted:`, `Covers-through:`, `[ ]`,
+  `starter-kit:managed`) as they are. DECIDE FIRST: the value comes from a project file and goes into Claude's instructions, so
+  under the SECURITY RULE it is either approved on this computer (trust-lib) or limited to a fixed list of language codes.
+  The guards' own prompts and direct-output scripts stay English.
+- [ ] **LG-3, apps in many languages (2.46.0):** spec asks which languages and whether any is right-to-left; DESIGN.md fonts per
+  script; an `i18n` pattern card; UI checklist items; `lang`/`dir` measured by the UI checkpoint and a pseudo-locale run;
+  reviewer, user tester and accept check a second language. Advisory scripts for hard-coded strings and catalog keys, maybe.

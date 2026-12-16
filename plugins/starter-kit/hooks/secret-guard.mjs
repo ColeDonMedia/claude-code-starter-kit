@@ -52,7 +52,7 @@ const addMatch = /(^|[;&|(]\s*)git(\s+-C\s+\S+)?\s+add\b([^;&|]*)/.exec(command)
 const addTokens = addMatch ? addMatch[3].trim().split(/\s+/).filter(Boolean) : [];
 const isAdd = Boolean(addMatch) || act.adds.length > 0 || act.broadAdd;
 // Publishing and deploying ship the files in the folder (not git commits), so they scan every tracked file.
-const isDeploy = act.deploy || (/(^|[;&|(]\s*)(npx\s+|pnpm\s+|yarn\s+)?((npm|pnpm|yarn)\s+publish|cargo\s+publish|twine\s+upload|docker\s+push|vercel(\s+deploy)?\b[^;&|]*--prod|netlify\s+deploy\b[^;&|]*--prod|(fly|flyctl)\s+deploy|firebase\s+deploy|wrangler\s+(deploy|publish)|gh\s+release\s+create)\b/.test(command) && !/--dry-run/.test(command));
+const isDeploy = act.deploy || (/(^|[;&|(]\s*)(npx\s+|pnpm\s+|yarn\s+)?((npm|pnpm|yarn)\s+publish|cargo\s+publish|twine\s+upload|gem\s+push|(dotnet\s+)?nuget\s+push|mvnw?\s+[^;&|]*\bdeploy|(\.[\\/])?gradlew?(\.bat)?\s+[^;&|]*\bpublish(?!ToMavenLocal)\w*|(dart|flutter)\s+pub\s+(publish|lish)|pod\s+trunk\s+push|mix\s+hex\.publish|docker\s+push|vercel(\s+deploy)?\b[^;&|]*--prod|netlify\s+deploy\b[^;&|]*--prod|(fly|flyctl)\s+deploy|firebase\s+deploy|wrangler\s+(deploy|publish)|gh\s+release\s+create)\b/.test(command) && !/--dry-run/.test(command));
 if (!isCommit && !isPush && !isPr && !isAdd && !isDeploy && !act.gist) allow();
 const deny = (reason) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));

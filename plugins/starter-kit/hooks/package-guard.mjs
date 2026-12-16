@@ -1,15 +1,17 @@
 // PreToolUse hook (Bash): vet dependencies before they are installed.
 //
-// For `npm/pnpm/yarn/bun add|install <pkg>`, `pip install`, `uv add`, `poetry add`, `cargo add`, it looks each
+// For `npm/pnpm/yarn/bun add|install <pkg>`, `pip install`, `uv add`, `poetry add`, `cargo add`, `gem install`, `bundle add`,
+// `go get`/`go install pkg@v`, `composer require`, `dotnet add package` and `dart`/`flutter pub add`, it looks each
 // NEW package up in its public registry and:
-//   deny  - the package does not exist (AI tools invent plausible names; attackers register them)
+//   deny  - the package does not exist (AI tools invent plausible names; attackers register them); ask instead when the project
+//           names its own private source (nuget.config, composer.json repositories, a Gemfile source, .npmrc, pubspec hosted)
 //   ask   - it exists but is brand new, barely downloaded, deprecated, runs an install script, has no repo link,
 //           or comes from a URL, git repo or local path instead of the registry
 // Anything else, and any network trouble, is allowed: this hook must never block by accident.
 // Off switch (needs the user's approval on this computer): { "packageGuard": false } in .claude/kit.json.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assess, lookup, parseInstalls } from "../scripts/pkg-check.mjs";
+import { assess, lookup, parseInstalls, privateSource } from "../scripts/pkg-check.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
@@ -53,7 +55,9 @@ for (const inst of installs) {
   for (const name of unique.slice(0, MAX_LOOKUPS)) jobs.push(lookup(inst.eco, name).then((info) => ({ inst, name, a: assess(info) })));
 }
 for (const { inst, name, a } of await Promise.all(jobs)) {
-  if (a.verdict === "MISSING") deny.push(`${inst.eco} package "${name}" does not exist`);
+  const own = a.verdict === "MISSING" ? privateSource(root, inst.eco, (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : ""), name) : "";
+  if (own) ask.push(`${inst.eco} package "${name}" is not on the public registry; this project names a private source (${own}), so it may come from there`);
+  else if (a.verdict === "MISSING") deny.push(`${inst.eco} package "${name}" does not exist`);
   else if (a.verdict === "CAUTION") ask.push(`${inst.eco} package "${name}": ${a.reasons.join("; ")}`);
 }
 if (deny.length || ask.length) report();

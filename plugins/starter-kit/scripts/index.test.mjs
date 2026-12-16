@@ -210,9 +210,20 @@ test("scoped tests: when it can't be sure, it says to run the full suite", () =>
     p.done();
   }
 });
+test("scoped tests: a changed file in a language whose imports the index cannot follow runs the full suite", () => {
+  const p = project({ "src/Cart.cs": "namespace Shop;\npublic class Cart {}\n", "tests/CartTests.cs": "using Shop;\n", "Sources/App/Cart.swift": "struct Cart {}\n", "Tests/AppTests/CartTests.swift": "import App\n" });
+  try {
+    const { index } = buildIndex(p.dir);
+    assert.match(selectTests(index, ["src/Cart.cs"]).reason, /C#.*cannot follow/);
+    assert.equal(selectTests(index, ["Sources/App/Cart.swift"]).full, true);
+    for (const f of ["App.csproj", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "mix.exs", "Directory.Build.props", "phpunit.xml"]) assert.equal(selectTests(index, [f]).full, true, f);
+  } finally {
+    p.done();
+  }
+});
 test("test files are recognised in the usual layouts", () => {
-  for (const f of ["test/a.js", "src/__tests__/a.ts", "a.test.ts", "a.spec.js", "pkg/a_test.go", "tests/test_a.py", "test_a.py", "src/CartTest.java", "e2e/login.ts"]) assert.ok(isTestFile(f), f);
-  for (const f of ["src/latest.js", "contest.py", "src/testing.go"]) assert.ok(!isTestFile(f), f);
+  for (const f of ["test/a.js", "src/__tests__/a.ts", "a.test.ts", "a.spec.js", "pkg/a_test.go", "tests/test_a.py", "test_a.py", "src/CartTest.java", "e2e/login.ts", "app/CartTest.php", "Sources/AppTests/CartTests.swift", "lib/cart_test.dart", "spec/cart_spec.rb", "src/CartTests.cs"]) assert.ok(isTestFile(f), f);
+  for (const f of ["src/latest.js", "contest.py", "src/testing.go", "src/Manifest.php", "Sources/App/Contest.swift"]) assert.ok(!isTestFile(f), f);
 });
 
 test("the context pack names the files that define related code when an index exists", () => {

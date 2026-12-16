@@ -4,6 +4,39 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.44.0] — 2026-12-16
+Owner: "can you update this to support all major languages", then "All of the above" (programming languages, the language the kit
+speaks, the languages an app is built in). This release is the first: programming languages, security gaps first. 2.45.0 and 2.46.0 follow.
+- **The package guard checks five more registries**: RubyGems (`gem install`, `bundle add`), the Go module proxy (`go get`,
+  `go install x@v`), Packagist (`composer require`), NuGet (`dotnet add package`) and pub.dev (`dart`/`flutter pub add`). These
+  installs went through unchecked. An invented name is refused; a new, little-used, abandoned or discontinued one asks. A Go path inside a
+  module is found through its module; a Go host other than the well-known public ones is never called missing (company code is not
+  on the public proxy). Checked against the live registries: real packages OK, invented names MISSING, for all five.
+- **A project with its own private package source is asked, not refused** (`privateSource` in `scripts/pkg-check.mjs`): a source
+  in `nuget.config`, `repositories` in `composer.json`, a Gemfile `source`, a `hosted:` url in `pubspec.yaml` or an `.npmrc`
+  registry other than the public one (a scoped `@acme:registry=` line only for `@acme/` names).
+- **The OSV check reads six more lockfiles**: `composer.lock`, `pubspec.lock`, `Pipfile.lock`, `packages.lock.json` (NuGet),
+  `gradle.lockfile`, `mix.lock`. They were reported clean without being read.
+- **Publishing a library in other languages is held for the pre-ship scan**, by both the push gate and the secret guard: `gem push`,
+  `nuget push`, `mvn deploy`, `gradle publish` (not `publishToMavenLocal`), `dart`/`flutter pub publish`, `pod trunk push`,
+  `mix hex.publish`.
+- **Setup files of other languages may be written before a plan is approved** (plan gate): Gradle, .NET (`*.csproj`, `*.sln`,
+  `Directory.Build.props`, `nuget.config`), Composer, pub, Swift Package Manager, CMake, Mix, and the lockfiles of Go, Rust and Python.
+  Source files of those languages are still held.
+- **The session note starts in a .NET, Dart, Swift, C/C++ or Elixir project with no git yet**; `/init` names their manifests.
+- **Scoped tests run the full suite for C# and Swift** (`untraceable` in `scripts/code-index.mjs`): the index cannot follow their
+  imports (a file uses a namespace or module, not a file), so it could pick too few tests. Their project files now count as global changes.
+  `FooTest.php` and `FooTests.swift` are test files.
+- **Tests after an edit also run for Ruby (RSpec), PHP (PHPUnit) and Dart/Flutter** when the matching test file exists and the
+  runner is in the project; approval rules unchanged.
+- **Each language's own audit tool runs in the pre-ship scan and audit when already installed**: pip-audit, govulncheck, cargo-audit,
+  bundler-audit, `composer audit`, `dotnet list package --vulnerable`. Never installed or suggested.
+- **The delete guard lets Dart, iOS, Swift and Elixir build folders go** (`.dart_tool`, `Pods`, `DerivedData`, `.build`, `_build`).
+  `vendor` and `deps` stay guarded: they can hold hand-written code.
+- **The UI checkpoint's "1 items" check runs only on English pages** (it knows only English plurals).
+- Not done here: stack recipes for non-JS stacks (each needs vetted versions); C#/Swift import reading; the API route check for other
+  frameworks.
+
 ## [2.43.0] — 2026-12-15
 Owner: "Find any gaps in the starter kit. Find ways to save tokens", then "Do all" to five savings and five gaps. Measured on one project's
 agent transcripts (308 runs, kit 2.27 to 2.35), weighted by price (cache read 0.1, write 1.25, output 5, Opus twice Sonnet). Four built,

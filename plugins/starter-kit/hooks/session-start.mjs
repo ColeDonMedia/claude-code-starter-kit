@@ -78,7 +78,16 @@ if (input.source === "resume" || input.source === "fork") {
 }
 
 const MANIFESTS = ["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml", "Gemfile", "pom.xml", "build.gradle", "composer.json", "Makefile"];
-const looksLikeProject = existsSync(join(root, ".git")) || MANIFESTS.some((m) => existsSync(join(root, m)));
+// Every major language's project file; .NET names its project file after the app, so that one is matched by extension.
+MANIFESTS.push("build.gradle.kts", "settings.gradle", "settings.gradle.kts", "Pipfile", "setup.py", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "mix.exs", "deno.json", "global.json");
+const DOTNET = /\.(sln|csproj|fsproj|vbproj)$/i;
+const looksLikeProject = existsSync(join(root, ".git")) || MANIFESTS.some((m) => existsSync(join(root, m))) || (() => {
+  try {
+    return readdirSync(root).some((n) => DOTNET.test(n));
+  } catch {
+    return false;
+  }
+})();
 const managed = (read(join(root, "CLAUDE.md")) ?? "").includes("starter-kit:managed");
 // A brand-new, empty folder is where a new app usually starts, so the kit must speak there too (a trial found it silent: Claude
 // went straight to writing code with no plan). A folder that holds other files but is not a project (Downloads) stays quiet.

@@ -54,6 +54,9 @@ const SETUP = [
   /\.md$/i,
   /^(license|licence|notice|copying)(\.[a-z]+)?$/i,
   /^(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[\w.-]*\.txt|pyproject\.toml|go\.mod|Cargo\.toml|Gemfile)$/i,
+  // the other major languages' project and lock files (Python, Go, Rust, Ruby, Java/Kotlin, .NET, PHP, Dart/Flutter, Swift, C/C++, Elixir)
+  /^(go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile(\.lock)?|setup\.cfg|Gemfile\.lock|pom\.xml|(build|settings)\.gradle(\.kts)?|gradle\.(properties|lockfile)|global\.json|Directory\.(Build|Packages)\.(props|targets)|nuget\.config|composer\.(json|lock)|pubspec\.(yaml|lock)|analysis_options\.yaml|Package\.(swift|resolved)|CMakeLists\.txt|mix\.(exs|lock))$/i,
+  /^[\w.-]+\.(csproj|fsproj|vbproj|sln)$/i,
   /^tsconfig[\w.-]*\.json$/i,
   /^[\w.-]+\.config\.(js|cjs|mjs|ts)$/i,
   /^(e2e|docs)\//i,

@@ -178,6 +178,26 @@ test("go: runs go test in the file's folder", () => {
   }
 });
 
+test("ruby, php and dart: the matching test file runs with the project's own runner", () => {
+  const s = sandbox();
+  try {
+    s.put("Gemfile", 'gem "rspec"');
+    const spec = s.put("spec/cart_spec.rb");
+    assert.match(run(s.put("lib/cart.rb"), s.dir).out, /CMD: bundle exec rspec .*cart_spec\.rb/);
+    assert.ok(run(s.put("lib/cart.rb"), s.dir).out.includes(spec));
+    s.put("vendor/bin/phpunit");
+    assert.match(run(s.put("src/Cart.php"), s.dir).out, /^$/, "no CartTest.php yet, nothing runs");
+    s.put("tests/CartTest.php");
+    assert.match(run(s.put("src/Cart.php"), s.dir).out, /CMD: php "?vendor[\\/]bin[\\/]phpunit"? .*CartTest\.php/);
+    s.put("pubspec.yaml", "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n");
+    s.put("test/cart_test.dart");
+    assert.match(run(s.put("lib/cart.dart"), s.dir).out, /CMD: flutter test .*cart_test\.dart/);
+    assert.equal(run(s.put("lib/orphan.dart"), s.dir).out, "", "no test file, nothing runs");
+  } finally {
+    s.cleanup();
+  }
+});
+
 test("file names with shell metacharacters are skipped", () => {
   const s = sandbox();
   try {

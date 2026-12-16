@@ -46,6 +46,9 @@ test("a project born in an empty folder gets no app code until a plan exists; se
     for (const f of ["index.html", "src/app.js", "src/calc.js", "sw.js", "tests/calc.test.cjs", join(s.dir, "src", "styles.css")]) assert.equal(s.write(f), "deny", f);
     assert.equal(s.write("src/app.js", "Edit"), "deny");
     for (const f of ["CLAUDE.md", "PROJECT.md", "README.md", "LICENSE", ".gitignore", ".claude/kit.json", ".github/workflows/checks.yml", "package.json", "package-lock.json", "e2e/a11y.spec.js", "e2e/playwright.config.js", "playwright.config.js", "tsconfig.json", "docs/screenshot.png"]) assert.equal(s.write(f), "allow", f);
+    // Every major language's project and lock files are setup, not app code
+    for (const f of ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "App.csproj", "App.sln", "Directory.Build.props", "global.json", "composer.json", "composer.lock", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml", "Package.swift", "Package.resolved", "CMakeLists.txt", "mix.exs", "mix.lock", "go.sum", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile", "Pipfile.lock", "Gemfile.lock"]) assert.equal(s.write(f), "allow", f);
+    for (const f of ["src/Main.java", "lib/main.dart", "Sources/App/main.swift", "app/Program.cs", "src/index.php"]) assert.equal(s.write(f), "deny", f);
     s.put("ROADMAP.md", "## Milestone 1\nAccepted: pending\n- [ ] Quote page [S] — build quotes\n");
     assert.equal(s.write("src/app.js"), "deny", "a ROADMAP.md Claude wrote itself does not open the gate");
     assert.equal(s.approvePlan().status, 0);

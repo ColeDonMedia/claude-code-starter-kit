@@ -4,7 +4,7 @@ import { readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 // Folders that are rebuilt by a tool, so deleting them loses nothing.
-export const REBUILDABLE = new Set(["node_modules", "dist", "build", "out", ".next", ".nuxt", ".svelte-kit", ".vite", ".astro", ".turbo", ".cache", ".parcel-cache", "coverage", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".tox", ".venv", "venv", "test-results", "playwright-report", "tmp", "temp", ".gradle", "bin", "obj"]);
+export const REBUILDABLE = new Set(["node_modules", "dist", "build", "out", ".next", ".nuxt", ".svelte-kit", ".vite", ".astro", ".turbo", ".cache", ".parcel-cache", "coverage", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".tox", ".venv", "venv", "test-results", "playwright-report", "tmp", "temp", ".gradle", "bin", "obj", ".dart_tool", "Pods", ".build", "DerivedData", "_build"]);
 export const CODE_EXT = /\.(m?[jt]sx?|c[jt]s|svelte|vue|astro|py|rb|go|rs|java|kts?|scala|php|cs|c|cc|cpp|cxx|h|hpp|swift|dart|sql|html?|css|scss|sass|less|lua|ex|exs|erl|sh|ps1|json|ya?ml|toml|prisma|graphql|md)$/i;
 
 // The code files at a path (a file, or a folder searched up to 8 levels down, skipping rebuildable folders and .git).

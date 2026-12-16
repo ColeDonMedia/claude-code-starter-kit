@@ -75,7 +75,8 @@ const SYMBOLS = {
   ],
 };
 
-// Import patterns: the module specifier in group 1.
+// Import patterns: the module specifier in group 1. A language with none (C#, Swift: a file uses a whole namespace or module,
+// not a file) cannot have its dependents traced, so scoped test selection runs the full suite for it.
 const IMPORTS = {
   js: [/\bimport\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/g, /\bexport\s+[^'"]*?\sfrom\s+['"]([^'"]+)['"]/g, /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g, /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g],
   py: [/^\s*from\s+(\.*[\w.]*)\s+import\s+([\w*, ()]+)/gm, /^\s*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)/gm],
@@ -446,7 +447,8 @@ export function areas(index, depth = 1) {
   return [...out.values()].map((a) => ({ ...a, langs: [...a.langs] })).sort((a, b) => b.lines - a.lines);
 }
 
-export const isTestFile = (f) => /(^|\/)(tests?|__tests__|spec|specs|e2e)\//i.test(f) || /([._-](test|spec)|_test)\.[^.]+$/i.test(f) || /(^|\/)test_[^/]+\.py$/.test(f) || /Tests?\.(java|kt|cs)$/.test(f);
+export const untraceable = (lang) => Array.isArray(IMPORTS[lang]) && IMPORTS[lang].length === 0;
+export const isTestFile = (f) => /(^|\/)(tests?|__tests__|spec|specs|e2e)\//i.test(f) || /([._-](test|spec)|_test)\.[^.]+$/i.test(f) || /(^|\/)test_[^/]+\.py$/.test(f) || /Tests?\.(java|kt|cs|php|swift)$/.test(f);
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const a = process.argv.slice(2);

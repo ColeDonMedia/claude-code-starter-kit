@@ -1,6 +1,6 @@
 // PostToolUse hook: after an edit, run only the tests related to the edited file.
 //
-// Auto-detects Vitest, Jest, pytest and Go. Any other project can opt in with
+// Auto-detects Vitest, Jest, pytest, Go, RSpec, PHPUnit and dart/flutter test. Any other project can opt in with
 // <project>/.claude/kit.json:
 //   { "relatedTests": "bundle exec rspec {file}", "extensions": [".rb"] }
 //   { "relatedTests": false }            // turn the hook off for this project
@@ -73,6 +73,14 @@ function findUp(start, names, limit) {
 const checkout = findUp(dirname(file), [".git"], dirname(root)) ?? root;
 const base = isInside(file, checkout) ? checkout : root;
 
+const readText = (p) => {
+  try {
+    return readFileSync(p, "utf8");
+  } catch {
+    return "";
+  }
+};
+
 // Bounded breadth-first search of `base` for a file with one of `names`.
 function findFile(names) {
   const queue = [base];
@@ -130,9 +138,22 @@ if (typeof cfg.relatedTests === "string") {
     cwd = dirname(file);
     argv = ["go", "test", "."];
   }
+} else if (ext === ".rb") {
+  const name = basename(file, ".rb");
+  const target = /_(spec|test)$/.test(name) ? file : findFile([`${name}_spec.rb`]);
+  if (target && /_spec\.rb$/.test(target) && /\brspec\b/.test(readText(join(base, "Gemfile")))) argv = ["bundle", "exec", "rspec", target];
+} else if (ext === ".php") {
+  const name = basename(file, ".php");
+  const target = /Test$/.test(name) ? file : findFile([`${name}Test.php`]);
+  if (target && existsSync(join(base, "vendor", "bin", "phpunit"))) argv = ["php", join("vendor", "bin", "phpunit"), target];
+} else if (ext === ".dart") {
+  const name = basename(file, ".dart");
+  const target = /_test$/.test(name) ? file : findFile([`${name}_test.dart`]);
+  const spec = readText(join(base, "pubspec.yaml"));
+  if (target && spec) argv = [/^\s+flutter:\s*$|sdk:\s*flutter/m.test(spec) ? "flutter" : "dart", "test", target];
 }
 // On Windows npx is a .cmd file, which cannot start without a shell: only there is the (checked) path given to one.
-const needsShell = argv && process.platform === "win32" && argv[0] === "npx";
+const needsShell = argv && process.platform === "win32" && ["npx", "bundle", "flutter", "dart"].includes(argv[0]);
 if (argv && needsShell && argv.some((a) => SHELLY.test(a))) done();
 if (argv) cmd = argv.map((a, i) => (i > 0 && /[\\/]/.test(a) ? q(a) : a)).join(" "); // paths are shown quoted
 

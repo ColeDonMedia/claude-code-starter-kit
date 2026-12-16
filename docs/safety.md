@@ -120,8 +120,9 @@ found both, in hundreds of apps. Two checks run in the pre-ship scan, and the pa
 
 ## Package guard: no invented packages
 
-- Before an install, each package is looked up in its public registry (npm, PyPI, crates.io).
+- Before an install, each package is looked up in its public registry: npm, PyPI, crates.io, RubyGems, the Go module proxy, Packagist (PHP), NuGet (.NET) and pub.dev (Dart and Flutter).
 - A name that doesn't exist is blocked: AI tools invent plausible names, and attackers register them.
+- If the project names its own private package source (a company registry in `nuget.config`, `composer.json`, the Gemfile, `.npmrc` or `pubspec.yaml`), a name missing from the public registry asks you instead, since it may come from there. A Go module on a host other than the well-known public ones is never called missing.
 - Brand-new, barely used, deprecated or script-running packages, and installs from a URL or a git repo, ask you first.
 
 ## Claude's own tools: credential files, web addresses, fetched pages
@@ -160,7 +161,7 @@ It warns and never blocks; the reviewers still decide. A project can add its own
 
 | What | What it catches | Run by |
 |---|---|---|
-| Dependencies, every language | Each package in the lockfiles (npm, yarn, pnpm, pip, Poetry, uv, Cargo, Go, Ruby) checked against OSV.dev, the free public database of known flaws and known malware, with the version that fixes it | pre-ship scan, audit, `vet` |
+| Dependencies, every language | Each package in the lockfiles (npm, yarn, pnpm, pip, Pipenv, Poetry, uv, Cargo, Go, Ruby, Composer, NuGet, Gradle, Dart and Flutter, Elixir) checked against OSV.dev, the free public database of known flaws and known malware, with the version that fixes it | pre-ship scan, audit, `vet` |
 | GitHub workflows | Text anyone can write (an issue title, a branch name) pasted into a shell step; `pull_request_target` checking out a stranger's code; secrets printed to the log; actions not pinned to an exact commit; write-all permissions | pre-ship scan, audit, `vet` |
 | Dockerfiles | Secrets baked into the image, a download piped into a shell, base images with no fixed version, running as root | pre-ship scan, audit |
 | Compose files | Privileged containers, the Docker socket handed to a container, a database port open to the whole network | pre-ship scan, audit |
@@ -172,11 +173,13 @@ installed, `vet` also reads its OpenSSF Scorecard, a public security-health scor
 
 If one of four free scanners happens to be on the computer already, the kit runs it as well, because each finds more than the
 built-in checks in its area: zizmor (workflows), hadolint (Dockerfiles), Trivy (infrastructure files and container images), and
-Opengrep or Semgrep (code patterns). It never asks you to install one.
+Opengrep or Semgrep (code patterns). Each language's own audit tool runs too when it is installed: pip-audit, govulncheck,
+cargo-audit, bundler-audit, `composer audit` or `dotnet list package --vulnerable`. It never asks you to install one.
 
 ## Push gate: nothing ships unchecked
 
-- Pushes, pull requests, releases, `npm publish`, `docker push` and deploy commands (`vercel --prod`, `fly deploy` and others)
+- Pushes, pull requests, releases, publishing a library (`npm publish`, `cargo publish`, `gem push`, `dotnet nuget push`,
+  `mvn deploy`, `gradle publish`, `flutter pub publish`, `pod trunk push`, `mix hex.publish`), `docker push` and deploy commands (`vercel --prod`, `fly deploy` and others)
   are blocked until the full pre-ship scan has passed for that exact commit. A new commit means a new scan. So are
   `gh pr merge` and `gh repo create --push`. [The seventeen checks](every-step.md#8-before-anything-leaves-your-computer-full-scan).
 - The pass is recorded by the kit's `ship-mark.mjs`, which first re-checks what a script can prove: everything is committed, the

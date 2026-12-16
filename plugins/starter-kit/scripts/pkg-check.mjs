@@ -1,9 +1,9 @@
 // Package vetting: is this dependency real, established and safe-looking before it is installed?
-//   node pkg-check.mjs npm <name>      node pkg-check.mjs pypi <name>      node pkg-check.mjs cargo <name>
+//   node pkg-check.mjs <npm|pypi|cargo|rubygems|go|packagist|nuget|pub> <name>
 //
 // Why: AI tools sometimes invent package names that sound right. Attackers register those names with malicious
 // code ("slopsquatting"), and brand-new or barely used packages are the riskiest. This checks the public registry.
-// It only reads (HTTP GET) from npmjs.org / pypi.org / crates.io. Verdicts: OK, CAUTION (ask the user), MISSING (block).
+// It only reads (HTTP GET) from npmjs.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, packagist.org, nuget.org and pub.dev. Verdicts: OK, CAUTION (ask the user), MISSING (block).
 // Network trouble gives UNKNOWN, which never blocks.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -28,7 +28,16 @@ const GLOBAL_VALUE_FLAGS = {
 };
 // Registry options: where the packages come from. Anything but the registry's own address is "custom".
 const REGISTRY_FLAGS = new Set(["--registry", "--index-url", "--extra-index-url", "--index", "--default-index", "--find-links"]);
-const OFFICIAL_HOST = /^https?:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org|files\.pythonhosted\.org|index\.crates\.io|crates\.io)(\/|$)/i;
+const OFFICIAL_HOST = /^https?:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org|files\.pythonhosted\.org|index\.crates\.io|crates\.io|rubygems\.org|api\.nuget\.org|pub\.dev|pub\.dartlang\.org)(\/|$)/i;
+// The other package managers' own options: which take a value, which name another registry, which install from outside one.
+const ECO_FLAGS = {
+  rubygems: { value: ["-v", "--version", "-i", "--install-dir", "--platform", "--group", "--require", "--branch", "--ref", "--glob"], registry: ["--source", "-s"], outside: ["--git", "--github", "--path"] },
+  go: { value: ["-C", "-modfile", "-overlay", "-pkgdir", "-tags", "-o"], registry: [], outside: [] },
+  packagist: { value: ["--working-dir", "-d"], registry: [], outside: [] },
+  nuget: { value: ["-v", "--version", "-f", "--framework", "--package-directory"], registry: ["-s", "--source"], outside: [] },
+  pub: { value: ["-C", "--directory", "--sdk", "--git-ref", "--git-path"], registry: ["--hosted-url"], outside: ["--git-url", "--path"] },
+};
+const isRegistryFlag = (eco, f) => REGISTRY_FLAGS.has(f) || (eco === "pypi" && f === "-i") || Boolean(ECO_FLAGS[eco]?.registry.includes(f));
 
 // The subcommand past the tool's global options: `npm --prefix foo install x` -> { sub: "install", rest: ["x"], flags }.
 function subcommand(bin, args) {
@@ -101,6 +110,24 @@ export function parseInstalls(command, ps = false) {
     } else if (bin === "cargo" && sc.sub === "add") {
       eco = "cargo";
       ({ rest, before } = sc);
+    } else if ((bin === "gem" && sc.sub === "install") || (bin === "bundle" && sc.sub === "add")) {
+      eco = "rubygems";
+      ({ rest, before } = sc);
+    } else if (bin === "go" && (sc.sub === "get" || sc.sub === "install")) {
+      eco = "go";
+      ({ rest, before } = sc);
+      // `go install pkg` without @version builds from this module; only `pkg@version` downloads one
+      if (sc.sub === "install") rest = rest.filter((a) => a.startsWith("-") || a.includes("@"));
+    } else if (bin === "composer" && ["require", "req"].includes(sc.sub)) {
+      eco = "packagist";
+      ({ rest, before } = sc);
+    } else if (bin === "dotnet" && sc.sub === "add") {
+      const at = sc.rest.indexOf("package"); // dotnet add [project] package <Name>
+      if (at >= 0) (eco = "nuget"), (rest = sc.rest.slice(at + 1)), (before = sc.before);
+    } else if ((bin === "dart" || bin === "flutter") && sc.sub === "pub" && sc.rest[0] === "add") {
+      eco = "pub";
+      rest = sc.rest.slice(1);
+      before = sc.before;
     }
     if (!eco) continue;
     const customRegistry = [];
@@ -110,9 +137,9 @@ export function parseInstalls(command, ps = false) {
       let val;
       const eq = flag.match(/^(--[a-z-]+)=(.*)$/);
       if (eq) [, flag, val] = eq;
-      else if (REGISTRY_FLAGS.has(flag) || (eco === "pypi" && flag === "-i")) val = all[k + 1] ?? "";
+      else if (isRegistryFlag(eco, flag)) val = all[k + 1] ?? "";
       else continue;
-      if (!(REGISTRY_FLAGS.has(flag) || (eco === "pypi" && flag === "-i"))) continue;
+      if (!isRegistryFlag(eco, flag)) continue;
       if (!OFFICIAL_HOST.test(val)) customRegistry.push(val || flag);
     }
     const names = [];
@@ -120,17 +147,24 @@ export function parseInstalls(command, ps = false) {
     for (let k = 0; k < rest.length; k++) {
       const a = rest[k];
       if (a.startsWith("-")) {
-        if (FLAGS_WITH_VALUE.has(a)) k++;
+        const own = ECO_FLAGS[eco];
+        if (own?.outside.includes(a) && rest[k + 1] !== undefined) nonRegistry.push(rest[++k]);
+        else if (own && (own.value.includes(a) || own.registry.includes(a))) k++;
+        else if (!own && FLAGS_WITH_VALUE.has(a)) k++;
         continue;
       }
-      if (/^(\.{1,2}([\\/]|$)|[\\/]|~|file:|git\+|github:|gitlab:|bitbucket:|https?:|ssh:|git@)/i.test(a) || /\.(tgz|tar\.gz|whl|zip)$/i.test(a)) {
+      if (eco === "go" && (/^[.\/\\]/.test(a) || !/^[^/@]+\.[^/@]+\//.test(a))) continue; // a local package or a standard one
+      if (eco === "packagist" && !a.includes("/")) continue; // a version (^3.0), or php / ext-json (the platform, not a package)
+      if (/^(\.{1,2}([\\/]|$)|[\\/]|~|file:|git\+|github:|gitlab:|bitbucket:|https?:\/\/|ssh:\/\/|git@)/i.test(a) || /\.(tgz|tar\.gz|whl|zip)$/i.test(a)) {
         nonRegistry.push(a);
         continue;
       }
       let name = a;
       if (eco === "npm") name = a.replace(/^(@?[^@]+)@.*$/, "$1");
       else if (eco === "pypi") name = a.replace(/[\[<>=!~;].*$/, "");
-      else if (eco === "cargo") name = a.replace(/@.*$/, "");
+      else if (eco === "cargo" || eco === "go") name = a.replace(/@.*$/, "");
+      else if (eco === "packagist") name = a.replace(/:.*$/, "").toLowerCase();
+      else if (eco === "pub") name = a.replace(/^(dev|override):/, "").replace(/:.*$/, "");
       name = name.trim();
       if (name && /^[A-Za-z0-9@._\/-]+$/.test(name)) names.push(name);
     }
@@ -202,10 +236,110 @@ export async function lookup(eco, name) {
       const c = (await r.json()).crate ?? {};
       return { exists: true, ageDays: c.created_at ? Math.floor((Date.now() - new Date(c.created_at)) / DAY) : null, weekly: c.recent_downloads != null ? Math.round(c.recent_downloads / 13) : null, deprecated: false, installScripts: false, hasRepo: Boolean(c.repository) };
     }
+    if (eco === "rubygems") {
+      const r = await fetch(`https://rubygems.org/api/v1/gems/${encodeURIComponent(name)}.json`, { signal: timeout() });
+      if (r.status === 404) return { exists: false };
+      if (!r.ok) return { unknown: true };
+      const g = await r.json();
+      let created = null; // the first version's date, looked up only for a gem that is not obviously popular
+      if ((g.downloads ?? 0) < 1_000_000) {
+        const v = await fetch(`https://rubygems.org/api/v1/versions/${encodeURIComponent(name)}.json`, { signal: timeout() }).catch(() => null);
+        if (v && v.ok) created = Math.min(...(await v.json()).map((x) => +new Date(x.created_at)).filter((n) => !Number.isNaN(n)));
+      }
+      return { exists: true, ageDays: Number.isFinite(created) ? Math.floor((Date.now() - created) / DAY) : null, weekly: null, deprecated: false, installScripts: false, hasRepo: Boolean(g.source_code_uri || g.homepage_uri) };
+    }
+    if (eco === "packagist") {
+      const r = await fetch(`https://packagist.org/packages/${name.split("/").map(encodeURIComponent).join("/")}.json`, { signal: timeout() });
+      if (r.status === 404) return { exists: false };
+      if (!r.ok) return { unknown: true };
+      const p = (await r.json()).package ?? {};
+      const monthly = p.downloads?.monthly;
+      return { exists: true, ageDays: p.time ? Math.floor((Date.now() - new Date(p.time)) / DAY) : null, weekly: monthly != null ? Math.round(monthly / 4.3) : null, deprecated: Boolean(p.abandoned), installScripts: false, hasRepo: Boolean(p.repository) };
+    }
+    if (eco === "nuget") {
+      // The package index answers only whether the id exists; that is the check that matters (invented names)
+      const r = await fetch(`https://api.nuget.org/v3-flatcontainer/${encodeURIComponent(name.toLowerCase())}/index.json`, { signal: timeout() });
+      if (r.status === 404) return { exists: false };
+      if (!r.ok) return { unknown: true };
+      return { exists: true, ageDays: null, weekly: null, deprecated: false, installScripts: false, hasRepo: null };
+    }
+    if (eco === "pub") {
+      const r = await fetch(`https://pub.dev/api/packages/${encodeURIComponent(name)}`, { signal: timeout() });
+      if (r.status === 404) return { exists: false };
+      if (!r.ok) return { unknown: true };
+      const p = await r.json();
+      const s = await fetch(`https://pub.dev/api/packages/${encodeURIComponent(name)}/score`, { signal: timeout() }).catch(() => null);
+      const d30 = s && s.ok ? (await s.json()).downloadCount30Days : null;
+      const first = (p.versions ?? []).map((v) => +new Date(v.published)).filter((n) => !Number.isNaN(n));
+      const spec = p.latest?.pubspec ?? {};
+      return { exists: true, ageDays: first.length ? Math.floor((Date.now() - Math.min(...first)) / DAY) : null, weekly: d30 != null ? Math.round(d30 / 4.3) : null, deprecated: Boolean(p.isDiscontinued), installScripts: false, hasRepo: Boolean(spec.repository || spec.homepage) };
+    }
+    if (eco === "go") return await goLookup(name);
   } catch {
     return { unknown: true };
   }
   return { unknown: true };
+}
+
+// Go has no package registry: a module is a code address, served publicly by proxy.golang.org. A package path can sit inside a
+// module (github.com/a/b/sub is in module github.com/a/b), so shorter paths are tried too, as `go get` does. Only hosts the public
+// proxy is known to serve can be called missing: a company's own host (or one listed in GOPRIVATE) is not on the proxy at all.
+const GO_PUBLIC = /^(github\.com|gitlab\.com|bitbucket\.org|golang\.org|google\.golang\.org|cloud\.google\.com|gopkg\.in|go\.uber\.org|go\.opentelemetry\.io|k8s\.io|sigs\.k8s\.io|honnef\.co|gotest\.tools|modernc\.org|filippo\.io|go\.etcd\.io|gorm\.io|entgo\.io)$/i;
+async function goLookup(path) {
+  const host = path.split("/")[0];
+  const priv = [process.env.GOPRIVATE, process.env.GONOPROXY].filter(Boolean).join(",").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!GO_PUBLIC.test(host) || priv.some((p) => path.startsWith(p.replace(/\*.*$/, "")))) return { unknown: true };
+  const esc = (p) => p.replace(/[A-Z]/g, (c) => "!" + c.toLowerCase());
+  const parts = path.split("/");
+  for (let n = parts.length; n >= 2; n--) {
+    const r = await fetch(`https://proxy.golang.org/${esc(parts.slice(0, n).join("/"))}/@latest`, { signal: timeout() });
+    if (r.ok) return { exists: true, ageDays: null, weekly: null, deprecated: false, installScripts: false, hasRepo: true };
+    if (r.status !== 404 && r.status !== 410) return { unknown: true };
+  }
+  return { exists: false };
+}
+
+// Where a project names its own package source, a name missing from the public registry may be real (a company package).
+// Then the guard asks instead of refusing. Returns the source that was found, or "".
+export function privateSource(root, eco, read, name = "") {
+  const get = (f) => {
+    try {
+      return read(f) ?? "";
+    } catch {
+      return "";
+    }
+  };
+  if (eco === "nuget") {
+    for (const f of ["nuget.config", "NuGet.Config", "NuGet.config"]) {
+      for (const m of get(f).matchAll(/value\s*=\s*"([^"]+)"/gi)) if (/^https?:|^[A-Za-z]:|^[\\/.]/.test(m[1]) && !/api\.nuget\.org/i.test(m[1])) return m[1];
+    }
+  }
+  if (eco === "packagist") {
+    try {
+      const repos = JSON.parse(get("composer.json") || "{}").repositories;
+      const list = Array.isArray(repos) ? repos : Object.values(repos ?? {});
+      const r = list.find((x) => x && x !== false && x.url && !/packagist\.org/i.test(x.url));
+      if (r) return r.url;
+    } catch {
+      /* not json */
+    }
+  }
+  if (eco === "rubygems") {
+    const m = [...get("Gemfile").matchAll(/^\s*source\s+["']([^"']+)["']/gm)].find((x) => !/rubygems\.org/i.test(x[1]));
+    if (m) return m[1];
+  }
+  if (eco === "pub") {
+    const m = get("pubspec.yaml").match(/hosted:\s*(?:\n\s+url:\s*)?["']?(https?:\/\/[^\s"']+)/);
+    if (m && !/pub\.dev|pub\.dartlang\.org/i.test(m[1])) return m[1];
+  }
+  if (eco === "npm") {
+    // A scoped line (@acme:registry=...) covers only that scope's names; a plain registry= line covers every name.
+    const scope = name.startsWith("@") ? name.split("/")[0] : null;
+    for (const m of get(".npmrc").matchAll(/^\s*(@[\w.-]+:)?registry\s*=\s*(\S+)/gm)) {
+      if ((!m[1] || m[1] === `${scope}:`) && !OFFICIAL_HOST.test(m[2])) return m[2];
+    }
+  }
+  return "";
 }
 
 // ---------- the verdict ----------

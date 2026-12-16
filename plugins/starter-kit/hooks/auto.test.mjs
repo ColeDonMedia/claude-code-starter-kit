@@ -132,6 +132,19 @@ test("session-start: silent in a folder of other things that is not a code proje
   }
 });
 
+test("session-start: a project in any major language is recognised, even with no git yet", () => {
+  for (const m of ["App.csproj", "App.sln", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "mix.exs", "build.gradle.kts", "settings.gradle", "Pipfile", "setup.py", "deno.json"]) {
+    const s = sandbox();
+    try {
+      s.put(m, "x");
+      s.put("notes.txt", "x");
+      assert.notEqual(runHook(SESSION, {}, s.dir).stdout, "", m);
+    } finally {
+      s.cleanup();
+    }
+  }
+});
+
 test('session-start: silent when .claude/kit.json has "auto": false', () => {
   const s = sandbox();
   try {

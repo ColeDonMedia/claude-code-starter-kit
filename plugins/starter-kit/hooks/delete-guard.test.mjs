@@ -77,7 +77,11 @@ test("deleting a folder or file that holds committed code asks first, in every s
 test("rebuildable folders, untracked scratch and paths that don't exist are deleted without asking", () => {
   const { dir } = makeRepo();
   try {
-    const ok = ["rm -rf node_modules", "rm -rf dist", "rm -rf scratch", "rm -rf no-such-folder", "rm -f src/app.js.bak", "Remove-Item -Recurse -Force node_modules", "rm -rf /tmp/kit-build-xyz", "rm -rf .svelte-kit build coverage"];
+    const ok = ["rm -rf node_modules", "rm -rf dist", "rm -rf scratch", "rm -rf no-such-folder", "rm -f src/app.js.bak", "Remove-Item -Recurse -Force node_modules", "rm -rf /tmp/kit-build-xyz", "rm -rf .svelte-kit build coverage", "rm -rf .dart_tool Pods DerivedData _build .build"];
+    for (const d of [".dart_tool/a.dart", "Pods/Lib/a.swift", "DerivedData/a.swift", "_build/dev/a.ex", ".build/a.swift"]) {
+      mkdirSync(join(dir, dirname(d)), { recursive: true });
+      writeFileSync(join(dir, d), "code\n");
+    }
     const asked = ok.filter((c) => decide(dir, c, c.startsWith("Remove-Item") ? "PowerShell" : "Bash").d !== "allow");
     assert.deepEqual(asked, [], `asked for: ${asked.join(" | ")}`);
   } finally {

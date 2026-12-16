@@ -20,7 +20,7 @@ You are looking at the entire codebase, not a diff. Read-only: change nothing un
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/sec-tools.mjs" --project .`: run every RUN line. The first is the kit's own checks (every
   language's dependencies against OSV.dev, CI workflows, Dockerfiles, Compose files), which need nothing installed; the rest are
   extra scanners that happen to be on this computer. Add `npm audit` for a Node project. Never install a tool or suggest one.
-- Dependencies: list direct dependencies and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" <npm|pypi|cargo> <name>`
+- Dependencies: list direct dependencies and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" <npm|pypi|cargo|rubygems|go|packagist|nuget|pub> <name>`
   on any you don't recognise. Flag names that don't exist, brand-new ones, and any that run install scripts.
 
 ## 2. Have the security reviewer read it

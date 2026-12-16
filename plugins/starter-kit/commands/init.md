@@ -16,7 +16,8 @@ yourself and report in plain words.
 
 ## 1. Detect the stack
 Read the manifests and scripts that exist: package.json, pyproject.toml / requirements.txt / tox.ini,
-go.mod, Cargo.toml, Gemfile, pom.xml / build.gradle, *.csproj, composer.json, Makefile / justfile /
+go.mod, Cargo.toml, Gemfile, pom.xml / build.gradle(.kts), *.csproj / *.sln, composer.json, pubspec.yaml,
+Package.swift, CMakeLists.txt, mix.exs, Makefile / justfile /
 Taskfile, CI workflow files. From them work out the real commands for: install dependencies (for example
 `npm ci`, `pip install -e .`, `bundle install`; a fresh git worktree has none installed), dev/run,
 tests (run once), typecheck or static analysis, lint, build. Note the test runner and whether the project has a UI.

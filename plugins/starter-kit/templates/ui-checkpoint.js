@@ -298,6 +298,9 @@ function measurePage() {
     ["singular count", /\b1 (items|results|files|records|users|clients|customers|invoices|messages|days|hours|minutes|comments|people|orders)\b/i, "L"],
     ["plural count", /\b(0|[2-9]|\d{2,}) (item|result|file|record|user|client|customer|invoice|message|day|hour|minute|comment|order)\b(?!s)/i, "L"],
   ];
+  // The count checks know only English plurals ("1 items"): on a page in another language they are skipped, not guessed.
+  const pageLang = (document.documentElement.getAttribute("lang") || "en").toLowerCase();
+  if (!/^en(-|$)/.test(pageLang)) JUNK.splice(JUNK.findIndex(([k]) => k === "singular count"), 2);
   const DATE = [["2026-11-27", /\b\d{4}-\d{2}-\d{2}\b/], ["27/11/2026 or 11/27/2026", /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/], ["27.11.2026", /\b\d{1,2}\.\d{1,2}\.\d{4}\b/], ["Nov 27, 2026", /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? \d{4}\b/], ["27 Nov 2026", /\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{4}\b/]];
   const MONEY = [["$1,234.00", /[$€£¥]\s?\d[\d,]*\.\d{2}\b/], ["$1,234", /[$€£¥]\s?\d[\d,]*(?![\d.])/], ["1,234 USD", /\d[\d,.]*\s?(USD|EUR|GBP|CAD|AUD)\b/], ["1.234,00 €", /\d[\d.]*,\d{2}\s?[€$£]/]];
   // Text and images are judged on the whole page, even with a popup open: they are still on screen.

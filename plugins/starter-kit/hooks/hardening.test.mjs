@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hookPath } from "../scripts/test-via-gate.mjs";
-import { parseInstalls, assess, fixturePath } from "../scripts/pkg-check.mjs";
+import { parseInstalls, assess, fixturePath, lookup } from "../scripts/pkg-check.mjs";
 import { trustEntries, entriesOf } from "../scripts/trust-lib.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +39,36 @@ test("reads package names from npm, pip, uv, poetry and cargo commands", () => {
   assert.deepEqual(names("uv add httpx"), ["httpx"]);
   assert.deepEqual(names("poetry add pydantic"), ["pydantic"]);
   assert.deepEqual(names("cargo add serde@1"), ["serde"]);
+});
+
+test("reads package names from Ruby, Go, PHP, .NET and Dart/Flutter commands", () => {
+  const got = (c) => parseInstalls(c).map((x) => `${x.eco}:${x.names.join(",")}`);
+  assert.deepEqual(got("gem install rails -v 7.1.0 rake"), ["rubygems:rails,rake"]);
+  assert.deepEqual(got("bundle add sidekiq --version '~> 7'"), ["rubygems:sidekiq"]);
+  assert.deepEqual(got("go get github.com/gin-gonic/gin@v1.9.1"), ["go:github.com/gin-gonic/gin"]);
+  assert.deepEqual(got("go install golang.org/x/tools/gopls@latest"), ["go:golang.org/x/tools/gopls"]);
+  assert.deepEqual(got("composer require monolog/monolog:^3.0 guzzlehttp/guzzle ^7.8"), ["packagist:monolog/monolog,guzzlehttp/guzzle"]);
+  assert.deepEqual(got("dotnet add package Newtonsoft.Json --version 13.0.3"), ["nuget:Newtonsoft.Json"]);
+  assert.deepEqual(got("dotnet add src/App.csproj package Serilog"), ["nuget:Serilog"]);
+  assert.deepEqual(got("flutter pub add provider dev:mocktail http:^1.2.0"), ["pub:provider,mocktail,http"]);
+  assert.deepEqual(got("dart pub add path"), ["pub:path"]);
+});
+
+test("local Go packages, platform requirements and plain updates name no packages", () => {
+  for (const c of ["go get -u ./...", "go install ./cmd/server", "go install", "go mod tidy", "go get", "composer require php:^8.2 ext-json", "composer install", "bundle install", "dotnet restore", "flutter pub get", "dart pub upgrade", "gem list"]) {
+    assert.deepEqual(parseInstalls(c).flatMap((x) => x.names), [], c);
+  }
+});
+
+test("a custom source or git dependency in the other package managers is flagged", () => {
+  const r = (c) => parseInstalls(c).flatMap((x) => [...(x.customRegistry ?? []), ...x.nonRegistry]);
+  assert.deepEqual(r("gem install foo --source https://gems.example.com"), ["https://gems.example.com"]);
+  assert.deepEqual(r("gem install foo --source https://rubygems.org"), [], "the official registry is fine");
+  assert.deepEqual(r("dotnet add package Foo --source https://nuget.example.com/v3/index.json"), ["https://nuget.example.com/v3/index.json"]);
+  assert.deepEqual(r("dotnet add package Foo -s https://api.nuget.org/v3/index.json"), []);
+  assert.deepEqual(r("flutter pub add foo --git-url https://github.com/x/foo"), ["https://github.com/x/foo"]);
+  assert.deepEqual(r("dart pub add foo --hosted-url https://pub.example.com"), ["https://pub.example.com"]);
+  assert.deepEqual(r("dart pub add foo --path ../foo"), ["../foo"]);
 });
 
 test("a bare install, ci, and unrelated commands name no packages", () => {
@@ -90,9 +120,10 @@ test("assessment: missing, new, rarely used, install scripts, and fine", () => {
 });
 
 // ---------- package guard (registry replaced by a fixture) ----------
-function pkgRun(command, fixture) {
+function pkgRun(command, fixture, files = {}) {
   const t = tmp();
   try {
+    for (const [rel, c] of Object.entries(files)) t.put(rel, c);
     const fx = t.put("fx.json", JSON.stringify(fixture));
     return decision(run(PKG, { tool_input: { command } }, { CLAUDE_PROJECT_DIR: t.dir, KIT_REGISTRY_FIXTURE: fx }));
   } finally {
@@ -105,6 +136,67 @@ test("blocks installing a package that does not exist, and says why", () => {
   assert.equal(d.permissionDecision, "deny");
   assert.match(d.permissionDecisionReason, /totally-invented-pkg/);
   assert.match(d.permissionDecisionReason, /invent/);
+});
+
+test("the other languages' invented packages are blocked too; with a private source in the project it asks instead", () => {
+  for (const [cmd, key] of [["gem install totally-invented-gem", "rubygems:totally-invented-gem"], ["go get github.com/nobody/invented@v1.0.0", "go:github.com/nobody/invented"],
+    ["composer require nobody/invented", "packagist:nobody/invented"], ["dotnet add package Totally.Invented", "nuget:Totally.Invented"], ["flutter pub add totally_invented", "pub:totally_invented"]]) {
+    assert.equal(pkgRun(cmd, { [key]: { exists: false } }).permissionDecision, "deny", cmd);
+  }
+  const ask = (cmd, key, files) => pkgRun(cmd, { [key]: { exists: false } }, files);
+  for (const [cmd, key, files] of [
+    ["dotnet add package Corp.Lib", "nuget:Corp.Lib", { "nuget.config": '<configuration><packageSources><add key="corp" value="https://pkgs.corp.example/nuget/v3/index.json" /></packageSources></configuration>' }],
+    ["composer require corp/lib", "packagist:corp/lib", { "composer.json": JSON.stringify({ repositories: [{ type: "vcs", url: "https://git.corp.example/lib" }] }) }],
+    ["bundle add corp-lib", "rubygems:corp-lib", { Gemfile: 'source "https://rubygems.org"\nsource "https://gems.corp.example" do\n  gem "corp-lib"\nend\n' }],
+    ["flutter pub add corp_lib", "pub:corp_lib", { "pubspec.yaml": "name: app\ndependencies:\n  x:\n    hosted: https://pub.corp.example\n" }],
+  ]) {
+    const d = ask(cmd, key, files);
+    assert.equal(d.permissionDecision, "ask", cmd);
+    assert.match(d.permissionDecisionReason, /not on the public registry.*private/, cmd);
+  }
+  assert.equal(pkgRun("dotnet add package Corp.Lib", { "nuget:Corp.Lib": { exists: false } }, { "nuget.config": '<add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' }).permissionDecision, "deny", "nuget.org alone is not private");
+  // npm: a scoped company registry covers only that scope; an unscoped one covers every name; the public one covers none
+  const npmrc = (c, name) => pkgRun(`npm install ${name}`, { [`npm:${name}`]: { exists: false } }, { ".npmrc": c }).permissionDecision;
+  assert.equal(npmrc("@acme:registry=https://npm.acme.example/\n", "@acme/ui"), "ask");
+  assert.equal(npmrc("@acme:registry=https://npm.acme.example/\n", "totally-invented-pkg"), "deny", "a scoped registry does not cover other names");
+  assert.equal(npmrc("registry=https://npm.acme.example/\n", "totally-invented-pkg"), "ask");
+  assert.equal(npmrc("registry=https://registry.npmjs.org/\n", "totally-invented-pkg"), "deny");
+});
+
+test("registry lookups for the other languages read each registry's answer (network replaced)", async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  const days = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const routes = {
+    "https://rubygems.org/api/v1/gems/rack.json": { downloads: 900_000_000, source_code_uri: "https://github.com/rack/rack" },
+    "https://rubygems.org/api/v1/gems/newgem.json": { downloads: 40, homepage_uri: null, source_code_uri: null },
+    "https://rubygems.org/api/v1/versions/newgem.json": [{ created_at: days(3) }, { created_at: days(5) }],
+    "https://packagist.org/packages/monolog/monolog.json": { package: { time: days(4000), downloads: { monthly: 9_000_000 }, repository: "https://github.com/Seldaek/monolog", abandoned: false } },
+    "https://packagist.org/packages/old/thing.json": { package: { time: days(4000), downloads: { monthly: 90_000 }, repository: "https://x", abandoned: "new/thing" } },
+    "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/index.json": { versions: ["13.0.3"] },
+    "https://pub.dev/api/packages/http": { isDiscontinued: false, latest: { pubspec: { repository: "https://github.com/dart-lang/http" } }, versions: [{ published: days(3000) }] },
+    "https://pub.dev/api/packages/http/score": { downloadCount30Days: 4_000_000 },
+    "https://proxy.golang.org/github.com/!burnt!sushi/toml/@latest": { Version: "v1.3.2" },
+    "https://proxy.golang.org/github.com/gin-gonic/gin/@latest": { Version: "v1.9.1" },
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    return u in routes ? { ok: true, status: 200, json: async () => routes[u] } : { ok: false, status: 404, json: async () => ({}) };
+  };
+  assert.equal(assess(await lookup("rubygems", "rack")).verdict, "OK");
+  assert.deepEqual(assess(await lookup("rubygems", "newgem")).reasons, ["first published only 5 day(s) ago", "links to no source repository"], "the first version (5 days) counts, not the latest");
+  assert.equal((await lookup("rubygems", "nope")).exists, false);
+  assert.equal(assess(await lookup("packagist", "monolog/monolog")).verdict, "OK");
+  assert.match(assess(await lookup("packagist", "old/thing")).reasons.join(), /deprecated/, "abandoned counts as deprecated");
+  assert.equal((await lookup("packagist", "no/pe")).exists, false);
+  assert.equal((await lookup("nuget", "Newtonsoft.Json")).exists, true, "NuGet ids are looked up in lower case");
+  assert.equal((await lookup("nuget", "Nope.Nope")).exists, false);
+  assert.equal(assess(await lookup("pub", "http")).verdict, "OK");
+  assert.equal((await lookup("pub", "nope")).exists, false);
+  assert.equal((await lookup("go", "github.com/BurntSushi/toml")).exists, true, "capitals are escaped the proxy's way");
+  assert.equal((await lookup("go", "github.com/gin-gonic/gin/binding")).exists, true, "a package inside a module is found through its module");
+  assert.equal((await lookup("go", "github.com/nobody/invented")).exists, false);
+  assert.equal((await lookup("go", "git.corp.example/team/lib")).unknown, true, "a host the public proxy may not serve is never called missing");
 });
 
 // Audit 5 (N-5): a backtick inside a PowerShell word, or a base64 -EncodedCommand, hid the install from the package guard.
@@ -198,13 +290,14 @@ function gate(command, { managed = true, cfg = null, approved = false } = {}) {
 }
 
 test("the gate blocks pushes AND publishing and deploy commands until the full scan passed", () => {
-  for (const c of ["git push origin main", "gh pr create --fill", "gh release create v1", "npm publish", "pnpm publish --access public", "docker push me/app", "vercel --prod", "vercel deploy --prod", "netlify deploy --prod", "fly deploy", "firebase deploy --only hosting", "wrangler deploy", "cargo publish", "twine upload dist/*", "cd app && npm publish"]) {
+  for (const c of ["git push origin main", "gh pr create --fill", "gh release create v1", "npm publish", "pnpm publish --access public", "docker push me/app", "vercel --prod", "vercel deploy --prod", "netlify deploy --prod", "fly deploy", "firebase deploy --only hosting", "wrangler deploy", "cargo publish", "twine upload dist/*", "cd app && npm publish",
+    "gem push pkg/app-1.0.gem", "dotnet nuget push App.nupkg", "nuget push App.nupkg", "mvn clean deploy", "./gradlew publish", "gradle publishToMavenCentral", "gradlew.bat publish", "flutter pub publish", "dart pub publish --force", "pod trunk push App.podspec", "mix hex.publish"]) {
     assert.equal(gate(c), 2, `should block: ${c}`);
   }
 });
 
 test("the gate leaves ordinary commands alone", () => {
-  for (const c of ["npm test", "npm run build", "vercel", "vercel dev", "netlify deploy", "docker build .", "git commit -m 'npm publish'", 'echo "fly deploy"', "npm publish --dry-run", "git push --dry-run"]) {
+  for (const c of ["npm test", "npm run build", "vercel", "vercel dev", "netlify deploy", "docker build .", "git commit -m 'npm publish'", 'echo "fly deploy"', "npm publish --dry-run", "git push --dry-run", "mvn clean install", "./gradlew build", "./gradlew publishToMavenLocal", "dart pub publish --dry-run", "mix test", "gem build app.gemspec"]) {
     assert.equal(gate(c), 0, `should allow: ${c}`);
   }
 });
@@ -225,7 +318,7 @@ test("the secret guard blocks a publish or deploy when a tracked file holds a se
     g("add", "-A");
     g("commit", "-q", "-m", "i");
     const env = { CLAUDE_PROJECT_DIR: t.dir, KIT_PRIVATE_TERMS: "" };
-    for (const c of ["npm publish", "vercel --prod", "docker push me/app", "cd x && fly deploy"]) {
+    for (const c of ["npm publish", "vercel --prod", "docker push me/app", "cd x && fly deploy", "gem push a.gem", "dotnet nuget push a.nupkg", "mvn deploy", "./gradlew publish", "flutter pub publish", "mix hex.publish"]) {
       assert.equal(decision(run(SECRET, { tool_input: { command: c } }, env)).permissionDecision, "deny", c);
     }
     assert.equal(decision(run(SECRET, { tool_input: { command: "npm publish --dry-run" } }, env)).permissionDecision, "allow");

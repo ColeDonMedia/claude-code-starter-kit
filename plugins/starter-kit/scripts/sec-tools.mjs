@@ -69,6 +69,20 @@ export const TOOLS = [
     applies: has(CODE_EXT), cmd: () => "opengrep scan --config p/default --error ." },
   { tool: "semgrep", kind: "run", group: "code", what: "risky code patterns in the project's own code", get: "pip install semgrep (the free command-line tool needs no account)",
     applies: has(CODE_EXT), cmd: () => "semgrep scan --metrics=off --config p/default --error ." },
+  // Each language's own audit tool: the kit's OSV check already covers every lockfile; these add their own advisories (and, for
+  // govulncheck, whether the flawed code is actually called). Only for a project in that language, only when already installed.
+  { tool: "pip-audit", kind: "run", what: "known flaws in the Python dependencies", get: "https://pypi.org/project/pip-audit/",
+    applies: has(/^(requirements\.txt|pyproject\.toml)$/), cmd: (f) => (f.includes("requirements.txt") ? `pip-audit -r ${q("requirements.txt")}` : "pip-audit .") },
+  { tool: "govulncheck", kind: "run", what: "known flaws in Go code and dependencies that the code actually calls", get: "https://go.dev/doc/security/vuln/",
+    applies: has(/^go\.mod$/), cmd: () => "govulncheck ./..." },
+  { tool: "cargo-audit", kind: "run", what: "known flaws in the Rust dependencies", get: "https://crates.io/crates/cargo-audit",
+    applies: has(/^Cargo\.lock$/), cmd: () => "cargo audit" },
+  { tool: "bundle-audit", kind: "run", what: "known flaws in the Ruby gems", get: "https://github.com/rubysec/bundler-audit",
+    applies: has(/^Gemfile\.lock$/), cmd: () => "bundle-audit check --update" },
+  { tool: "composer", kind: "run", what: "known flaws in the PHP packages (Composer's own audit)", get: "https://getcomposer.org/",
+    applies: has(/^composer\.lock$/), cmd: () => "composer audit --locked" },
+  { tool: "dotnet", kind: "run", what: "known flaws in the .NET packages (the .NET SDK's own audit)", get: "https://dotnet.microsoft.com/download",
+    applies: has(/(^|\/)[^/]+\.(sln|csproj|fsproj|vbproj)$/), cmd: () => "dotnet list package --vulnerable --include-transitive" },
 ];
 
 export function plan(root, { url = "http://localhost:3000", probe = installed } = {}) {

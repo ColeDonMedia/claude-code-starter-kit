@@ -66,7 +66,9 @@ one before installing it. "Idea adopted" means the kit now does the same thing i
 scanned). The built-in dependency check uses the free public [OSV.dev](https://osv.dev/) database. Kept, because each finds more than
 the built-in checks: [zizmor](https://docs.zizmor.sh/) (GitHub Actions), [hadolint](https://github.com/hadolint/hadolint)
 (Dockerfiles), [Trivy](https://trivy.dev/) (infrastructure files, container images), [Opengrep](https://github.com/opengrep/opengrep)
-(LGPL-2.1) or the [Semgrep CLI](https://semgrep.dev/) (code patterns). [OpenSSF Scorecard](https://github.com/ossf/scorecard) is read
+(LGPL-2.1) or the [Semgrep CLI](https://semgrep.dev/) (code patterns), and each language's own audit tool
+([pip-audit](https://pypi.org/project/pip-audit/), [govulncheck](https://go.dev/doc/security/vuln/), [cargo-audit](https://crates.io/crates/cargo-audit),
+[bundler-audit](https://github.com/rubysec/bundler-audit), Composer's and the .NET SDK's own audit commands). [OpenSSF Scorecard](https://github.com/ossf/scorecard) is read
 from its public results page during `vet`.
 Dropped after one day (2.18.0): osv-scanner and GuardDog (the built-in OSV.dev check covers known flaws and known malware),
 actionlint and pinact (the built-in workflow check and `git ls-remote` cover pinning), Grype and Syft (Trivy; npm makes the parts

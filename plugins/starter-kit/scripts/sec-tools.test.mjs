@@ -21,8 +21,25 @@ function project(files) {
 }
 const WEB = { "package.json": "{}", "package-lock.json": "{}", "src/app.js": "x", ".github/workflows/ci.yml": "on: push", "Dockerfile": "FROM node:22", "deploy/Dockerfile.prod": "FROM node:22", "compose.yaml": "services: {}", "node_modules/x/Dockerfile": "FROM x" };
 
-test("only four kinds of extra tool are kept: workflows, Dockerfiles, infrastructure, code patterns", () => {
-  assert.deepEqual(TOOLS.map((t) => t.tool), ["zizmor", "hadolint", "trivy", "opengrep", "semgrep"]);
+test("extra tools are kept for five jobs: workflows, Dockerfiles, infrastructure, code patterns, each language's own audit", () => {
+  assert.deepEqual(TOOLS.map((t) => t.tool), ["zizmor", "hadolint", "trivy", "opengrep", "semgrep", "pip-audit", "govulncheck", "cargo-audit", "bundle-audit", "composer", "dotnet"]);
+});
+
+test("a language's own audit tool runs only for a project in that language, and only when installed", () => {
+  const p = project({ "requirements.txt": "flask==3.0.0", "go.mod": "module x", "Cargo.lock": "", "Gemfile.lock": "", "composer.lock": "{}", "app/App.csproj": "<Project/>", "src/a.py": "x" });
+  try {
+    const all = render(plan(p.dir, { probe: () => "1.0" }));
+    for (const re of [/^RUN pip-audit: pip-audit -r "requirements\.txt"/m, /^RUN govulncheck: govulncheck \.\/\.\.\./m, /^RUN cargo-audit: cargo audit/m, /^RUN bundle-audit: bundle-audit check --update/m, /^RUN composer: composer audit --locked/m, /^RUN dotnet: dotnet list package --vulnerable --include-transitive/m]) assert.match(all, re);
+    assert.doesNotMatch(render(plan(p.dir, { probe: (t) => (t === "govulncheck" ? "1.0" : null) })), /pip-audit|cargo|composer|dotnet/);
+  } finally {
+    p.done();
+  }
+  const node = project({ "package.json": "{}", "src/a.js": "x" });
+  try {
+    assert.doesNotMatch(render(plan(node.dir, { probe: () => "1.0" })), /pip-audit|govulncheck|cargo|bundle|composer|dotnet/);
+  } finally {
+    node.done();
+  }
 });
 
 test("installed extra tools are used, one per job; missing ones are never shown", () => {

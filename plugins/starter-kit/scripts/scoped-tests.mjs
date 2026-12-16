@@ -8,10 +8,11 @@
 import { spawnSync } from "node:child_process";
 import { basename, extname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildIndex, impact, isTestFile } from "./code-index.mjs";
+import { buildIndex, impact, isTestFile, untraceable } from "./code-index.mjs";
 
 // Changing any of these can affect every test.
-const GLOBAL = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|jsconfig\.json|babel\.config\.[^/]+|\.babelrc|vite\.config\.[^/]+|vitest\.config\.[^/]+|jest\.config\.[^/]+|webpack\.config\.[^/]+|pyproject\.toml|setup\.py|setup\.cfg|requirements[^/]*\.txt|poetry\.lock|Pipfile(\.lock)?|conftest\.py|pytest\.ini|tox\.ini|go\.mod|go\.sum|Cargo\.toml|Cargo\.lock|Gemfile(\.lock)?|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|composer\.(json|lock)|Makefile|\.env\.example|docker-compose\.ya?ml|Dockerfile)$/;
+const GLOBAL = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|jsconfig\.json|babel\.config\.[^/]+|\.babelrc|vite\.config\.[^/]+|vitest\.config\.[^/]+|jest\.config\.[^/]+|webpack\.config\.[^/]+|pyproject\.toml|setup\.py|setup\.cfg|requirements[^/]*\.txt|poetry\.lock|Pipfile(\.lock)?|conftest\.py|pytest\.ini|tox\.ini|go\.mod|go\.sum|Cargo\.toml|Cargo\.lock|Gemfile(\.lock)?|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|composer\.(json|lock)|[^/]+\.(cs|fs|vb)proj|[^/]+\.sln|Directory\.(Build|Packages)\.(props|targets)|global\.json|pubspec\.(yaml|lock)|analysis_options\.yaml|Package\.(swift|resolved)|CMakeLists\.txt|mix\.(exs|lock)|phpunit\.xml(\.dist)?|\.rspec|Makefile|\.env\.example|docker-compose\.ya?ml|Dockerfile)$/;
+const LANG_NAME = { cs: "C#", swift: "Swift" };
 const NON_CODE = /\.(md|txt|png|jpe?g|gif|svg|ico|webp|css|scss|less|html?|json|ya?ml|toml|lock|csv|map)$/i;
 
 export function changedFiles(root, base) {
@@ -31,6 +32,8 @@ export function selectTests(index, changed, { max = 300 } = {}) {
   const code = changed.filter((f) => !NON_CODE.test(f));
   const unknown = code.filter((f) => !index.files[f]);
   if (unknown.length) return { full: true, reason: `${unknown[0]} is not covered by the code index` };
+  const blind = code.find((f) => untraceable(index.files[f].lang));
+  if (blind) return { full: true, reason: `${blind} is ${LANG_NAME[index.files[blind].lang] ?? index.files[blind].lang} code, whose imports the index cannot follow` };
   if (!code.length) return { full: false, tests: [], reason: "only non-code files changed" };
   const affected = new Set([...code, ...impact(index, code).map((h) => h.file)]);
   const stems = new Set([...affected].map(stem));

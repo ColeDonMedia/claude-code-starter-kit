@@ -317,6 +317,47 @@ test("design check: unreadable colors and missing parts are reported", () => {
   assert.ok(checkDesign("# nothing").length >= 3);
 });
 
+// ---- design check: every pair, both themes, every colour format ----
+const withColors = (extra, base = GOOD) => base.replace("error: #b00020\n", `error: #b00020\n${extra}\n`);
+const notChecked = (p) => p.filter((x) => /not checked/i.test(x));
+test("design check: on-accent text, the focus ring and input borders are checked too", () => {
+  assert.deepEqual(checkDesign(withColors("on-accent: #ffffff\nfocus: #1d4ed8\ninput-border: #6b7280")), [], "a good set passes");
+  const p = checkDesign(withColors("on-accent: #93b4f5\nfocus: #dddddd\ninput-border: #eeeeee"));
+  assert.ok(p.some((x) => /on-accent #93b4f5 on accent #2563eb has contrast [\d.]+:1, needs at least 4\.5:1/.test(x)), p.join("|"));
+  assert.ok(p.some((x) => /focus #dddddd on background #ffffff.*needs at least 3:1/.test(x)), p.join("|"));
+  assert.ok(p.some((x) => /input-border #eeeeee on background #ffffff.*needs at least 3:1/.test(x)), p.join("|"));
+});
+test("design check: the dark theme is checked against the dark background", () => {
+  const dark = "- dark background: #111111\n- dark text: #eeeeee\n- dark muted: #a1a1aa\n- dark accent: #60a5fa\n- dark on-accent: #0b1220\n- dark focus: #93c5fd\n- dark input-border: #71717a";
+  assert.deepEqual(checkDesign(withColors(dark)), [], "a good dark theme passes");
+  const p = checkDesign(withColors(dark.replace("dark text: #eeeeee", "dark text: #333333").replace("dark on-accent: #0b1220", "dark on-accent: #4b7bd0")));
+  assert.ok(p.some((x) => /dark text #333333 on background #111111/.test(x)), p.join("|"));
+  assert.ok(p.some((x) => /dark on-accent #4b7bd0 on dark accent #60a5fa/.test(x)), p.join("|"));
+  // The light colours are never judged against the dark background, nor the other way round.
+  assert.equal(p.filter((x) => /^(text|muted) /.test(x)).length, 0);
+  // Dark colours with no dark background cannot be checked, and the brief says so.
+  const none = checkDesign(withColors("- dark text: #333333"));
+  assert.ok(notChecked(none).some((x) => /dark/i.test(x)), none.join("|"));
+});
+test("design check: rgb, hsl and oklch colours are read, with commas, spaces and an alpha", () => {
+  const bgs = { hex: "#ffffff", rgb: "rgb(255 255 255)", oklch: "oklch(1 0 0)", hsl: "hsl(0, 0%, 100%)" };
+  for (const bg of Object.values(bgs)) assert.deepEqual(checkDesign(GOOD.replace("background: #ffffff", `background: ${bg}`)), [], bg);
+  const good = ["rgb(17 17 17)", "rgb(17, 17, 17)", "rgba(17,17,17,1)", "rgb(17 17 17 / 100%)", "hsl(0 0% 7%)", "hsl(0deg, 0%, 7%)", "oklch(0.2 0 0)", "oklch(20% 0 0deg)", "oklab(0.2 0 0)", "#111", "#111111ff"];
+  for (const c of good) assert.deepEqual(checkDesign(GOOD.replace("text: #111111", `text: ${c}`)), [], c);
+  const bad = ["rgb(200 200 200)", "rgb(17 17 17 / 0.1)", "hsl(0 0% 80%)", "oklch(0.9 0 0)", "oklab(0.9 0 0)", "#ccc", "#11111122"];
+  for (const c of bad) assert.ok(checkDesign(GOOD.replace("text: #111111", `text: ${c}`)).some((x) => /^text .*contrast/.test(x)), c);
+  // A coloured pair is judged with the real conversion: a mid blue in oklch fails on white text but passes dark on it.
+  assert.ok(checkDesign(withColors("on-accent: oklch(0.99 0 0)", GOOD.replace("accent: #2563eb", "accent: oklch(0.55 0.2 260)"))).length === 0);
+  assert.ok(checkDesign(withColors("on-accent: oklch(0.7 0 0)", GOOD.replace("accent: #2563eb", "accent: oklch(0.55 0.2 260)"))).some((x) => /on-accent/.test(x)));
+});
+test("design check: a colour written in a format it cannot read is reported as not checked, never skipped", () => {
+  for (const c of ["color(display-p3 0.1 0.1 0.1)", "lab(10% 0 0)", "hwb(0 7% 93%)", "#12345"]) {
+    const p = checkDesign(GOOD.replace("text: #111111", `text: ${c}`));
+    assert.ok(notChecked(p).some((x) => x.startsWith("text ") && x.includes(c)), `${c}: ${p.join("|")}`);
+  }
+  assert.ok(notChecked(checkDesign(GOOD.replace("background: #ffffff", "background: lab(100% 0 0)"))).length >= 1);
+});
+
 // ---- context pack and decisions ----
 function project() {
   const s = sandbox();

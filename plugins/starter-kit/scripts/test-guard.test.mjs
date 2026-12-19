@@ -144,3 +144,19 @@ test("command line: exit 1 on a block, 0 when clean, 2 without a base", () => {
   assert.equal(r.status, 1);
   assert.match(r.stdout, /^BLOCKING TEST DELETED: tests\/cart\.test\.js/m);
 });
+
+// ---------- audit of 2.47.0 ----------
+test("a test added on the main branch after this branch started is not 'deleted' by this branch", () => {
+  const p = repo();
+  g(p.dir, "checkout", "-q", "-b", "feature");
+  p.put("src/extra.js", "export const extra = 1;\n");
+  p.commit("feature work");
+  g(p.dir, "checkout", "-q", "main");
+  p.put("tests/newer.test.js", 'test("newer", () => {\n  expect(1).toBe(1);\n});\n');
+  p.commit("a test added on main after the branch started");
+  g(p.dir, "checkout", "-q", "feature");
+  assert.deepEqual(kinds(run(p.dir, { base: "main" })), [], "the branch never had that test, so it did not delete it");
+  // a test that WAS there when the branch started and is deleted on the branch is still caught
+  unlinkSync(join(p.dir, "tests", "cart.test.js"));
+  assert.deepEqual(kinds(run(p.dir, { base: "main" })), ["B:TEST DELETED"]);
+});

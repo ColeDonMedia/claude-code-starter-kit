@@ -98,3 +98,115 @@ test("outside a git repository it installs nothing", () => {
     rmSync(plain, { recursive: true, force: true });
   }
 });
+
+// ---- the hook goes only into this repo's own hooks folder, and never through a link ----
+import { symlinkSync, mkdirSync as mk, readdirSync } from "node:fs";
+
+function outsideDir() {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), "shared-hooks-")));
+  return { d, cleanup: () => rmSync(d, { recursive: true, force: true }) };
+}
+
+test("a global core.hooksPath that points outside the repo is not written to, and the user is told why", () => {
+  const r = repo();
+  const shared = outsideDir();
+  const cfg = join(shared.d, "..", `gitconfig-${Date.now()}`);
+  try {
+    writeFileSync(cfg, `[core]\n\thooksPath = ${shared.d.replace(/\\/g, "/")}\n`);
+    const out = spawnSync("node", [INSTALL, "--project", r.dir], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" } });
+    assert.notEqual(out.status, 0, out.stdout);
+    assert.deepEqual(readdirSync(shared.d), [], "nothing may be written into a folder every repo shares");
+    assert.equal(existsSync(join(r.dir, ".claude", "tools", "secret-scan.mjs")), false, "nothing is half-installed");
+    assert.match(out.stdout + out.stderr, /not installed/i);
+    assert.match(out.stdout + out.stderr, /shared|outside/i);
+  } finally {
+    rmSync(cfg, { force: true });
+    shared.cleanup();
+    r.cleanup();
+  }
+});
+
+test("a core.hooksPath set in the repo that points outside it is refused the same way", () => {
+  const r = repo();
+  const shared = outsideDir();
+  try {
+    r.g("config", "core.hooksPath", shared.d);
+    const out = r.install();
+    assert.notEqual(out.status, 0);
+    assert.deepEqual(readdirSync(shared.d), []);
+    assert.match(out.stdout + out.stderr, /not installed/i);
+    assert.notEqual(r.install("--uninstall").status, 0, "uninstalling never reaches outside either");
+    assert.deepEqual(readdirSync(shared.d), []);
+  } finally {
+    shared.cleanup();
+    r.cleanup();
+  }
+});
+
+test("a core.hooksPath folder inside the repo is the repo's own, and is used", () => {
+  const r = repo();
+  try {
+    r.g("config", "core.hooksPath", ".githooks");
+    assert.equal(r.install().status, 0);
+    assert.ok(existsSync(join(r.dir, ".githooks", "pre-commit")));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a planted link at the hook or the scanner copy is never written through", (t) => {
+  const r = repo();
+  const shared = outsideDir();
+  try {
+    const victim = join(shared.d, "victim.txt");
+    writeFileSync(victim, "original\n");
+    try {
+      symlinkSync(victim, join(r.dir, ".git", "hooks", "pre-commit"));
+    } catch {
+      t.skip("cannot create symlinks on this computer (needs developer mode or admin on Windows)");
+      return;
+    }
+    let out = r.install();
+    assert.notEqual(out.status, 0);
+    assert.equal(readFileSync(victim, "utf8"), "original\n", "the hook must not be written through the link");
+    assert.match(out.stdout + out.stderr, /link/i);
+    rmSync(join(r.dir, ".git", "hooks", "pre-commit"));
+    // the scanner copy
+    mk(join(r.dir, ".claude", "tools"), { recursive: true });
+    symlinkSync(victim, join(r.dir, ".claude", "tools", "secret-scan.mjs"));
+    out = r.install();
+    assert.notEqual(out.status, 0);
+    assert.equal(readFileSync(victim, "utf8"), "original\n", "the scanner copy must not be written through the link");
+    rmSync(join(r.dir, ".claude", "tools", "secret-scan.mjs"));
+  } finally {
+    shared.cleanup();
+    r.cleanup();
+  }
+});
+
+test("a folder link (junction) in place of the hooks folder or the tools folder is never written through", () => {
+  const r = repo();
+  const shared = outsideDir();
+  try {
+    // the repo's hooks folder replaced by a link to a shared folder
+    rmSync(join(r.dir, ".git", "hooks"), { recursive: true, force: true });
+    symlinkSync(shared.d, join(r.dir, ".git", "hooks"), "junction");
+    let out = r.install();
+    assert.notEqual(out.status, 0);
+    assert.deepEqual(readdirSync(shared.d), [], "nothing may be created in the folder the link points to");
+    assert.match(out.stdout + out.stderr, /link/i);
+    rmSync(join(r.dir, ".git", "hooks"), { recursive: true, force: true });
+    mk(join(r.dir, ".git", "hooks"), { recursive: true });
+    // the tools folder replaced by a link
+    mk(join(r.dir, ".claude"), { recursive: true });
+    symlinkSync(shared.d, join(r.dir, ".claude", "tools"), "junction");
+    out = r.install();
+    assert.notEqual(out.status, 0);
+    assert.deepEqual(readdirSync(shared.d), [], "nothing may be created in the folder the link points to");
+  } finally {
+    rmSync(join(r.dir, ".git", "hooks"), { recursive: true, force: true });
+    rmSync(join(r.dir, ".claude", "tools"), { recursive: true, force: true });
+    shared.cleanup();
+    r.cleanup();
+  }
+});

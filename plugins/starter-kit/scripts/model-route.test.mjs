@@ -228,3 +228,19 @@ test("the builder's agent file compacts its own context at 200,000 tokens", () =
     assert.doesNotMatch(h, /autoCompactWindow/, `${other} keeps the default`);
   }
 });
+
+// ---------- audit of 2.47.0 ----------
+test("milestone mode: the challenger that checks a milestone against the approved plan runs on the stronger model", () => {
+  // commands/accept.md asks for this mode; until 2.47.0 it was unknown and silently ran on the starting model
+  assert.equal(route({ role: "challenger", mode: "milestone" }).model, "opus");
+  assert.match(route({ role: "challenger", mode: "milestone" }).reasons.join(" "), /approved plan/);
+  assert.equal(route({ role: "challenger", size: "S" }).model, "sonnet", "without the mode nothing changes");
+  assert.equal(route({ role: "reviewer", mode: "milestone" }).model, route({ role: "reviewer" }).model, "no other role changes");
+  const p = project({});
+  try {
+    const out = cli(["--project", p.dir, "--role", "challenger", "--mode", "milestone"]);
+    assert.match(out.stdout, /^MODEL opus EFFORT high/);
+  } finally {
+    p.done();
+  }
+});

@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { plan, agentsFor } from "./prereview.mjs";
+import { plan, agentsFor, prereview } from "./prereview.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "prereview.mjs");
 const git = (cwd, ...a) => spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" });
@@ -101,5 +101,30 @@ test("with --test, the mutation results go to the challenger: a line no test che
     git(d, "worktree", "remove", "--force", wt);
     rmSync(d, { recursive: true, force: true });
     rmSync(wt, { recursive: true, force: true });
+  }
+});
+
+// ---------- audit of 2.47.0 ----------
+test("a check script that crashed is reported as could not run, with its error; it is not a block", () => {
+  const d = repo();
+  const scripts = mkdtempSync(join(tmpdir(), "prereview-scripts-"));
+  try {
+    writeFileSync(join(d, "NOTES.md"), "notes\n");
+    git(d, "add", "-A");
+    git(d, "commit", "-q", "-m", "docs");
+    // for a docs-only change prereview runs three checks: one crashes, one really blocks, one passes
+    writeFileSync(join(scripts, "test-guard.mjs"), 'throw new Error("the helper broke");\n');
+    writeFileSync(join(scripts, "lean-check.mjs"), 'console.log("BLOCKING a leftover debugger");\nprocess.exitCode = 1;\n');
+    writeFileSync(join(scripts, "secret-scan.mjs"), "console.log('clean');\n");
+    const r = prereview(d, "main", { dir: scripts });
+    const by = Object.fromEntries(r.results.map((c) => [c.name, c]));
+    assert.equal(by["tests-guard"].status, "could not run");
+    assert.ok(by["tests-guard"].detail.some((l) => /the helper broke/.test(l)), by["tests-guard"].detail.join("|"));
+    assert.equal(by.lean.status, "blocking", "a real result still blocks");
+    assert.deepEqual(r.blocking, ["lean"], "a crash is not a block");
+    assert.deepEqual(r.unmeasured, ["tests-guard"], "and it is not silently passed either");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+    rmSync(scripts, { recursive: true, force: true });
   }
 });

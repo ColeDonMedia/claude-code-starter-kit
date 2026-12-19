@@ -1,13 +1,13 @@
 // Runs a test command once per commit. The reviewer, the challenger and the other review agents each ran the full suite on the
 // same commit (measured: the challenger alone ran tests 256 times in 38 features, 17 of them over five minutes). This runs the
 // command and remembers the result for that exact commit; asked again at the same commit with no unsaved changes, it prints
-// that run's real result and exit code instead of running again. Anything else (a new commit, another command, unsaved changes,
-// a run that itself changed tracked files, --fresh) runs it for real. The memory lives inside .git, so it is never committed.
+// that run's real result and exit code instead of running again. Anything else (a new commit, another command, another worktree,
+// a changed ignored .env or lockfile, unsaved changes, a run that itself changed tracked files, --fresh) runs it for real. The memory lives inside .git, so it is never committed.
 // Run: node test-once.mjs --project <worktree> [--fresh] -- <test command>
 //      exits with the command's own exit code; 2 on bad usage
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runLimited } from "./run-limited.mjs";
@@ -20,6 +20,25 @@ const git = (cwd, ...args) => {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
 };
+// What else a test run reads that git's commit does not hold: git-ignored settings and lockfiles (.env, package-lock.json ...).
+// Only those, by name and by content, and only up to a small size: a run that writes its own ignored output (coverage/, dist/) must
+// not defeat the memory, and hashing node_modules would cost more than the tests. So installed packages are NOT in the key:
+// after changing them by hand, use --fresh.
+const INPUT = /^(\.env(\..+)?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|npm-shrinkwrap\.json|Cargo\.lock|poetry\.lock|Pipfile\.lock|uv\.lock|composer\.lock|Gemfile\.lock|go\.sum)$/i;
+function ignoredInputs(top) {
+  const r = spawnSync("git", ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { cwd: top, encoding: "utf8", maxBuffer: 1 << 26 });
+  if (r.status !== 0) return "";
+  const names = r.stdout.split("\0").filter((n) => n && !n.endsWith("/") && INPUT.test(n.split("/").pop())).sort().slice(0, 50);
+  const h = createHash("sha1");
+  for (const n of names) {
+    try {
+      if (statSync(join(top, n)).size <= 256 * 1024) h.update(`${n}\0`).update(readFileSync(join(top, n))).update("\0");
+    } catch {
+      /* gone: the next run sees the change */
+    }
+  }
+  return names.length ? h.digest("hex") : "";
+}
 const tail = (r) => `${r.stdout ?? ""}${r.stderr ?? ""}`.trimEnd().split("\n").slice(-TAIL).join("\n");
 
 export async function once(project, command, { fresh = false, run = (cmd, cwd) => runLimited(cmd, { cwd, timeout: LIMIT }), now = () => new Date() } = {}) {
@@ -27,7 +46,16 @@ export async function once(project, command, { fresh = false, run = (cmd, cwd) =
   const common = head && git(project, "rev-parse", "--git-common-dir");
   const clean = () => git(project, "status", "--porcelain") === "";
   const file = common ? join(resolve(project, common), "kit-test-once.json") : null;
-  const key = head ? createHash("sha1").update(`${head}\0${command}`).digest("hex") : null;
+  // Each worktree has its own files (and the shared .git holds this memory for all of them), so the worktree is part of the key.
+  const top = head && git(project, "rev-parse", "--show-toplevel");
+  let where = top ?? "";
+  try {
+    where = realpathSync(top);
+  } catch {
+    /* use it as git printed it */
+  }
+  if (process.platform === "win32") where = where.toLowerCase();
+  const key = head ? createHash("sha1").update(`${head}\0${command}\0${where}\0${top ? ignoredInputs(top) : ""}`).digest("hex") : null;
   let runs = [];
   try {
     runs = JSON.parse(readFileSync(file, "utf8"));

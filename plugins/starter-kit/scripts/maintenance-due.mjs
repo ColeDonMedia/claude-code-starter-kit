@@ -28,6 +28,8 @@ export function maintenanceStatus(root, thresholdDays = 30, now = Date.now()) {
   }
   if (!last) return { launched: true, overdue: true, days: null, since: "never recorded", last: null };
   const days = Math.floor((now - Date.parse(`${last}T00:00:00Z`)) / DAY);
+  // A date like 2026-13-45 matches the pattern but is not a day: that must read as due, never as "not due".
+  if (Number.isNaN(days)) return { launched: true, overdue: true, days: null, since, last, unreadable: true };
   return { launched: true, overdue: days >= thresholdDays, days, since, last };
 }
 
@@ -38,6 +40,7 @@ if (process.argv[1] && basename(process.argv[1]) === "maintenance-due.mjs") {
   };
   const s = maintenanceStatus(resolve(arg("--project", ".")), Number(arg("--days", 30)));
   if (!s.launched) console.log("Not launched yet (no RUNBOOK.md): no maintenance due.");
+  else if (s.unreadable) console.log(`The date ${s.last} (${s.since}) could not be read as a day: maintenance is due. Fix the date (YYYY-MM-DD) in MAINTENANCE.md or RUNBOOK.md.`);
   else if (s.days === null) console.log("Launched, but no maintenance or launch date is recorded: maintenance is due.");
   else console.log(`${s.days} day(s) since ${s.since} (${s.last}): maintenance is ${s.overdue ? "OVERDUE" : "not due yet"}.`);
   process.exitCode = s.overdue ? 1 : 0;

@@ -3,7 +3,9 @@
 // project's rigor, and this computer's plan. It is the ONE place that decides (the MODEL RULE in the repo's CLAUDE.md): agent files
 // carry its starting models (a test compares them), and hooks/agent-route.mjs enforces its minimums. It never picks Fable.
 // Run: node model-route.mjs --project <dir> --role <agent> [--feature "<text>"] [--attempt <n>] [--builder haiku|sonnet|opus]
-//        [--mode plan|range|full|launch|emergency|recheck] [--json]
+//        [--mode plan|milestone|range|full|launch|emergency|recheck] [--json]
+// milestone: the challenger checking a finished milestone against the approved plan (commands/accept.md). Like plan, it judges
+// whether promises were dropped, so it runs on the stronger model.
 // recheck: a reviewer looking again after a fix, at its own earlier findings and the changed lines only. That runs on Sonnet
 // (the security reviewer keeps its Opus floor), because trial 3 spent most of its Opus tokens on re-checks.
 //      node model-route.mjs --set-ceiling sonnet|none     (this computer's plan has no Opus; stored outside every project)
@@ -68,7 +70,7 @@ export function route(f) {
     case "challenger":
       model = rigor === "critical"
         ? when(true, "critical project") && "opus"
-        : any([when(f.mode === "plan", "checking the plan"), when(size === "L" && Boolean(f.size), "large feature"), when(attempt >= 3, "third attempt after two failed reviews")]) ? "opus" : (when(true, f.risk ? "the security reviewer covers the risky area; the challenger checks the evidence" : "checks the evidence"), "sonnet");
+        : any([when(f.mode === "plan", "checking the plan"), when(f.mode === "milestone", "checking the milestone against the approved plan"), when(size === "L" && Boolean(f.size), "large feature"), when(attempt >= 3, "third attempt after two failed reviews")]) ? "opus" : (when(true, f.risk ? "the security reviewer covers the risky area; the challenger checks the evidence" : "checks the evidence"), "sonnet");
       break;
     case "conductor": // it runs the workflow and judges the reports; the builder and reviewers get their own models
       // Size and risk move the builder and the reviewers, not the conductor (it was on Opus for 757 of 2,387 measured turns).

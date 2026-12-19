@@ -59,11 +59,14 @@ export function readNeeds(roadmap, milestone) {
 // Every one of your connectors the milestone does not need in the main chat goes on this project's off list; one it needs comes
 // off it. Names on the list that are not yours (switched off by hand in Claude Code) stay as they are. Only user-wide connectors
 // are switched: that is what was proven live; one added for this project only (claude mcp add -s local) is left alone.
+// A roadmap says "ImageGen", Claude Code stores "imagegen": the exact name wins, otherwise the same name in other capitals.
+const realName = (names, n) => names.find((x) => x === n) ?? names.find((x) => x.toLowerCase() === String(n).toLowerCase());
 export function planSwitch(project, cfg, needs) {
   const l = listConnectors(project, cfg);
   const mine = l.user.map((c) => c.name);
-  const unknown = [...needs.chat, ...needs.agent].filter((n) => !mine.includes(n));
-  const after = [...new Set([...l.off.filter((n) => !mine.includes(n)), ...mine.filter((n) => !needs.chat.includes(n))])];
+  const unknown = [...needs.chat, ...needs.agent].filter((n) => !realName(mine, n));
+  const wanted = needs.chat.map((n) => realName(mine, n)).filter(Boolean);
+  const after = [...new Set([...l.off.filter((n) => !mine.includes(n)), ...mine.filter((n) => !wanted.includes(n))])];
   return { off: after.filter((n) => !l.off.includes(n)), on: l.off.filter((n) => !after.includes(n)), after, unknown };
 }
 
@@ -93,7 +96,8 @@ export function applySwitch(project, list, file = configFile()) {
 
 // A project agent that has one connector of its own, so only that agent loads its tools. Only a web (http) connector with no
 // headers: the file is committed, so a key in it would be published, and a program in it would run for anyone who clones.
-export function agentFile(name, cfg) {
+export function agentFile(asked, cfg) {
+  const name = realName(Object.keys(cfg?.mcpServers ?? {}), asked) ?? asked;
   const s = cfg?.mcpServers?.[name];
   if (!s) return { ok: false, reason: `"${name}" is not one of your connectors (claude mcp list shows them).` };
   if (typeOf(s) === "stdio" || s.command) return { ok: false, reason: `"${name}" runs a program on this computer; a committed agent file would run it for anyone who clones the project. Make the agent in ~/.claude/agents/ by hand instead.` };

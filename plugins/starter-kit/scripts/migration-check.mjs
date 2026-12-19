@@ -89,9 +89,16 @@ export function checkMigration(file, text) {
   return findings.sort((a, b) => a.line - b.line);
 }
 
+// A --base that git cannot find would make the diff empty, which reads as "nothing changed"; so it is refused instead.
+function requireBase(git, base) {
+  if (git("rev-parse", "--git-dir").status !== 0) throw new Error(`this folder is not a git project, so the changes since ${base} cannot be listed`);
+  if (git("rev-parse", "--verify", "-q", `${base}^{commit}`).status !== 0) throw new Error(`${base} is not a commit, branch or tag in this project`);
+}
+
 export function migrationFiles(root, { base, all, files } = {}) {
   if (files?.length) return files.map((f) => f.split("\\").join("/"));
   const git = (...a) => spawnSync("git", ["-C", root, ...a], { encoding: "utf8" });
+  if (base && !all) requireBase(git, base);
   let list = null;
   if (!all && git("rev-parse", "--git-dir").status === 0) {
     const b = base ?? (git("rev-parse", "--verify", "-q", "main").status === 0 ? "main" : git("rev-parse", "--verify", "-q", "master").status === 0 ? "master" : null);
@@ -128,7 +135,14 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const get = (f) => (a.includes(f) ? a[a.indexOf(f) + 1] : undefined);
   const root = resolve(get("--project") ?? ".");
   const files = a.includes("--files") ? a.slice(a.indexOf("--files") + 1).filter((x) => !x.startsWith("--")) : null;
-  const { files: checked, findings } = checkProject(root, { base: get("--base"), all: a.includes("--all"), files });
+  let result;
+  try {
+    result = checkProject(root, { base: get("--base"), all: a.includes("--all"), files });
+  } catch (e) {
+    console.log(`NOT CHECKED: the migrations were not looked at. ${e.message}. Give a base that exists (for example main), or leave --base out.`);
+    process.exit(2);
+  }
+  const { files: checked, findings } = result;
   if (!checked.length) console.log("No migration files to check.");
   else if (!findings.length) console.log(`Checked ${checked.length} migration file(s): nothing risky found.`);
   else console.log(findings.map((f) => `${f.level.padEnd(8)} ${f.file}:${f.line}  ${f.problem}.\n         Safer: ${f.fix}.`).join("\n"));

@@ -123,3 +123,19 @@ test("/launch runs the Lighthouse pass in its finishing touches", async () => {
   assert.match(sixB, /BLOCKING/);
   assert.match(sixB, /COULD NOT MEASURE/);
 });
+
+test("a report with a categories list but no scores is 'nothing measured', never OK", () => {
+  assert.throws(() => summarize({ categories: {} }), /nothing was measured/i);
+  const dir = mkdtempSync(join(tmpdir(), "lh-"));
+  const empty = join(dir, "empty.json");
+  writeFileSync(empty, JSON.stringify({ categories: {} }));
+  const r = spawnSync(process.execPath, [SCRIPT, "--report", empty], { encoding: "utf8" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /OK:/);
+  assert.match(r.stdout, /COULD NOT MEASURE.*nothing was measured/i);
+});
+
+test("a category missing from the report blocks instead of passing", () => {
+  const r = summarize({ categories: { accessibility: cat("accessibility", 1), "best-practices": cat("best-practices", 1) } });
+  assert.match(r.blocking.join("\n"), /seo not scored/i);
+});

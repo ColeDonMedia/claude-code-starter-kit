@@ -147,6 +147,13 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
   if (orders.size > 1) add("button-order", "L", null, "popups put Cancel and the main button in different orders on different screens: pick one order");
 
   if (states.length && !states.some((r) => r.data === "stress")) add("no-stress-run", "B", null, "no state was measured with stress data (UI_DATA=stress: long names, an unbroken long word, 0, 1 and 300 items, a huge number)");
+  // Each record names its mode (data). A stress record only stands in for the same test and state in the normal run (at either size): records
+  // left over from an earlier run of one test must not make the others look measured.
+  const keyOf = (r) => `${r.test}|${r.state}`;
+  const stressed = new Set(states.filter((r) => r.data === "stress").map(keyOf));
+  const normal = states.filter((r) => !r.data || r.data === "normal");
+  const unstressed = stressed.size ? normal.filter((r) => !stressed.has(keyOf(r))) : [];
+  if (unstressed.length) add("no-stress-run", "L", null, `stress data was measured for only part of the screens: ${unstressed.length} of ${normal.length} states have no stress record (${[...new Set(unstressed.map((r) => `"${r.state}" in ${r.test}`))].slice(0, 3).join(", ")}); run all the screen tests again with UI_DATA=stress`);
   // The language runs are asked for only when .claude/ui.json lists the plan's languages: an English-only app needs neither.
   const languages = config.languages ?? [];
   if (states.length && languages.length > 1 && !states.some((r) => r.data === "pseudo")) add("no-pseudo-run", "L", null, "the plan has more than one language but no screen was measured in the pseudo-locale (scripts/pseudo-locale.mjs makes it from the catalog; then UI_DATA=pseudo)");
@@ -179,7 +186,7 @@ export function judgeUi(records, config = { screens: [], exceptions: [], limits:
   // Accepted exceptions, then merge the same problem seen at several states or sizes into one line.
   const accepted = [];
   const kept = found.filter((f) => {
-    const ex = config.exceptions.find((e) => e.check === f.check && (!e.where || e.where === "*" || matchPath(e.where, f.path) || f.text.includes(e.where)));
+    const ex = config.exceptions.find((e) => e.check === f.check && (!e.where || e.where === "*" || matchPath(e.where, f.path) || e.where === f.text));
     if (ex) accepted.push({ ...f, why: ex.why, by: ex.by });
     return !ex;
   });

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { plan } from "./finish.mjs";
+import { plan, finish } from "./finish.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "finish.mjs");
 function repo() {
@@ -57,4 +57,26 @@ test("a ticked feature with a merge commit that does not exist needs attention, 
 
 test("bad usage exits 2", () => {
   assert.equal(spawnSync(process.execPath, [CLI], { encoding: "utf8" }).status, 2);
+});
+
+// ---------- audit of 2.47.0 ----------
+test("a step that crashed is reported as could not run: it is not 'checkpoint due' and not a roadmap problem", () => {
+  const r = repo();
+  const scripts = mkdtempSync(join(tmpdir(), "finish-scripts-"));
+  try {
+    writeFileSync(join(scripts, "checkpoint.mjs"), 'throw new Error("checkpoint broke");\n');
+    writeFileSync(join(scripts, "roadmap-check.mjs"), 'throw new Error("roadmap broke");\n');
+    for (const f of ["cleanup", "notes-graph", "status"]) writeFileSync(join(scripts, `${f}.mjs`), "console.log('ok');\n");
+    const out = finish(r.d, { dir: scripts });
+    assert.equal(out.checkpointDue, false, "a crash is not a due checkpoint");
+    assert.deepEqual(out.attention, [], "a crash is not a roadmap result");
+    assert.deepEqual(out.couldNotRun.map((c) => c.name).sort(), ["checkpoint", "roadmap"]);
+    assert.match(out.couldNotRun.find((c) => c.name === "roadmap").error, /roadmap broke/);
+    // a real result from the same scripts still counts
+    writeFileSync(join(scripts, "checkpoint.mjs"), "console.log('CHECKPOINT DUE');\nprocess.exitCode = 1;\n");
+    assert.equal(finish(r.d, { dir: scripts }).checkpointDue, true);
+  } finally {
+    r.done();
+    rmSync(scripts, { recursive: true, force: true });
+  }
 });

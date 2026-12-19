@@ -114,3 +114,19 @@ test("disk-free reports real free space and compares it with what is needed", ()
   assert.equal(low.status, 1);
   assert.match(low.stdout, /NOT ENOUGH/);
 });
+
+test("a limit that is not a number is refused with a plain message, never read as 'Within budget'", () => {
+  const ok = build({ "a.js": text(20) });
+  try {
+    for (const bad of ["1kb", "abc", "", "-5", "NaN"]) {
+      const r = spawnSync("node", [PERF, "--dir", ok.dir, "--max-js-kb", bad], { encoding: "utf8" });
+      assert.equal(r.status, 64, `${JSON.stringify(bad)}: ${r.stdout}${r.stderr}`);
+      assert.doesNotMatch(r.stdout, /Within budget/);
+      assert.match(`${r.stdout}${r.stderr}`, /--max-js-kb must be a number/);
+    }
+    const last = spawnSync("node", [PERF, "--dir", ok.dir, "--max-css-kb"], { encoding: "utf8" });
+    assert.equal(last.status, 64, "a limit flag with nothing after it");
+  } finally {
+    ok.cleanup();
+  }
+});

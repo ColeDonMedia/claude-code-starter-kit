@@ -178,6 +178,8 @@ test("an old copy of the checkpoint is noted", () => {
   assert.deepEqual(judgeUi(ok(), undefined, { projectTemplate: TEMPLATE }).later, []);
   // v2 records the page's lang and direction: a project still on v1 never would, so it must be told to update.
   assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v1\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v1 copy is old");
+  // v4 keeps each data mode in its own files and reads every colour format.
+  assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v3\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v3 copy is old");
   // v3 adds the right-to-left and pseudo-locale runs.
   assert.ok(judgeUi(ok(), undefined, { projectTemplate: "// ui-checkpoint v2\n" }).later.some((l) => l.includes("[old-checkpoint]")), "a v2 copy is old");
 });
@@ -265,4 +267,27 @@ test("two UX-law items are measured: several equally loud buttons (Von Restorff)
   assert.deepEqual([edge(9), edge(10)], [false, true]);
   const lim = judgeUi(ok({ groups: [{ name: "nav Main", count: 14 }] }), { screens: [], exceptions: [], limits: { choices: 15 } });
   assert.ok(!lim.later.some((l) => l.includes("[too-many-choices]")), "the plan's own limit is used");
+});
+
+test("an accepted exception silences only what it names: a part of a message or of a path is not enough", () => {
+  const rec = ok({ path: "/settings", lists: [{ kind: "list", rows: 20, columns: 0 }], hasSearch: false });
+  const ex = (where) => ({ screens: [], exceptions: [{ check: "list-no-search", where, why: "twenty fixed settings", by: "claude" }], limits: {} });
+  const silenced = (where) => judgeUi(rec, ex(where)).later.every((l) => !l.includes("[list-no-search]"));
+  assert.equal(silenced("/settings"), true, "the exact path still works");
+  assert.equal(silenced("*"), true, "everywhere still works");
+  for (const where of ["/", "set", "a list with", "/settings/billing", "/setting"]) assert.equal(silenced(where), false, `where "${where}" must not silence a list on /settings`);
+});
+
+test("a stress run counts only for the states it covered: a stale record from one test cannot stand in for the rest", () => {
+  const phone = (test, data) => ({ ...base, test, state: "loaded", data });
+  const desktop = (test, data) => ({ ...phone(test, data), size: "desktop" });
+  const set = (...tests) => tests.flatMap((t) => [phone(t, "normal"), desktop(t, "normal")]);
+  const stress = (...tests) => tests.map((t) => phone(t, "stress"));
+  const noStress = (r) => [...r.blocking, ...r.later].filter((l) => l.includes("[no-stress-run]"));
+  assert.deepEqual(noStress(judgeUi([...set("list", "form"), ...stress("list", "form")])), [], "a full stress run is enough");
+  const partial = judgeUi([...set("list", "form"), ...stress("list")]);
+  assert.equal(noStress(partial).length, 1, "a stress run that missed the form test is noted");
+  assert.match(noStress(partial)[0], /form/);
+  assert.match(noStress(partial)[0], /UI_DATA=stress/);
+  assert.equal(partial.blocking.some((l) => l.includes("[no-stress-run]")), false, "a partial run is for later; no run at all still blocks");
 });

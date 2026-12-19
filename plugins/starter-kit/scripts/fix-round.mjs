@@ -4,11 +4,11 @@
 // it through every step of the fix. Measured on one project's whole history (291 agent runs): 41 builders were woken cold with
 // a median 145,000 tokens of context and ran a median 46 more turns at that size. A fresh builder starts near 19,000 and reads
 // only what the findings name. So: large and cold, start fresh with a written brief; otherwise wake the same one, as before.
-// Run: node fix-round.mjs --project <dir>     (prints RESUME or FRESH BUILDER with the brief to fill in; changes nothing)
+// Run: node fix-round.mjs --project <dir>     (prints RESUME, FRESH BUILDER with the brief to fill in, or STOP past the round cap; changes nothing)
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readState } from "./build-state.mjs";
+import { readState, roundCapRefusal } from "./build-state.mjs";
 import { CACHE_MINUTES, readLog } from "./flight-lib.mjs";
 
 // Below this a resumed builder is about as cheap as a fresh one that has to read its way back in, and it knows more.
@@ -29,6 +29,9 @@ const git = (cwd, ...a) => {
 const cut = (list, max) => (list.length > max ? [...list.slice(0, max), `… and ${list.length - max} more`] : list);
 
 export function fixRound(root, { now = Date.now() } = {}) {
+  // Past the hard stop neither answer applies: the kit refuses both a new builder and a message to the old one (agent-route.mjs).
+  const stop = roundCapRefusal(root);
+  if (stop) return { pick: "STOP", why: stop, lines: [`STOP: do not send these findings to any builder. ${stop}`] };
   const s = readState(root);
   if (!s?.worktree || !s?.branch) return { pick: "RESUME", lines: ["RESUME: message the same builder with the findings (no build state for this project, so nothing to decide from)."] };
   const since = Date.parse(s.started) || 0;
@@ -48,7 +51,7 @@ export function fixRound(root, { now = Date.now() } = {}) {
       `Start a new implementer (model: ${s.builder || "the one the first builder had"}, unless the stronger-builder rule names another) with the brief below, every <PASTE …> filled in. If it cannot be started, message the same builder instead.`,
       "",
       `FOLLOW-UP ROUND ${round}, in an existing worktree. Another builder built this feature; you fix what review found.`,
-      `Work in ${s.worktree} on branch ${s.branch}: name that path in every command and ignore the worktree you were started in. Dependencies are already installed there; do not set it up again.`,
+      `Work in ${s.worktree} on branch ${s.branch}: name that path in every command (\`git -C <path> …\`, or \`cd "<path>" && <command>\` as one command; a lone cd is lost) and ignore the worktree you were started in. Dependencies are already installed there; do not set it up again.`,
       `Item: ${s.item ?? "(see the findings)"}`,
       `What exists (${commits.length} commit(s) since ${String(base).slice(0, 9)}):`,
       ...cut(commits, 20).map((l) => "  " + l),

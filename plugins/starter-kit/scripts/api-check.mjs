@@ -149,9 +149,16 @@ export function scanSource(file, text) {
   return found.sort((a, b) => a.line - b.line);
 }
 
+// A --base that git cannot find would make the diff empty, which reads as "nothing changed"; so it is refused instead.
+function requireBase(git, base) {
+  if (git("rev-parse", "--git-dir").status !== 0) throw new Error(`this folder is not a git project, so the changes since ${base} cannot be listed`);
+  if (git("rev-parse", "--verify", "-q", `${base}^{commit}`).status !== 0) throw new Error(`${base} is not a commit, branch or tag in this project`);
+}
+
 export function sourceFiles(root, { base, files } = {}) {
   let list;
   const git = (...a) => spawnSync("git", ["-C", root, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (base && !files?.length) requireBase(git, base);
   if (files?.length) list = files;
   else if (base) list = [...new Set([...(git("diff", "--name-only", `${base}...HEAD`).stdout ?? "").split("\n"), ...(git("diff", "--name-only", "HEAD").stdout ?? "").split("\n")])].filter(Boolean);
   else {
@@ -184,7 +191,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const get = (f) => (a.includes(f) ? a[a.indexOf(f) + 1] : undefined);
   const root = resolve(get("--project") ?? ".");
   const files = a.includes("--files") ? a.slice(a.indexOf("--files") + 1).filter((x) => !x.startsWith("--")) : null;
-  const f = checkApi(root, { base: get("--base"), files });
+  let f;
+  try {
+    f = checkApi(root, { base: get("--base"), files });
+  } catch (e) {
+    console.log(`NOT CHECKED: the code was not looked at. ${e.message}. Give a base that exists (for example main), or leave --base out.`);
+    process.exit(2);
+  }
   console.log(f.length ? f.map((x) => `${x.level.padEnd(8)} ${x.file}:${x.line}  ${x.msg}.\n         Fix: ${x.fix}.`).join("\n") : "No query-in-a-loop or unbounded-list patterns found (this is a screen, not proof of speed).");
   process.exitCode = f.some((x) => x.level === "HIGH") ? 1 : 0;
 }

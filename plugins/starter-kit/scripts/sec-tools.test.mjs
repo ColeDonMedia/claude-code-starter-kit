@@ -82,3 +82,28 @@ test("live checks refuse any address that is not this computer", () => {
     e.done();
   }
 });
+
+test("a file or folder name with shell characters cannot run code through the printed command", () => {
+  const evil = "$(echo INJECTED)";
+  const p = project({ [`${evil}/Dockerfile`]: "FROM node:22", [`tick\`id\`/Dockerfile`]: "FROM node:22", [`it's/Dockerfile`]: "FROM node:22", "Dockerfile": "FROM node:22" });
+  try {
+    const rows = plan(p.dir, { probe: (t) => (t === "hadolint" ? "1.0" : null) });
+    const line = render(rows, {}).split("\n").find((l) => l.startsWith("RUN hadolint"));
+    assert.ok(line, "a hadolint line");
+    const cmd = line.replace(/^RUN hadolint: /, "").replace(/    \(.*$/, "");
+    // nothing that a shell expands may sit inside double quotes
+    for (const m of cmd.matchAll(/"([^"]*)"/g)) assert.doesNotMatch(m[1], /[$`!%]/, `unsafe double-quoted part: ${m[0]}`);
+    assert.ok(cmd.includes(`'${evil}/Dockerfile'`), "the odd name is single-quoted");
+    assert.match(cmd, /^hadolint "Dockerfile"/, "plain names keep the plain form");
+    // a real shell sees the names literally: print them instead of running hadolint
+    const sh = spawnSync("sh", ["-c", "echo ok"], { encoding: "utf8" });
+    if (sh.status !== 0 || sh.stdout.trim() !== "ok" || process.platform === "win32") return; // PowerShell and cmd quote differently; the checks above cover the text
+    const r = spawnSync("sh", ["-c", cmd.replace(/^hadolint/, 'printf "%s\\n"')], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.split("\n").includes(`${evil}/Dockerfile`), r.stdout);
+    assert.ok(!r.stdout.includes("INJECTED/Dockerfile"), "the substitution must not have run");
+    assert.ok(r.stdout.split("\n").includes("it's/Dockerfile"), r.stdout);
+  } finally {
+    p.done();
+  }
+});

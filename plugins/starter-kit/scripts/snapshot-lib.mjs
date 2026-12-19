@@ -73,9 +73,10 @@ const ridesWith = (ref, all) => [...ref.matchAll(/-(branch|stash)-/g)].some((m) 
 // that the newest snapshot already holds is not saved again: that snapshot is returned (`reused`), so asking about one
 // unchanged state many times uses one of the newest-20 places, not many. Only the snapshot hook passes it.
 export function saveSnapshot(dir, reason, { branches = [], refs: named = [], stashes = false, gaps = false, reuse = false, run = git } = {}) {
-  const info = git(dir, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"]);
+  const info = run(dir, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"]);
   if (!info.ok) return null;
   const [top, gitDir, common] = info.out.split(/\r?\n/);
+  if (!top || !gitDir || !common) return null; // an answer short of its three lines is no answer (until 2.48.0 it threw)
   const root = resolve(top);
   const store = resolve(dir, common || gitDir); // git may answer relative to the folder it ran in
   const index = join(gitDir, `kit-snapshot-index-${process.pid}`);

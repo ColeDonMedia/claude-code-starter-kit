@@ -12,7 +12,7 @@ if (!dir) {
   process.exit(64);
 }
 const asJson = process.argv.includes("--json");
-const SKIP_DIRS = new Set([".git", "node_modules"]);
+const SKIP_DIRS = new Set([".git"]); // history, not shipped code. A shipped node_modules is NOT skipped: a download can hide code there.
 const MAX_FILES = 3000;
 const MAX_BYTES = 1_000_000;
 
@@ -122,12 +122,32 @@ const SCRIPT_EXT = new Set([".sh", ".bash", ".ps1", ".bat", ".cmd", ".py", ".js"
 let fileCount = 0;
 const scripts = [];
 
+// UTF-16 text (a byte order mark, or every other byte zero) as a string; null when the bytes are not UTF-16 text.
+function utf16Text(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return Buffer.from(buf.subarray(2, 2 + ((buf.length - 2) & ~1))).swap16().toString("utf16le");
+  const pairs = Math.min(buf.length >> 1, 4096);
+  if (pairs < 8) return null;
+  let evenZero = 0;
+  let oddZero = 0;
+  for (let k = 0; k < pairs; k++) {
+    if (buf[2 * k] === 0) evenZero++;
+    if (buf[2 * k + 1] === 0) oddZero++;
+  }
+  const text = oddZero > pairs * 0.7 && evenZero === 0 ? buf.toString("utf16le") : evenZero > pairs * 0.7 && oddZero === 0 ? Buffer.from(buf.subarray(0, buf.length & ~1)).swap16().toString("utf16le") : null;
+  // without a byte order mark, only when it reads as text (few control characters)
+  return text !== null && !/[\u0000-\u0008\u000E-\u001F]/.test(text.slice(0, 4096)) ? text : null;
+}
+
 function walkDir(abs) {
-  for (const entry of readdirSync(abs, { withFileTypes: true })) {
+  // node_modules last, so a huge one cannot use up the file limit before the download's own files are read
+  const entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) => (a.name === "node_modules") - (b.name === "node_modules"));
+  for (const entry of entries) {
     if (fileCount >= MAX_FILES) return;
     const full = join(abs, entry.name);
     const rel = relative(dir, full).replace(/\\/g, "/");
     if (entry.isDirectory()) {
+      if (entry.name === "node_modules") add("HIGH", rel, 0, "shipped-node-modules", "ships a node_modules folder (installed code that nobody reviewed; a download can hide a payload in it): its files are scanned below, read them too");
       if (!SKIP_DIRS.has(entry.name)) walkDir(full);
       continue;
     }
@@ -154,11 +174,14 @@ function walkDir(abs) {
     } catch {
       continue;
     }
+    let text;
     if (buf.includes(0)) {
-      add("MEDIUM", rel, 0, "binary-data", "binary content that was not scanned");
-      continue;
-    }
-    const text = buf.toString("utf8");
+      text = utf16Text(buf);
+      if (text === null) {
+        add("MEDIUM", rel, 0, "binary-data", "binary content that was not scanned");
+        continue;
+      }
+    } else text = buf.toString("utf8");
     scanText(rel, text);
     scanSpecial(rel, text);
   }

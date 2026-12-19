@@ -86,6 +86,28 @@ test("RESUME says why, and the command line prints the same answer", () => {
   }
 });
 
+// 2.48.0: fix-round printed RESUME at any round, so "do what it prints" woke the builder past the hard stop at round 6.
+test("from round 6 on, without the owner's go-ahead, it prints STOP and how to ask the owner, not RESUME or a brief", () => {
+  const p = project();
+  try {
+    const now = Date.now() + 3600000;
+    use(p.dir, "starter-kit:implementer", "b1", 151000, 31, now);
+    setFields(p.dir, ["round=6"]);
+    const r = fixRound(p.dir, { now });
+    assert.equal(r.pick, "STOP");
+    assert.match(r.lines[0], /^STOP: /);
+    assert.match(r.lines.join("\n"), /owner/i);
+    assert.match(r.lines.join("\n"), /worth-it\.mjs/);
+    assert.doesNotMatch(r.lines.join("\n"), /RESUME|FRESH BUILDER|<PASTE/);
+    const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./fix-round.mjs", import.meta.url)), "--project", p.dir], { encoding: "utf8", env: { ...process.env } });
+    assert.match(cli.stdout, /^STOP: /);
+    setFields(p.dir, ["ownerRound=6"]);
+    assert.equal(fixRound(p.dir, { now }).pick, "FRESH", "with the owner's KEEP GOING for round 6 the usual answer comes back");
+  } finally {
+    p.done();
+  }
+});
+
 test("a builder from an earlier item is not counted, and no build state means RESUME", () => {
   const p = project();
   try {

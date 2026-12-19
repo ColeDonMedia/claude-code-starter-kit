@@ -37,6 +37,20 @@ const sha = head.stdout.trim();
 if ((git("status", "--porcelain", "--untracked-files=no").stdout ?? "").trim()) {
   refuse("there are uncommitted changes. Commit them (the scan covers the committed code only), then run the scan again.");
 }
+// The stop hook's record lives in the kit's data folder. The old project-local .claude/last-verified is never trusted (anyone
+// could write one): it is only removed, and before the untracked-file check below, which it would otherwise trip.
+try {
+  rmSync(join(root, ".claude", "last-verified"), { force: true });
+} catch {
+  /* best effort */
+}
+// New files git does not track yet are part of what the scan and the checks just ran against, but they are not in the commit
+// that gets pushed: a scan that passed only because of them would certify code nobody is shipping. Files git is told to ignore
+// (.gitignore) are not counted.
+const loose = (git("ls-files", "--others", "--exclude-standard", "-z").stdout ?? "").split("\0").filter(Boolean);
+if (loose.length) {
+  refuse(`these new files are not saved in git yet, so the scan covered code that is not in the commit: ${loose.slice(0, 5).join(", ")}${loose.length > 5 ? ` and ${loose.length - 5} more` : ""}. Commit them, add them to .gitignore if they should not ship, or move them out of the project, then run the scan again.`);
+}
 
 let cfg = {};
 try {
@@ -46,20 +60,14 @@ try {
   refuse(".claude/kit.json is not valid JSON.");
 }
 const commands = Array.isArray(cfg.verify) ? cfg.verify.filter((c) => typeof c === "string" && c.trim()) : [];
-const unapproved = commands.filter((c) => !isTrusted(root, `verify:${c}`));
+const unapproved = commands.filter((c) => !isTrusted(root, `verify:${c.trim()}`)); // approvals are stored trimmed (entriesOf)
 if (unapproved.length) {
   refuse(`these checks are not approved to run on this computer, so they can't be confirmed: ${unapproved.join(", ")}. Ask the owner to approve them (the trust script), then run this again.`);
 }
 
 // The same fingerprint the stop hook (verify-gate.mjs) saves: this commit plus anything uncommitted.
+// Untracked files are refused above, so none is left to add here; the stop hook's value for "no untracked files" adds nothing.
 const fingerprint = createHash("sha256").update(head.stdout).update(git("status", "--porcelain").stdout ?? "").update(git("diff", "HEAD").stdout ?? "").digest("hex");
-// The stop hook's record lives in the kit's data folder. The old project-local .claude/last-verified is never trusted (anyone
-// could write one): it is only removed.
-try {
-  rmSync(join(root, ".claude", "last-verified"), { force: true });
-} catch {
-  /* best effort */
-}
 let last = {};
 try {
   last = JSON.parse(readFileSync(projectStateFile(root, "last-verified"), "utf8"));

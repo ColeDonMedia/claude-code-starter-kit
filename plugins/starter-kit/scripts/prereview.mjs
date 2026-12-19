@@ -6,6 +6,8 @@
 //   challenger's starting list ("tests that could not fail"), so it checks those instead of searching. Never blocks; needs a git worktree.
 //   exit 0 nothing blocks (prints which agents to launch), 1 something blocks (fix first, launch no agent), 2 bad usage
 // A check that could not be measured (exit 2, for example no browser checkpoint yet) is listed, never silently passed.
+// A check script that crashed ("could not run", with its error) is told apart from one that found a problem: Node exits with 1
+// on a crash, the same code a check uses for "blocking", and it must not be read as one.
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,13 +49,24 @@ function changedFiles(project, base) {
   return r.status === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : null;
 }
 
-export function prereview(project, base, { test = null, max = 20 } = {}) {
+// The error a crashed script left, or null when the script ran and gave a result: it could not start, was killed, or ended on an
+// uncaught error (a stack trace on stderr).
+export function crashOf(r) {
+  const err = String(r.stderr ?? "");
+  if (r.error) return String(r.error.message ?? r.error);
+  if (r.status === null) return `it was stopped (${r.signal ?? "no exit code"})`;
+  if (!/^\s+at .+:\d+:\d+\)?\s*$/m.test(err) && !/node:internal/.test(err)) return null;
+  return (/^\s*([A-Za-z]*Error\b.*)$/m.exec(err)?.[1] ?? err.split("\n").find((l) => l.trim()) ?? "it stopped with an error").trim().slice(0, 200);
+}
+
+export function prereview(project, base, { test = null, max = 20, dir = HERE } = {}) {
   const files = changedFiles(project, base);
   if (!files) return null;
   const results = plan(files).map((c) => {
-    const r = spawnSync(process.execPath, [join(HERE, c.script), ...c.args(project, base)], { cwd: project, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const status = r.status === 0 ? "ok" : r.status === 1 ? "blocking" : "not measured";
-    const lines = `${r.stdout}${r.stderr}`.split("\n").map((s) => s.trim()).filter(Boolean);
+    const r = spawnSync(process.execPath, [join(dir, c.script), ...c.args(project, base)], { cwd: project, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const crash = crashOf(r);
+    const status = crash ? "could not run" : r.status === 0 ? "ok" : r.status === 1 ? "blocking" : "not measured";
+    const lines = crash ? [`could not run: ${crash}`] : `${r.stdout}${r.stderr}`.split("\n").map((s) => s.trim()).filter(Boolean);
     return { name: c.name, status, settles: c.settles, detail: status === "ok" ? [] : lines.slice(0, 12) };
   });
   const hasCode = files.some((f) => CODE.test(f) && !TEST.test(f));
@@ -62,7 +75,7 @@ export function prereview(project, base, { test = null, max = 20 } = {}) {
     files: files.length,
     results,
     blocking: results.filter((r) => r.status === "blocking").map((r) => r.name),
-    unmeasured: results.filter((r) => r.status === "not measured").map((r) => r.name),
+    unmeasured: results.filter((r) => r.status === "not measured" || r.status === "could not run").map((r) => r.name),
     launch: agentsFor(files),
     ...(mutation ? { mutation } : {}),
   };
@@ -82,7 +95,7 @@ function main() {
   if (a.includes("--json")) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`Script checks on ${r.files} changed file(s), no tokens spent:`);
-    for (const c of r.results) console.log(`  ${c.status === "ok" ? "ok         " : c.status === "blocking" ? "BLOCKING   " : "not measured"} ${c.name}${c.status === "ok" ? ` (${c.settles})` : ""}`);
+    for (const c of r.results) console.log(`  ${c.status === "ok" ? "ok         " : c.status === "blocking" ? "BLOCKING   " : c.status === "could not run" ? "could not run" : "not measured"} ${c.name}${c.status === "ok" ? ` (${c.settles})` : ""}`);
     for (const c of r.results.filter((x) => x.status !== "ok")) for (const l of c.detail) console.log(`    ${c.name}: ${l}`);
     if (r.blocking.length) console.log(`STOP: ${r.blocking.join(", ")} blocks. Send these to the builder first and launch no reviewer until they pass; an agent would only find them again at full price.`);
     else {

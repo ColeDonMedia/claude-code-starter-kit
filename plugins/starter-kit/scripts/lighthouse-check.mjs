@@ -21,12 +21,17 @@ const UNSCORED = new Set(["notApplicable", "manual", "informative", "error"]);
 
 export function summarize(report) {
   if (!report?.categories || typeof report.categories !== "object") throw new Error("not a Lighthouse report (no categories)");
+  if (!CATEGORIES.some((id) => report.categories[id])) throw new Error("the report holds no scores, so nothing was measured");
   const scores = {};
   const blocking = [];
   const notes = [];
   for (const id of CATEGORIES) {
     const c = report.categories[id];
-    if (!c) continue;
+    if (!c) {
+      scores[id] = null;
+      if (id !== "performance") blocking.push(`BLOCKING ${id} not scored: the report has no ${id} result; rerun Lighthouse and read its errors.`);
+      continue;
+    }
     const score = typeof c.score === "number" ? Math.round(c.score * 100) : null;
     scores[id] = score;
     if (id === "performance") {

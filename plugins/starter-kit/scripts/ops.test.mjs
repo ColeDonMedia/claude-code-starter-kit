@@ -106,3 +106,21 @@ test("maintenance: a launched project with no dates at all is due; the command l
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("maintenance: a date that cannot be read counts as due, with a plain note, never as 'not due'", () => {
+  const d = dir();
+  try {
+    writeFileSync(join(d, "RUNBOOK.md"), "# Runbook\nLaunched: 2026-01-01\n");
+    writeFileSync(join(d, "MAINTENANCE.md"), "# Maintenance\n## 2026-13-45\nUpdated things.\n");
+    const s = maintenanceStatus(d, 30, Date.parse("2026-02-01T00:00:00Z"));
+    assert.equal(s.overdue, true);
+    assert.equal(s.unreadable, true);
+    assert.equal(Number.isNaN(s.days), false);
+    const out = spawnSync("node", [join(HERE, "maintenance-due.mjs"), "--project", d], { encoding: "utf8" });
+    assert.equal(out.status, 1);
+    assert.match(out.stdout, /could not be read/);
+    assert.match(out.stdout, /2026-13-45/);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

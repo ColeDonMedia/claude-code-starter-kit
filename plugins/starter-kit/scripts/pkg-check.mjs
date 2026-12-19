@@ -37,6 +37,8 @@ const ECO_FLAGS = {
   nuget: { value: ["-v", "--version", "-f", "--framework", "--package-directory"], registry: ["-s", "--source"], outside: [] },
   pub: { value: ["-C", "--directory", "--sdk", "--git-ref", "--git-path"], registry: ["--hosted-url"], outside: ["--git-url", "--path"] },
 };
+// What follows "name@" when the package comes from somewhere other than the registry (git, a URL, a file, GitHub shorthand, a tarball).
+const NPM_OUTSIDE = /^(file:|link:|git\+|git:|git@|github:|gitlab:|bitbucket:|gist:|[a-z][\w+.-]*:\/\/|[\w.-]+\/[\w.-]+(#.*)?$)|\.(tgz|tar\.gz)$/i;
 const isRegistryFlag = (eco, f) => REGISTRY_FLAGS.has(f) || (eco === "pypi" && f === "-i") || Boolean(ECO_FLAGS[eco]?.registry.includes(f));
 
 // The subcommand past the tool's global options: `npm --prefix foo install x` -> { sub: "install", rest: ["x"], flags }.
@@ -145,13 +147,29 @@ export function parseInstalls(command, ps = false) {
     const names = [];
     const nonRegistry = [];
     for (let k = 0; k < rest.length; k++) {
-      const a = rest[k];
+      let a = rest[k];
       if (a.startsWith("-")) {
         const own = ECO_FLAGS[eco];
         if (own?.outside.includes(a) && rest[k + 1] !== undefined) nonRegistry.push(rest[++k]);
         else if (own && (own.value.includes(a) || own.registry.includes(a))) k++;
         else if (!own && FLAGS_WITH_VALUE.has(a)) k++;
         continue;
+      }
+      if (eco === "npm") {
+        // name@npm:other is the package "other" under the name "name"; name@<git, URL, file or user/repo> comes from outside the registry
+        const m = a.match(/^(@?[^@]+)@(.+)$/);
+        if (m && /^npm:./i.test(m[2])) a = m[2].slice(4);
+        else if (m && NPM_OUTSIDE.test(m[2])) {
+          nonRegistry.push(a);
+          continue;
+        }
+      }
+      if (eco === "pypi") {
+        if (a === "@") continue; // "name @ url": the url is the next argument and is flagged by itself
+        if (/@\s*([a-z][\w+.-]*:|\/\/)/i.test(a)) { // name@https://..., name[extra]@git+https://...: a PEP 508 direct URL
+          nonRegistry.push(a);
+          continue;
+        }
       }
       if (eco === "go" && (/^[.\/\\]/.test(a) || !/^[^/@]+\.[^/@]+\//.test(a))) continue; // a local package or a standard one
       if (eco === "packagist" && !a.includes("/")) continue; // a version (^3.0), or php / ext-json (the platform, not a package)
@@ -291,10 +309,18 @@ async function goLookup(path) {
   if (!GO_PUBLIC.test(host) || priv.some((p) => path.startsWith(p.replace(/\*.*$/, "")))) return { unknown: true };
   const esc = (p) => p.replace(/[A-Z]/g, (c) => "!" + c.toLowerCase());
   const parts = path.split("/");
-  for (let n = parts.length; n >= 2; n--) {
-    const r = await fetch(`https://proxy.golang.org/${esc(parts.slice(0, n).join("/"))}/@latest`, { signal: timeout() });
-    if (r.ok) return { exists: true, ageDays: null, weekly: null, deprecated: false, installScripts: false, hasRepo: true };
-    if (r.status !== 404 && r.status !== 410) return { unknown: true };
+  // The longest path that exists wins. Up to GO_PARALLEL paths are asked at once; their answers are read longest first, so the
+  // result is the one asking them one at a time would give (a server error ahead of the answer still means unknown).
+  const GO_PARALLEL = 4;
+  for (let n = parts.length; n >= 2; n -= GO_PARALLEL) {
+    const lens = [];
+    for (let m = n; m >= 2 && lens.length < GO_PARALLEL; m--) lens.push(m);
+    const answers = await Promise.allSettled(lens.map((m) => fetch(`https://proxy.golang.org/${esc(parts.slice(0, m).join("/"))}/@latest`, { signal: timeout() })));
+    for (const a of answers) {
+      if (a.status === "rejected") throw a.reason; // lookup() turns a network failure into "unknown"
+      if (a.value.ok) return { exists: true, ageDays: null, weekly: null, deprecated: false, installScripts: false, hasRepo: true };
+      if (a.value.status !== 404 && a.value.status !== 410) return { unknown: true };
+    }
   }
   return { exists: false };
 }

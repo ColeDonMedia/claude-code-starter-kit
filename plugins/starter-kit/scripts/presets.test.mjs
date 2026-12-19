@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,66 @@ test("merge copies the setup into the project but never overwrites the project's
   }
 });
 
+// A link inside the project can point anywhere on the computer; the kit writes only real files and folders.
+// Folder links ("junction" on Windows) need no special rights; file links may, and the test skips where they are refused.
+function linkTest(name, make, check) {
+  test(name, (t) => {
+    const from = tmp();
+    const project = tmp();
+    const outside = tmp();
+    try {
+      mkdirSync(join(from, "src"));
+      writeFileSync(join(from, "src", "app.ts"), "x");
+      writeFileSync(join(from, "notes.txt"), "x");
+      writeFileSync(join(project, ".env.example"), "A_SECRET=\n");
+      try {
+        make({ project, outside });
+      } catch (e) {
+        // Windows refuses file links without Developer Mode or admin rights (EPERM); any other failure is a real one.
+        if (e.code !== "EPERM" && e.code !== "EACCES") throw e;
+        return t.skip("expected on Windows without Developer Mode: file links are refused here. The Linux and macOS test runs on GitHub cover this test.");
+      }
+      check({ from, project, outside });
+      assert.deepEqual(readdirSync(outside), [], "nothing was written to where the links point");
+    } finally {
+      rmSync(from, { recursive: true, force: true });
+      rmSync(project, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+}
+const api = () => presets.find((x) => x.id === "api");
+
+linkTest(
+  "merge and the stack notes refuse to write into a folder that is a link, with a plain message",
+  ({ project, outside }) => {
+    symlinkSync(outside, join(project, "src"), "junction");
+    symlinkSync(outside, join(project, ".claude"), "junction");
+  },
+  ({ from, project }) => {
+    assert.throws(() => merge(from, project), /not writing src.*"src" is a link/i);
+    assert.throws(() => writeRules(api(), project), /not writing .*stack\.md.*".claude" is a link/i);
+    const r = spawnSync(process.execPath, [CLI, "--merge", from, "--project", project], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /Not writing/);
+    assert.doesNotMatch(r.stdout + r.stderr, /\bat .*presets\.mjs:\d+/, "a plain message, not a stack trace");
+  },
+);
+
+linkTest(
+  "merge, .env and the container files refuse to write through a file that is a link",
+  ({ project, outside }) => {
+    symlinkSync(join(outside, "gone.txt"), join(project, "notes.txt"));
+    symlinkSync(join(outside, "gone-env"), join(project, ".env"));
+    symlinkSync(join(outside, "gone-docker"), join(project, "Dockerfile"));
+  },
+  ({ from, project }) => {
+    assert.throws(() => merge(from, project), /not writing .*notes\.txt.*is a link/i);
+    assert.throws(() => fillEnv({}, project), /not writing .*\.env.*is a link/i);
+    assert.throws(() => writeContainer(api(), project), /not writing .*Dockerfile.*is a link/i);
+  },
+);
+
 test("fill-env creates .env from the example, fills secrets and local defaults, keeps set values, prints no values", () => {
   const dir = tmp();
   try {
@@ -211,9 +271,11 @@ test("an app that is already partly built is taken over, not re-planned", () => 
 });
 
 // The real thing: every recipe's setup, step by step, into a project that already has the kit's records, then its checks.
-test("every recipe sets up for real and passes its own checks (KIT_PRESET_SCAFFOLD=1)", { skip: !process.env.KIT_PRESET_SCAFFOLD, timeout: 3_600_000 }, () => {
-  const only = process.env.KIT_PRESET_SCAFFOLD === "1" ? null : process.env.KIT_PRESET_SCAFFOLD.split(",");
-  for (const p of presets.filter((x) => !only || only.includes(x.id))) {
+// One test per recipe, so the run reports each one and the first failure does not hide the rest. Every name contains
+// "sets up for real" (the weekly workflow selects them by that text).
+const only = !process.env.KIT_PRESET_SCAFFOLD || process.env.KIT_PRESET_SCAFFOLD === "1" ? null : process.env.KIT_PRESET_SCAFFOLD.split(",");
+for (const p of presets) {
+  test(`recipe ${p.id} sets up for real and passes its own checks (KIT_PRESET_SCAFFOLD=1)`, { skip: !process.env.KIT_PRESET_SCAFFOLD || (only && !only.includes(p.id)), timeout: 3_600_000 }, () => {
     const setup = tmp();
     const project = tmp();
     try {
@@ -242,8 +304,8 @@ test("every recipe sets up for real and passes its own checks (KIT_PRESET_SCAFFO
       rmSync(setup, { recursive: true, force: true });
       rmSync(project, { recursive: true, force: true });
     }
-  }
-});
+  });
+}
 
 test("the web app and API recipes ship a portable container, written without overwriting the project's own files", () => {
   const dir = tmp();
@@ -262,6 +324,7 @@ test("the web app and API recipes ship a portable container, written without ove
       assert.match(df, /^FROM node:24-bookworm-slim/m);
       assert.match(df, /^USER node$/m, "never runs as root");
       assert.match(df, /VOLUME \/data/, "the database file lives on a lasting volume");
+      for (const line of df.split("\n").filter((l) => /^RUN npm ci\b/.test(l))) assert.match(line, /--ignore-scripts/, `${id}: npm ci from a lockfile would compile better-sqlite3 (needs Python and a compiler the slim image lacks)`);
     }
     const bad = structuredClone(presets.find((x) => x.id === "api"));
     bad.container.files.Dockerfile[1] = "FROM node:latest";

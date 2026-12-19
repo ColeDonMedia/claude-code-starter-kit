@@ -6,7 +6,8 @@
 //        --ready-file <path> | --until-exit] [--watch-seconds 10] [--build <installer or app folder>] [--project <dir>]
 //        [--max-start-ms N] [--max-idle-mb N] [--max-idle-cpu N] [--max-download-mb N]
 // Budgets come from the flags, else .claude/scale.json "budgets", else defaults by kind. Results go to .claude/desktop-results.json.
-// Exit 0 = within budget, 1 = over budget or never became ready. Measures what the operating system reports; GPU memory and the
+// Exit 0 = within budget, 1 = over budget, never became ready or (with --until-exit) the command failed, 64 = a limit that is
+// not a number, so nothing was measured. Measures what the operating system reports; GPU memory and the
 // app's own windows are not seen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -152,6 +153,8 @@ export async function measure({ cmd, cwd, readyText, readyPort, readyFile, until
       if (untilExit && exited !== null) {
         result.readyMs = Math.round(ms);
         result.exitCode = exited;
+        // A command that fails (or never starts) gives no real run to time, so a fast failure must not look like a fast app.
+        if (exited !== 0) result.error = `the command failed (exit ${exited}) so nothing was timed${out.trim() ? `: ${out.trim().split("\n").slice(-1)[0].slice(0, 160)}` : ""}. Check the start command and run it by hand first`;
         return result;
       }
       if (!untilExit && exited !== null) {
@@ -212,6 +215,9 @@ export function judgeDesktop(m, budget, downloadBytes) {
   return problems;
 }
 
+// A plain number from a flag value, else null ("1kb", "", "-5" and a missing value are not).
+const positive = (v) => (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
+
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const a = process.argv.slice(2);
   const get = (f, d) => (a.includes(f) ? a[a.indexOf(f) + 1] : d);
@@ -224,7 +230,14 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const profile = loadProfile(root);
   const base = BUDGETS[profile.kind] ?? BUDGETS.default;
   const budget = { ...base, ...(profile.budgets ?? {}) };
-  for (const [flag, key] of [["--max-start-ms", "startMs"], ["--max-idle-mb", "idleMb"], ["--max-idle-cpu", "idleCpu"], ["--max-download-mb", "downloadMb"]]) if (a.includes(flag)) budget[key] = Number(get(flag));
+  const FLAGS = [["--max-start-ms", "startMs"], ["--max-idle-mb", "idleMb"], ["--max-idle-cpu", "idleCpu"], ["--max-download-mb", "downloadMb"]];
+  for (const [flag, key] of FLAGS) if (a.includes(flag)) budget[key] = positive(get(flag));
+  // A budget that is not a number would make every comparison pass, so it stops the check instead.
+  for (const [flag, key] of FLAGS)
+    if (budget[key] === null || !(Number(budget[key]) >= 0) || !Number.isFinite(Number(budget[key]))) {
+      console.log(`NOT CHECKED: the limit ${flag} must be a number (for example ${flag} ${base[key]}), but it is ${JSON.stringify(a.includes(flag) ? get(flag) : budget[key]) ?? "missing"}. Nothing was measured.`);
+      process.exit(64);
+    }
   const m = await measure({ cmd, cwd: root, readyText: get("--ready-text"), readyPort: a.includes("--ready-port") ? Number(get("--ready-port")) : null, readyFile: get("--ready-file") ? resolve(root, get("--ready-file")) : null, untilExit: a.includes("--until-exit"), watchSeconds: Number(get("--watch-seconds", 10)) });
   const downloadBytes = get("--build") ? sizeOf(resolve(root, get("--build"))) : null;
   const problems = judgeDesktop(m, budget, downloadBytes);

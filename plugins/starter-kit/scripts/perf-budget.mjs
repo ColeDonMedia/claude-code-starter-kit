@@ -67,7 +67,14 @@ if (process.argv[1] && basename(process.argv[1]) === "perf-budget.mjs") {
     console.error("usage: perf-budget.mjs --dir <build folder> [--max-js-kb N] [--max-css-kb N] [--max-image-kb N] [--max-total-kb N] [--max-model-kb N] [--max-audio-kb N]");
     process.exit(64);
   }
-  const budget = { js: Number(arg("--max-js-kb", 300)), css: Number(arg("--max-css-kb", 100)), image: Number(arg("--max-image-kb", 500)), total: Number(arg("--max-total-kb", 2000)), model: Number(arg("--max-model-kb", 5000)), audio: Number(arg("--max-audio-kb", 10000)) };
+  // A limit that is not a plain number would turn into NaN and let every build pass, so it stops the check instead.
+  const limit = (flag, dflt) => {
+    const v = arg(flag, String(dflt));
+    if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) return Number(v);
+    console.log(`NOT CHECKED: ${flag} must be a number of kilobytes (for example ${flag} ${dflt}), but it is ${v === undefined ? "missing" : JSON.stringify(v)}. Nothing was measured.`);
+    process.exit(64);
+  };
+  const budget = { js: limit("--max-js-kb", 300), css: limit("--max-css-kb", 100), image: limit("--max-image-kb", 500), total: limit("--max-total-kb", 2000), model: limit("--max-model-kb", 5000), audio: limit("--max-audio-kb", 10000) };
   let m;
   try {
     m = measure(resolve(dir));

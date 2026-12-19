@@ -9,7 +9,8 @@
 //   compose   Compose files: privileged containers, the Docker socket handed to a container, databases open to the network
 //   live      with --url (this computer only): missing security headers, CORS that lets any site read signed-in pages, session
 //             cookies readable by scripts, .env or .git served to the web, stack traces on error pages
-// A HIGH finding exits 1 (blocks shipping). Pattern checks: they miss what they don't describe, and the reviewers still decide.
+// A HIGH finding exits 1 (blocks shipping). Exit 2 = a part could not be checked (OSV.dev unreachable, flaw details cut short)
+// and the run was not told to skip it (--offline): never read that as passed. Pattern checks: they miss what they don't describe, and the reviewers still decide.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
@@ -129,7 +130,8 @@ export function checkCompose(text, file) {
 }
 
 // ---------- Dependencies (OSV.dev) ----------
-export function parseLock(name, text) {
+// Reads one lockfile. `error` is set when the file could not be understood, so a caller never mistakes "unreadable" for "no packages".
+export function readLock(name, text) {
   const pkgs = [];
   const add = (ecosystem, n, version) => n && version && pkgs.push({ ecosystem, name: n, version });
   try {
@@ -183,15 +185,20 @@ export function parseLock(name, text) {
     } else if (name === "mix.lock") {
       for (const m of text.matchAll(/\{:hex,\s*:"?([\w-]+)"?,\s*"([^"]+)"/g)) add("Hex", m[1], m[2]);
     }
-  } catch {
-    return [];
+  } catch (e) {
+    return { pkgs: [], error: e.message };
   }
   const seen = new Set();
-  return pkgs.filter((p) => {
-    const k = `${p.ecosystem}|${p.name}|${p.version}`;
-    return !seen.has(k) && seen.add(k);
-  });
+  return {
+    pkgs: pkgs.filter((p) => {
+      const k = `${p.ecosystem}|${p.name}|${p.version}`;
+      return !seen.has(k) && seen.add(k);
+    }),
+    error: null,
+  };
 }
+
+export const parseLock = (name, text) => readLock(name, text).pkgs;
 
 const LOCK_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "requirements.txt", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "Gemfile.lock",
   "composer.lock", "pubspec.lock", "Pipfile.lock", "packages.lock.json", "gradle.lockfile", "mix.lock"]);
@@ -216,7 +223,7 @@ function fixedIn(v, pkg) {
   return null;
 }
 
-export async function checkDeps(pkgs, { fetchImpl = fetch, file = "lockfile" } = {}) {
+export async function checkDeps(pkgs, { fetchImpl = fetch, file = "lockfile", notes = [] } = {}) {
   const out = [];
   const hits = [];
   for (let i = 0; i < pkgs.length; i += 1000) {
@@ -228,14 +235,19 @@ export async function checkDeps(pkgs, { fetchImpl = fetch, file = "lockfile" } =
     (j.results || []).forEach((res, k) => (res.vulns || []).forEach((v) => hits.push({ pkg: chunk[k], id: v.id, batch: v })));
   }
   const details = new Map();
-  for (const id of [...new Set(hits.map((h) => h.id))].slice(0, 60)) {
+  const ids = [...new Set(hits.map((h) => h.id))];
+  if (ids.length > 60) notes.push(`Details (severity and fix) were looked up for 60 of ${ids.length} known flaws; the ${ids.length - 60} more are listed with severity unknown, so open their links.`);
+  let failed = 0;
+  for (const id of ids.slice(0, 60)) {
     try {
       const r = await fetchImpl(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(OSV_TIMEOUT_MS) });
       if (r.ok) details.set(id, await r.json());
+      else failed++;
     } catch {
-      // a missing detail only loses the severity and fixed version
+      failed++; // the flaw is still listed, as severity unknown (exitCodeFor then gives 2, not a pass)
     }
   }
+  if (failed) notes.push(`Details (severity and fix) could not be looked up for ${failed} known flaws (OSV.dev did not answer); they are listed with severity unknown, so open their links. This is not a pass: run the check again.`);
   // The same flaw is often listed twice (a GitHub advisory and a PyPI one naming each other): report it once, GitHub's first.
   hits.sort((a, b) => Number(!a.id.startsWith("GHSA")) - Number(!b.id.startsWith("GHSA")));
   const kept = new Map();
@@ -320,14 +332,22 @@ export async function scan(root, { url, offline = false, fetchImpl = fetch } = {
     else if (/(^|\/)(Dockerfile|Containerfile)(\.[\w-]+)?$/i.test(p)) out.push(...checkDockerfile(read(p), p));
     else if (/(^|\/)(docker-)?compose(\.[\w-]+)?\.ya?ml$/i.test(p)) out.push(...checkCompose(read(p), p));
   }
-  const pkgs = files.filter((p) => LOCK_NAMES.has(basename(p))).flatMap((p) => parseLock(basename(p), read(p)).map((x) => ({ ...x, file: p })));
-  if (pkgs.length && offline) notes.push("Dependencies not checked (offline).");
+  // A check that could not run is listed here, never left out: `deliberate` is for what the person switched off themselves (--offline).
+  const incomplete = [];
+  const missed = (reason, deliberate = false) => (notes.push(reason), incomplete.push({ reason, deliberate }));
+  const pkgs = [];
+  for (const p of files.filter((x) => LOCK_NAMES.has(basename(x)))) {
+    const r = readLock(basename(p), read(p));
+    if (r.error) missed(`${p} could not be read (${r.error}), so nothing in it was checked. This is not a pass: fix or regenerate the file and run the check again.`);
+    pkgs.push(...r.pkgs.map((x) => ({ ...x, file: p })));
+  }
+  if (pkgs.length && offline) missed("Dependencies not checked (offline, by your choice). This is not a pass: run the check again with internet before shipping.", true);
   else if (pkgs.length) {
     try {
-      out.push(...(await checkDeps(pkgs, { fetchImpl })));
+      out.push(...(await checkDeps(pkgs, { fetchImpl, notes })));
       notes.push(`Checked ${pkgs.length} dependencies against OSV.dev.`);
     } catch (e) {
-      notes.push(`Dependencies not checked: OSV.dev could not be reached (${e.message}). Say so in the report; it is not a pass.`);
+      missed(`Dependencies not checked: OSV.dev could not be reached (${e.message}). Say so in the report; it is not a pass. Connect to the internet and run the check again.`);
     }
   }
   if (url) {
@@ -335,18 +355,26 @@ export async function scan(root, { url, offline = false, fetchImpl = fetch } = {
       out.push(...(await checkLive(url, { fetchImpl })));
       notes.push(`Checked the running copy at ${url}.`);
     } catch (e) {
-      notes.push(`Live checks not run: ${e.message}.`);
+      missed(`Live checks not run: ${e.message}. This is not a pass: start the local copy and run the check again.`);
     }
   }
   const rank = { HIGH: 0, UNKNOWN: 1, MEDIUM: 2, LOW: 3 };
   out.sort((a, b) => rank[a.severity] - rank[b.severity]);
-  return { findings: out, notes };
+  return { findings: out, notes, incomplete };
+}
+
+// 1 = a HIGH finding blocks. 2 = not a pass: some check could not run (unless the person turned it off with --offline), or a
+// known flaw's severity is unknown (its details were past the lookup limit or could not be fetched, so it may be HIGH). 0 = all clear.
+export function exitCodeFor({ findings, incomplete = [] }) {
+  if (findings.some((f) => f.severity === "HIGH")) return 1;
+  if (findings.some((f) => f.severity === "UNKNOWN")) return 2;
+  return incomplete.some((i) => !i.deliberate) ? 2 : 0;
 }
 
 // The same rule in the same file several times (six unpinned steps in one workflow) is one line, with every line number.
 const GROUPED = new Set(["wf-unpinned"]);
 
-export function render({ findings, notes }) {
+export function render({ findings, notes, incomplete = [] }) {
   const lines = [];
   const groups = new Map();
   for (const f of findings) {
@@ -368,7 +396,7 @@ export function render({ findings, notes }) {
       : `${g.severity} ${g.rule} ${g.file}:${g.lines.join(",")}: ${g.lines.length} steps are not pinned to an exact commit (${[...new Set(g.what)].join(", ")}): whoever controls those tags can change what runs here. Fix: ${g.fix}.`;
     lines[lines.indexOf(k)] = text;
   }
-  if (!findings.length) lines.push("No findings from the built-in checks.");
+  if (!findings.length) lines.push(incomplete.length ? "No findings in what could be checked, but some checks did not run (see below). This is not a pass." : "No findings from the built-in checks.");
   return [...lines, ...notes].join("\n");
 }
 
@@ -389,5 +417,5 @@ if (process.argv[1] && basename(process.argv[1]) === "sec-builtin.mjs") {
   }
   const res = await scan(root, { url, offline: process.argv.includes("--offline") });
   console.log(process.argv.includes("--json") ? JSON.stringify(res, null, 2) : render(res));
-  process.exitCode = res.findings.some((f) => f.severity === "HIGH") ? 1 : 0;
+  process.exitCode = exitCodeFor(res);
 }

@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCompose, checkDeps, checkDockerfile, checkLive, checkWorkflow, parseLock, scan } from "./sec-builtin.mjs";
+import { checkCompose, checkDeps, checkDockerfile, checkLive, checkWorkflow, exitCodeFor, parseLock, render, scan } from "./sec-builtin.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "sec-builtin.mjs");
 const rules = (fs) => fs.map((f) => f.rule).sort();
@@ -171,4 +171,89 @@ test("the same unpinned problem in one workflow is reported once, with every lin
   const out = render({ findings: checkWorkflow(wf, ".github/workflows/ci.yml"), notes: [] });
   assert.equal(out.split("\n").length, 1);
   assert.match(out, /^MEDIUM wf-unpinned \.github\/workflows\/ci\.yml:4,5,6: 3 steps are not pinned .*\(actions\/checkout@v7, actions\/setup-node@v7\)/);
+});
+
+test("a lockfile that cannot be read is said so and is not a clean result", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "secb-"));
+  try {
+    writeFileSync(join(dir, "package-lock.json"), "{ this is not json");
+    const res = await scan(dir, { fetchImpl: async () => { throw new Error("must not be called"); } });
+    assert.match(res.notes.join(" "), /package-lock\.json could not be read.*nothing in it was checked.*not a pass/i);
+    assert.equal(res.incomplete.length, 1);
+    const text = render(res);
+    assert.doesNotMatch(text, /^No findings from the built-in checks\.$/m);
+    assert.match(text, /not a pass/);
+    const r = spawnSync(process.execPath, [SCRIPT, "--project", dir, "--offline"], { encoding: "utf8" });
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stdout, /could not be read/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a dependency check that did not run exits 2, except when the person chose --offline; a real HIGH still wins", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "secb-"));
+  try {
+    writeFileSync(join(dir, "requirements.txt"), "flask==3.0.0\n");
+    const down = await scan(dir, { fetchImpl: async () => { throw new Error("offline"); } });
+    assert.equal(exitCodeFor(down), 2, "OSV unreachable by accident is not a pass");
+    assert.match(render(down), /not a pass/);
+    const chosen = await scan(dir, { offline: true });
+    assert.equal(exitCodeFor(chosen), 0, "--offline is the person's own choice");
+    assert.match(chosen.notes.join(" "), /not checked.*not a pass/i, "but the result still says nothing was checked");
+    assert.equal(exitCodeFor({ findings: [{ severity: "HIGH" }], incomplete: down.incomplete }), 1);
+    assert.equal(exitCodeFor({ findings: [], incomplete: [] }), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("live checks that could not run are not a clean result either", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "secb-"));
+  try {
+    const res = await scan(dir, { url: "http://127.0.0.1:1/", fetchImpl: async () => { throw new Error("refused"); } });
+    assert.equal(res.incomplete.length, 1);
+    assert.equal(exitCodeFor(res), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("when only 60 flaws get details, the result says how many more there are", async () => {
+  const pkgs = Array.from({ length: 70 }, (_, i) => ({ ecosystem: "npm", name: `p${i}`, version: "1.0.0" }));
+  const fake = async (u, opts) => {
+    if (u.endsWith("querybatch")) return { ok: true, json: async () => ({ results: JSON.parse(opts.body).queries.map((q) => ({ vulns: [{ id: `GHSA-${q.package.name}` }] })) }) };
+    return { ok: true, json: async () => ({ id: decodeURIComponent(u.split("/").pop()), database_specific: { severity: "LOW" } }) };
+  };
+  const notes = [];
+  const out = await checkDeps(pkgs, { fetchImpl: fake, notes });
+  assert.equal(out.length, 70);
+  assert.match(notes.join(" "), /looked up for 60 of 70.*10 more/i);
+  const dir = mkdtempSync(join(tmpdir(), "secb-"));
+  try {
+    writeFileSync(join(dir, "requirements.txt"), pkgs.map((p) => `${p.name}==1.0.0`).join("\n"));
+    const res = await scan(dir, { fetchImpl: fake });
+    assert.match(res.notes.join(" "), /10 more/);
+    assert.equal(exitCodeFor(res), 2, "10 flaws of unknown severity may hide a HIGH one: not a pass");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a flaw whose details could not be looked up is severity unknown, said in the notes, and the run is not a pass", async () => {
+  const pkgs = [{ ecosystem: "npm", name: "a", version: "1.0.0" }, { ecosystem: "npm", name: "b", version: "1.0.0" }];
+  const fake = async (u, opts) => {
+    if (u.endsWith("querybatch")) return { ok: true, json: async () => ({ results: JSON.parse(opts.body).queries.map((q) => ({ vulns: [{ id: `GHSA-${q.package.name}` }] })) }) };
+    if (u.endsWith("GHSA-a")) throw new Error("timed out");
+    if (u.endsWith("GHSA-b")) return { ok: false, status: 503 };
+    return { ok: true, json: async () => ({}) };
+  };
+  const notes = [];
+  const out = await checkDeps(pkgs, { fetchImpl: fake, notes });
+  assert.deepEqual(out.map((f) => f.severity), ["UNKNOWN", "UNKNOWN"]);
+  assert.match(notes.join(" "), /could not be looked up for 2 known flaws/i);
+  assert.equal(exitCodeFor({ findings: out, incomplete: [] }), 2);
+  // Every severity known and none HIGH: a pass. A HIGH one still blocks first.
+  assert.equal(exitCodeFor({ findings: [{ severity: "LOW" }, { severity: "MEDIUM" }], incomplete: [] }), 0);
+  assert.equal(exitCodeFor({ findings: [{ severity: "UNKNOWN" }, { severity: "HIGH" }], incomplete: [] }), 1);
 });

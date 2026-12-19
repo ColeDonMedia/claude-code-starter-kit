@@ -37,6 +37,14 @@ async function sqlite() {
   }
 }
 
+// Rehearsed SQL must stay inside the temporary copy: ATTACH opens (and creates) any file on this computer, and VACUUM INTO writes
+// one. Comments, strings and quoted names are blanked first, so a note or a column that merely uses the word is fine.
+export function checkSql(sql) {
+  const bare = String(sql).replace(/--[^\n]*|\/\*[\s\S]*?(\*\/|$)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, " ");
+  const m = /\b(ATTACH|DETACH)\b|\bVACUUM\b[^;]*\bINTO\b/i.exec(bare);
+  if (m) throw new Error(`This SQL uses ${/VACUUM/i.test(m[0]) ? "VACUUM INTO" : m[0].toUpperCase()}, which reaches a database file other than the temporary copy. A rehearsal only ever works on its own copy, so it was not run. Remove that statement, or run it yourself on a copy you chose.`);
+}
+
 export async function openCopy({ db, schema }) {
   const DatabaseSync = await sqlite();
   const dir = mkdtempSync(join(tmpdir(), "rehearse-"));
@@ -47,7 +55,17 @@ export async function openCopy({ db, schema }) {
     copyFileSync(db, path);
   }
   const conn = new DatabaseSync(path);
-  if (schema) conn.exec(readFileSync(schema, "utf8"));
+  if (schema) {
+    const text = readFileSync(schema, "utf8");
+    try {
+      checkSql(text);
+    } catch (e) {
+      conn.close();
+      rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+    conn.exec(text);
+  }
   conn.exec("PRAGMA foreign_keys = ON");
   return { conn, path, dir, close: () => { try { conn.close(); } catch {} rmSync(dir, { recursive: true, force: true }); } };
 }
@@ -89,6 +107,7 @@ export function seed(conn, table, rows, batch = 5000) {
 }
 
 export function explain(conn, sql) {
+  checkSql(sql);
   const plan = conn.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail);
   const problems = [];
   for (const d of plan) {
@@ -109,8 +128,10 @@ export function explain(conn, sql) {
 }
 
 export function timeMigration(conn, file) {
+  const text = readFileSync(file, "utf8");
+  checkSql(text);
   const t0 = Date.now();
-  conn.exec(readFileSync(file, "utf8"));
+  conn.exec(text);
   return { ms: Date.now() - t0 };
 }
 
@@ -138,7 +159,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.log(p.length ? p.map((x) => `- ${x}`).join("\n") : "No full-table scans over big tables in this plan.");
     process.exitCode = p.length ? 1 : 0;
   } else {
-    const copy = await openCopy({ db: get("--sqlite"), schema: get("--schema") });
+    let copy;
+    try {
+      copy = await openCopy({ db: get("--sqlite"), schema: get("--schema") });
+    } catch (e) {
+      console.error(e.message); // a refused schema file or a missing database: say it in words, not a stack trace
+      process.exit(1);
+    }
     let bad = false;
     try {
       const profile = loadProfile(resolve(get("--project") ?? "."));
@@ -163,6 +190,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
         bad ||= r.problems.length > 0;
       }
       if (a.includes("--keep")) console.log(`Copy kept at ${copy.path}`);
+    } catch (e) {
+      console.error(e.message);
+      bad = true;
     } finally {
       if (!a.includes("--keep")) copy.close();
     }

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "./test-once.mjs";
@@ -95,5 +95,48 @@ test("outside a git project it just runs", async () => {
     assert.equal(b.reused, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- audit of 2.47.0 ----------
+test("two worktrees of one repository at the same commit do not share a remembered result", async () => {
+  const s = repo();
+  const other = realpathSync(mkdtempSync(join(tmpdir(), "kit-once-wt-")));
+  try {
+    rmSync(other, { recursive: true, force: true });
+    s.git("worktree", "add", "-q", "--detach", other, "HEAD");
+    const run = runner();
+    await once(s.dir, "npm test", { run });
+    const b = await once(other, "npm test", { run });
+    assert.equal(run.calls, 2, "the other worktree has its own files, so its answer is not the first one's");
+    assert.equal(b.reused, false);
+    const again = await once(other, "npm test", { run });
+    assert.equal(again.reused, true, "but within one worktree it is still remembered");
+  } finally {
+    s.git("worktree", "remove", "--force", other);
+    s.done();
+  }
+});
+
+test("a changed ignored input (.env, a lockfile) runs the tests again; an ignored build folder does not", async () => {
+  const s = repo();
+  try {
+    writeFileSync(join(s.dir, ".gitignore"), ".env\nnode_modules/\ncoverage/\n");
+    s.git("add", ".gitignore");
+    s.git("commit", "-q", "-m", "ignore");
+    const run = runner();
+    writeFileSync(join(s.dir, ".env"), "FLAG=1\n");
+    await once(s.dir, "npm test", { run });
+    await once(s.dir, "npm test", { run });
+    assert.equal(run.calls, 1);
+    writeFileSync(join(s.dir, ".env"), "FLAG=2\n");
+    await once(s.dir, "npm test", { run });
+    assert.equal(run.calls, 2, "the test run would read a different .env");
+    mkdirSync(join(s.dir, "coverage"));
+    writeFileSync(join(s.dir, "coverage", "out.json"), "{}");
+    const c = await once(s.dir, "npm test", { run });
+    assert.equal(c.reused, true, "an output folder the run itself makes must not defeat the memory");
+  } finally {
+    s.done();
   }
 });

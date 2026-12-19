@@ -118,6 +118,31 @@ export function checkCraft(root) {
     for (const f of list) for (const m of f.text.matchAll(re)) out.push({ file: f.rel, line: lineOf(f.text, m.index), m });
     return out;
   };
+  // Every "selector { body }" in the files, found with one pass over the text. This gives the same pieces as the pattern
+  // /([^{}]+)\{([^{}]*)\}/g, which re-reads the rest of the file from every start and grows with the square of its length.
+  const rules = (list = files) => {
+    const out = [];
+    for (const f of list) {
+      const t = f.text;
+      const next = (from) => {
+        for (let i = from; i < t.length; i++) if (t.charCodeAt(i) === 123 || t.charCodeAt(i) === 125) return i;
+        return -1;
+      };
+      let pos = 0;
+      while (pos < t.length) {
+        const p = next(pos);
+        if (p < 0) break;
+        if (p === pos || t[p] === "}") { pos = p + 1; continue; } // no selector text before the brace, or a closing brace with nothing open
+        const q = next(p + 1);
+        if (q < 0 || t[q] !== "}") { pos = p + 1; continue; } // a second "{" before any "}": this one never closes
+        const m = [t.slice(pos, q + 1), t.slice(pos, p), t.slice(p + 1, q)];
+        m.index = pos;
+        out.push({ file: f.rel, line: lineOf(t, pos), m });
+        pos = q + 1;
+      }
+    }
+    return out;
+  };
   const where = (h) => `${h.length === 1 ? "1 place" : `${h.length} places`}, first ${h[0].file}:${h[0].line}`;
   const add = (id, h, text) => {
     counts[id] = h.length;
@@ -256,7 +281,7 @@ export function checkCraft(root) {
   // 9. Inputs under 16 px
   {
     const h = [];
-    for (const x of hits(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const x of rules()) {
       if (!/(^|[\s,>+~])(input|select|textarea)(?![\w-])/i.test(x.m[1].trim())) continue;
       const fs = /(?<![\w-])font-size\s*:\s*([\d.]+)(px|rem|em)\b/i.exec(x.m[2]);
       if (fs && (fs[2] === "px" ? parseFloat(fs[1]) < 16 : parseFloat(fs[1]) < 1)) h.push(x);
@@ -330,7 +355,11 @@ export function checkCraft(root) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const a = process.argv.slice(2);
   const root = resolve(a.includes("--project") ? a[a.indexOf("--project") + 1] : ".");
-  const r = existsSync(root) ? checkCraft(root) : { later: [] };
+  if (!existsSync(root)) {
+    console.log(`Craft: could not check anything, because the folder ${root} does not exist. Point --project at the app's folder.`);
+    process.exit(1);
+  }
+  const r = checkCraft(root);
   if (!r.later.length) console.log("Craft: nothing generic found.");
   else {
     console.log(`Craft: ${r.later.length} things to look at`);

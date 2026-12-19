@@ -1,13 +1,13 @@
 // Speed budget judge: did the running app actually load and respond fast enough, measured in a real browser on a throttled
 // "mid-range phone on a 4G connection"? The measurements come from the Playwright speed test (templates/speed.spec.js, which init
-// copies into e2e/) and land in .claude/speed-results.json; this judges them against the project's budget, in plain words.
+// copies into e2e/) and land in .claude/speed-results-<device>.json (one file per device); this judges them against the project's budget, in plain words.
 // Budget: .claude/speed.json (optional; anything missing uses the defaults below):
 //   { "defaults": { "lcpMs": 2500 }, "pages": { "/": {}, "/dashboard": { "lcpMs": 3000 } },
 //     "actions": [ { "name": "save a recipe", "page": "/new", "click": "button[type=submit]", "expect": ".toast" } ] }
 // Run: node speed-check.mjs --project <dir> [--results <file>] [--init]
-// Exit 0 ok, 1 over budget, 2 no measurements yet. Reads two JSON files; runs nothing.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+// Exit 0 ok, 1 over budget, 2 nothing to judge (no results yet, a file that cannot be read, or no page measured). Runs nothing.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -78,19 +78,50 @@ function head(root) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
+// The results files to read: the one named, or every .claude/speed-results-<device>.json (one per device). The single
+// .claude/speed-results.json older versions of the speed test wrote is read only when there is no per-device file: next to them
+// it is a leftover, and its old numbers would count (or block) for ever.
+function resultFiles(root, resultsFile) {
+  if (resultsFile) return existsSync(resultsFile) ? [resultsFile] : [];
+  const dir = join(root, ".claude");
+  if (!existsSync(dir)) return [];
+  const names = readdirSync(dir);
+  const perDevice = names.filter((f) => /^speed-results-[\w.-]+\.json$/.test(f)).sort();
+  return (perDevice.length ? perDevice : names.filter((f) => f === "speed-results.json")).map((f) => join(dir, f));
+}
+
+// A page counts as measured only when it holds at least one number the budget judges.
+const measured = (p) => Object.keys(LABEL).some((k) => typeof p[k] === "number" && Number.isFinite(p[k]));
+
 export function check(root, resultsFile) {
-  const p = resultsFile ?? join(root, ".claude", "speed-results.json");
-  if (!existsSync(p)) return { state: "none" };
-  let results;
-  try {
-    results = JSON.parse(readFileSync(p, "utf8"));
-  } catch {
-    return { state: "none" };
-  }
-  const { problems, notes } = judgeResults(results, loadBudget(root));
+  const files = resultFiles(root, resultsFile);
+  if (!files.length) return { state: "none" };
+  const merged = { pages: [], actions: [] };
+  const profiles = new Set();
+  const stale = [];
+  const emptyFiles = [];
   const h = head(root);
-  if (h && results.commit && results.commit !== h) notes.push("These measurements are from an older version of the code; run the speed test again.");
-  return { state: problems.length ? "over" : "ok", problems, notes, measuredPages: (results.pages ?? []).length, profile: results.profile };
+  for (const p of files) {
+    let results;
+    try {
+      results = JSON.parse(readFileSync(p, "utf8"));
+    } catch {
+      return { state: "unreadable", file: p };
+    }
+    // Each file is one device's run: one that measured nothing leaves that device unchecked, whatever the other devices measured.
+    if (!(results.pages ?? []).some(measured)) emptyFiles.push(p);
+    merged.pages.push(...(results.pages ?? []));
+    merged.actions.push(...(results.actions ?? []));
+    if (results.profile) profiles.add(results.profile);
+    if (h && results.commit && results.commit !== h) stale.push(p);
+  }
+  const profile = [...profiles].join("; ") || undefined;
+  const measuredPages = merged.pages.filter(measured);
+  if (emptyFiles.length) return { state: "empty", files: files.length, emptyFiles, profile };
+  const { problems, notes } = judgeResults(merged, loadBudget(root));
+  if (stale.length) notes.push("These measurements are from an older version of the code; run the speed test again.");
+  const devices = [...new Set(merged.pages.map((p) => p.profile ?? "phone"))];
+  return { state: problems.length ? "over" : "ok", problems, notes, measuredPages: measuredPages.length, profile, profiles: devices };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
@@ -109,6 +140,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     const r = check(root, get("--results"));
     if (r.state === "none") {
       console.log("No speed measurements yet: run the speed test (e2e/speed.spec.js) first.");
+      process.exitCode = 2;
+    } else if (r.state === "unreadable") {
+      console.log(`The speed results in ${r.file} could not be read (the file is damaged or half written), so nothing was checked. Run the speed test (e2e/speed.spec.js) again.`);
+      process.exitCode = 2;
+    } else if (r.state === "empty") {
+      const which = r.emptyFiles.map((f) => relative(root, f).replace(/\\/g, "/")).join(", ");
+      console.log(`The speed test saved no pages with any numbers in them (${which}), so nothing was checked${r.emptyFiles.length < r.files ? " on that device" : ""}. Make sure the app starts and the pages listed in .claude/speed.json open, then run the speed test (e2e/speed.spec.js) again.`);
       process.exitCode = 2;
     } else {
       console.log(r.state === "ok" ? `Speed is within budget on ${r.measuredPages} page(s) (${r.profile ?? "phone, slow 4G"}).` : r.problems.map((x) => `- ${x}`).join("\n"));

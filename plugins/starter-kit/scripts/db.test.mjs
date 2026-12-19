@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -278,4 +278,39 @@ test("Postgres plans: sequential scans over big tables and on-disk sorts are fla
   assert.match(p[0], /orders \(about 2400000 rows\) to filter on \(user_id = 42\)/);
   assert.match(p[1], /sorts on disk \(created_at\)/);
   assert.deepEqual(pgSeqScans({ Plan: { "Node Type": "Index Scan", "Relation Name": "orders" } }), []);
+});
+
+// ---- a rehearsal never writes outside its temporary copy ----
+test("ATTACH, DETACH and VACUUM INTO in rehearsed SQL are refused, in a migration, a schema and a query", { skip: NO_SQLITE }, async () => {
+  const p = dir();
+  try {
+    const outside = join(p.d, "outside.db").replace(/\\/g, "/");
+    const bad = [`ATTACH DATABASE '${outside}' AS x; CREATE TABLE x.t (a);`, `attach '${outside}' as x;`, `/* hi */ -- x\nAttach\tDatabase '${outside}' AS x;`, `DETACH DATABASE x;`, `VACUUM INTO '${outside}';`, `VACUUM main INTO '${outside}';`];
+    for (const sql of bad) {
+      writeFileSync(join(p.d, "m.sql"), sql);
+      const copy = await openCopy({});
+      try {
+        assert.throws(() => timeMigration(copy.conn, join(p.d, "m.sql")), /ATTACH|DETACH|VACUUM/i, sql);
+        assert.throws(() => explain(copy.conn, sql), /ATTACH|DETACH|VACUUM/i, sql);
+      } finally {
+        copy.close();
+      }
+      await assert.rejects(openCopy({ schema: join(p.d, "m.sql") }), /ATTACH|DETACH|VACUUM/i, sql);
+      assert.equal(existsSync(join(p.d, "outside.db")), false, `nothing may be written outside the copy: ${sql}`);
+    }
+  } finally {
+    p.done();
+  }
+});
+
+test("SQL that only mentions those words, in text or a comment, still runs", { skip: NO_SQLITE }, async () => {
+  const p = dir({ "m.sql": `-- we do not ATTACH anything here\nCREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT);\nINSERT INTO notes (body) VALUES ('attach database later; vacuum into later');\n/* detach */ CREATE TABLE "attach" (a);\n` });
+  const copy = await openCopy({});
+  try {
+    timeMigration(copy.conn, join(p.d, "m.sql"));
+    assert.equal(explain(copy.conn, "SELECT body FROM notes").returned, 1);
+  } finally {
+    copy.close();
+    p.done();
+  }
 });

@@ -185,3 +185,19 @@ test("never runs from a hook: the kit's hooks do not call it", () => {
   const r = spawnSync("git", ["grep", "-l", "connectors.mjs", "--", hooks], { encoding: "utf8", cwd: hooks });
   assert.equal((r.stdout || "").trim(), "");
 });
+
+// ---------- audit of 2.47.0 ----------
+test("connector names in the roadmap match your connectors whatever their capitals", () => {
+  const s = setup();
+  try {
+    const needs = readNeeds("## Milestone 1 — Art\nConnectors: ImageGen (agent), MODELER, Unknown\n", "Milestone 1");
+    const p = planSwitch(s.project, s.cfg(), needs);
+    assert.deepEqual(p.unknown, ["Unknown"], "only a name that is really not yours is unknown");
+    assert.deepEqual(p.off, ["imagegen", "keyed"], "the agent-only and the unwanted one go off; MODELER keeps modeler on in the chat");
+    const f = agentFile("ImageGen", s.cfg());
+    assert.equal(f.ok, true, f.reason);
+    assert.match(f.text, /url: https:\/\/mcp\.example\.test\/mcp/);
+  } finally {
+    s.cleanup();
+  }
+});

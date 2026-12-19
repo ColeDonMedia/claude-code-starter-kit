@@ -55,7 +55,10 @@ export function installed(tool) {
 }
 
 const has = (re) => (f) => f.some((p) => re.test(p));
-const q = (p) => `"${p}"`;
+// A name from the project goes into a command line that Claude runs, so it must reach the program as plain text. Names made of
+// harmless characters stay in double quotes; anything else (a folder called $(...), a backtick, a quote) goes in single quotes, which
+// no shell expands. An apostrophe inside is written the way the shell on this computer reads it (PowerShell: '' / POSIX: '\'').
+export const q = (p) => (/^[\w .\/\\@+=:,~#-]+$/.test(p) && !p.endsWith("\\") ? `"${p}"` : `'${String(p).replace(/'/g, process.platform === "win32" ? "''" : "'\\''")}'`);
 
 // kind: run | live | use. group: tools that do the same job (only the first installed one is used). probe: the program to look for.
 export const TOOLS = [
@@ -99,7 +102,7 @@ export function plan(root, { url = "http://localhost:3000", probe = installed } 
 }
 
 export function render(rows, { url } = {}) {
-  const lines = [`${url ? "LIVE" : "RUN"} built-in: node "${BUILTIN}" --project .${url ? ` --url ${url}` : ""}    (the kit's own checks: dependencies against OSV.dev, CI workflows, Dockerfiles, Compose${url ? ", the running local copy" : ""}; nothing to install)`];
+  const lines = [`${url ? "LIVE" : "RUN"} built-in: node ${q(BUILTIN)} --project .${url ? ` --url ${url}` : ""}    (the kit's own checks: dependencies against OSV.dev, CI workflows, Dockerfiles, Compose${url ? ", the running local copy" : ""}; nothing to install)`];
   for (const r of rows) {
     if (!r.installed) continue; // nothing to set up: a tool that isn't here is simply not used
     if (r.spare) lines.push(`ONE OF ${r.tool}: does the same job as ${rows.find((x) => x.group === r.group && !x.spare).tool} (also installed, not needed)`);

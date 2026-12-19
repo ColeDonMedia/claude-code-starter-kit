@@ -69,7 +69,8 @@ export function setFields(root, pairs) {
 // The hard stop under the feature workflow's stop rule (procedures/feature.md, "When to stop"): from review round ROUND_CAP on, a
 // builder starts only with the owner's go-ahead for that very round (`--set ownerRound=<n>`, set when the owner answers KEEP
 // GOING). The highest round ever recorded counts, so a round lowered or left unrecorded does not reopen the loop. Only review
-// rounds count: the first build, and fixes after the merge, are not rounds. hooks/agent-route.mjs refuses the launch.
+// rounds count: the first build, and fixes after the merge, are not rounds. hooks/agent-route.mjs refuses the launch and a message
+// that would wake the builder; fix-round.mjs prints STOP; recording ownerRound asks the owner (safety-guard.mjs).
 export const ROUND_CAP = 6;
 export function roundCapRefusal(root) {
   const s = readState(root);

@@ -16,10 +16,20 @@ const ACCENTED = new Set([...ACCENT]);
 
 const letter = (c) => (MAP.has(c) ? (VOWELS.has(c) ? MAP.get(c).repeat(2) : MAP.get(c)) : c);
 
+// ICU quoting: an apostrophe right before a brace opens literal text up to the next apostrophe ('{' is a plain brace).
+// Returns the end of the quoted piece (exclusive), or -1 when s[i] does not start one.
+function quoted(s, i) {
+  if (s[i] !== "'" || (s[i + 1] !== "{" && s[i + 1] !== "}")) return -1;
+  const end = s.indexOf("'", i + 1);
+  return end < 0 ? s.length : end + 1;
+}
+
 // The end of a brace group starting at i ("{"), or -1.
 function closing(s, i) {
   let depth = 0;
   for (let j = i; j < s.length; j++) {
+    const q = quoted(s, j);
+    if (q > 0) { j = q - 1; continue; }
     if (s[j] === "{") depth++;
     else if (s[j] === "}" && --depth === 0) return j;
   }
@@ -31,6 +41,8 @@ function branches(s) {
   let out = "";
   let i = 0;
   while (i < s.length) {
+    const q = quoted(s, i);
+    if (q > 0) { out += s.slice(i, q); i = q; continue; }
     if (s[i] !== "{") { out += s[i++]; continue; }
     const end = closing(s, i);
     if (end < 0) return out + s.slice(i);
@@ -51,6 +63,8 @@ function message(s) {
       const to = end < 0 ? s.length : end + 2;
       out += s.slice(i, to); i = to; continue;
     }
+    const q = quoted(s, i);
+    if (q > 0) { out += s.slice(i, q); i = q; continue; }
     if (s[i] === "{") {
       const end = closing(s, i);
       if (end < 0) { out += rest; break; }
@@ -59,7 +73,9 @@ function message(s) {
       out += icu ? "{" + icu[1] + branches(icu[2]) + "}" : s.slice(i, end + 1);
       i = end + 1; continue;
     }
-    if ((m = /^<[^>]*>/.exec(rest)) || (m = /^%(\d+\$)?[sdifu@]/.exec(rest)) || (m = /^\$t\([^)]*\)/.exec(rest)) || (m = /^&#?\w+;/.exec(rest))) {
+    // Kept as they are: a tag (a letter or digit right after "<", so "a < b" is text), vue-i18n linked keys (@:key, @.upper:key,
+    // @:{'key'}), printf and Python placeholders (%s, %1$s, %(name)s), $t() and HTML entities.
+    if ((m = /^<\/?[A-Za-z0-9][^<>]*>/.exec(rest)) || (m = /^@(?:\.[A-Za-z]+)?:(?:\{[^{}]*\}|\([^()]*\)|[\w-]+(?:\.[\w-]+)*)/.exec(rest)) || (m = /^%(?:\(\w+\))?(\d+\$)?(?:\.\d+)?[sdifu@]/.exec(rest)) || (m = /^\$t\([^)]*\)/.exec(rest)) || (m = /^&#?\w+;/.exec(rest))) {
       out += m[0]; i += m[0].length; continue;
     }
     out += letter(s[i]); i++;

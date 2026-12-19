@@ -48,7 +48,11 @@ function declarations(project, from) {
   return out;
 }
 
-function compare(project, from, when) {
+function compare(project, ref, when) {
+  // Compare with where this work branched off, not with the other branch's tip: a test added there since then is not a test this
+  // work deleted. (If git cannot find a common point, the ref itself is used.)
+  const mb = git(project, "merge-base", ref, "HEAD");
+  const from = mb.status === 0 && mb.stdout.trim() ? mb.stdout.trim() : ref;
   const r = git(project, "diff", "--name-status", "-M", "--no-color", from, "--");
   if (r.status !== 0) throw new Error(`git diff ${from} failed: ${r.stderr.trim()}`);
   const declared = declarations(project, from);

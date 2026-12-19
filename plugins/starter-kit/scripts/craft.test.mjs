@@ -286,3 +286,28 @@ test("the command line: findings print and still exit 0; clean prints the all-cl
   assert.equal(none.status, 0);
   assert.match(none.stdout, /nothing generic found/);
 });
+
+test("the input-size scan stays fast on a large file with no braces in it (it used to grow with the square of the length)", () => {
+  const big = "a".repeat(200000);
+  const t0 = Date.now();
+  const r = checkCraft(project({ "src/big.css": big, "src/other.css": "x ".repeat(100000) + "{ color: red"}));
+  const ms = Date.now() - t0;
+  assert.ok(Array.isArray(r.later));
+  assert.ok(ms < 3000, `200,000 characters took ${ms} ms`);
+});
+
+test("the rule scan finds the same selectors and bodies as before: small inputs are still found, stray braces are skipped", () => {
+  const css = "} stray { open { input { font-size: 12px }\n.card { color: red }\nselect,\ntextarea{font-size:.5rem}\n";
+  const r = later({ ...CLEAN, "src/app.css": css });
+  const small = r.find((l) => /font size under 16 px/.test(l));
+  assert.ok(small, r.join("\n"));
+  assert.match(small, /3 places|2 places/);
+});
+
+test("the command line fails plainly when the project folder does not exist, and does not say nothing was found", () => {
+  const gone = join(tmpdir(), "craft-no-such-folder-xyz");
+  const r = spawnSync(process.execPath, [CLI, "--project", gone], { encoding: "utf8" });
+  assert.notEqual(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout + r.stderr, /nothing generic found/);
+  assert.match(r.stdout + r.stderr, /folder .* does not exist|could not find/i);
+});

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,4 +182,99 @@ test("api: a large file scans in reasonable time and a long odd line cannot hang
   scanSource("big.js", big);
   scanSource("odd.js", "const a = " + "(".repeat(50000) + ";\n" + "for (".repeat(5000) + "\n");
   assert.ok(Date.now() - t < 8000, `took ${Date.now() - t} ms`);
+});
+
+// ---------------- nothing measured, and one results file per device ----------------
+test("speed budget: a results file with no pages measured is never 'within budget'; it says nothing was checked and exits non-zero", () => {
+  const p = dir({ ".claude/speed-results.json": JSON.stringify({ commit: null, pages: [], actions: [] }) });
+  try {
+    assert.equal(check(p.d).state, "empty");
+    const r = spawnSync(process.execPath, [join(HERE, "speed-check.mjs"), "--project", p.d], { encoding: "utf8" });
+    assert.notEqual(r.status, 0, r.stdout);
+    assert.doesNotMatch(r.stdout, /within budget/);
+    assert.match(r.stdout, /no pages/i);
+    assert.match(r.stdout, /nothing was checked/i);
+    // A page with no numbers in it measured nothing either.
+    writeFileSync(join(p.d, ".claude", "speed-results.json"), JSON.stringify({ pages: [{ page: "/", profile: "phone" }] }));
+    assert.equal(check(p.d).state, "empty");
+    // A file that cannot be read is said so, not called "no measurements yet".
+    writeFileSync(join(p.d, ".claude", "speed-results.json"), "{ not json");
+    const bad = spawnSync(process.execPath, [join(HERE, "speed-check.mjs"), "--project", p.d], { encoding: "utf8" });
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stdout, /could not be read/);
+  } finally {
+    p.done();
+  }
+});
+
+test("the speed template writes one results file per device, so the phone run and the desktop run keep both; the judge reads them all", () => {
+  const p = dir({
+    ".claude/speed.json": JSON.stringify({ pages: { "/": {}, "/list": {} } }),
+    "node_modules/@playwright/test/package.json": JSON.stringify({ name: "@playwright/test", type: "module", exports: "./index.mjs" }),
+    // A stand-in for Playwright: it records the tests and hooks the template registers, so each can be run here without a browser.
+    "node_modules/@playwright/test/index.mjs":
+      "export const registered = { tests: [], after: [] };\n" +
+      "export const test = Object.assign((name, fn) => registered.tests.push(fn), { describe: { configure() {} }, setTimeout() {}, afterAll: (fn) => registered.after.push(fn) });\n",
+    "package.json": '{ "type": "module" }',
+    "run.mjs":
+      "import { registered } from '@playwright/test';\nawait import('./speed.spec.mjs');\n" +
+      "const page = { context: () => ({ newCDPSession: async () => ({ send: async () => {} }) }), addInitScript: async () => {}, on() {}, goto: async () => {}, waitForTimeout: async () => {}, evaluate: async () => ({ fcp: 900, lcp: 1200, cls: 0, tbt: 10, ttfb: 100 }) };\n" +
+      "const info = { project: { name: process.env.DEVICE } };\n" +
+      "for (const fn of registered.tests) await fn({ page, browser: {} }, info);\nfor (const fn of registered.after) await fn({}, info);\n",
+  });
+  try {
+    writeFileSync(join(p.d, "speed.spec.mjs"), readFileSync(join(HERE, "..", "templates", "speed.spec.js"), "utf8"));
+    for (const device of ["phone", "desktop"]) {
+      const r = spawnSync(process.execPath, ["run.mjs"], { cwd: p.d, encoding: "utf8", env: { ...process.env, DEVICE: device } });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+    }
+    const files = readdirSync(join(p.d, ".claude")).filter((f) => /^speed-results.*\.json$/.test(f)).sort();
+    assert.equal(files.length, 2, `one file per device, found: ${files.join(", ")}`);
+    const res = check(p.d);
+    assert.equal(res.state, "ok");
+    assert.equal(res.measuredPages, 4, "both pages at both devices");
+    assert.deepEqual(res.profiles?.sort(), ["desktop", "phone"]);
+    // Slow on the desktop run only: it must still be reported, with the device named.
+    const slowFile = join(p.d, ".claude", files.find((f) => /desktop/.test(f)));
+    const slow = JSON.parse(readFileSync(slowFile, "utf8"));
+    slow.pages[0].lcpMs = 9000;
+    writeFileSync(slowFile, JSON.stringify(slow));
+    const bad = check(p.d);
+    assert.equal(bad.state, "over");
+    assert.match(bad.problems[0], /\(desktop\)/);
+  } finally {
+    p.done();
+  }
+});
+
+test("speed budget: one device that measured nothing is not covered by another device's numbers, and the old shared file is ignored next to per-device files", () => {
+  const desktop = JSON.stringify({ device: "desktop", pages: [{ ...GOOD, profile: "desktop" }], actions: [] });
+  // The phone run could not start the app: its file holds no page, while the desktop file still has numbers.
+  const p = dir({ ".claude/speed-results-phone.json": JSON.stringify({ device: "phone", pages: [], actions: [] }), ".claude/speed-results-desktop.json": desktop });
+  try {
+    const r = check(p.d);
+    assert.equal(r.state, "empty", "a device with nothing measured means that device was not checked");
+    assert.deepEqual(r.emptyFiles?.map((f) => f.replace(/\\/g, "/").split("/").pop()), ["speed-results-phone.json"]);
+    const cli = spawnSync(process.execPath, [join(HERE, "speed-check.mjs"), "--project", p.d], { encoding: "utf8" });
+    assert.equal(cli.status, 2, cli.stdout);
+    assert.doesNotMatch(cli.stdout, /within budget/);
+    assert.match(cli.stdout, /speed-results-phone\.json/, "the file that measured nothing is named");
+    // A page with no numbers in it measured nothing either.
+    writeFileSync(join(p.d, ".claude", "speed-results-phone.json"), JSON.stringify({ device: "phone", pages: [{ page: "/", profile: "phone" }] }));
+    assert.equal(check(p.d).state, "empty");
+    // Both devices measured: within budget.
+    writeFileSync(join(p.d, ".claude", "speed-results-phone.json"), JSON.stringify({ device: "phone", pages: [GOOD], actions: [] }));
+    assert.equal(check(p.d).state, "ok");
+    // The single file older speed tests wrote is left over: it is not this run's, so its numbers neither block nor count.
+    writeFileSync(join(p.d, ".claude", "speed-results.json"), JSON.stringify({ pages: [{ ...GOOD, lcpMs: 9000 }], actions: [] }));
+    const withOld = check(p.d);
+    assert.equal(withOld.state, "ok", withOld.problems?.join("\n"));
+    assert.equal(withOld.measuredPages, 2);
+    // On its own, the old single file is still read (a project whose speed test predates per-device files).
+    rmSync(join(p.d, ".claude", "speed-results-phone.json"));
+    rmSync(join(p.d, ".claude", "speed-results-desktop.json"));
+    assert.equal(check(p.d).state, "over");
+  } finally {
+    p.done();
+  }
 });

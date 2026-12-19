@@ -19,7 +19,7 @@
 //      node presets.mjs --container <id> --project <dir>     (writes the recipe's Dockerfile and .dockerignore; never overwrites)
 //      node presets.mjs                                     (checks every recipe is complete)
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -152,6 +152,23 @@ export function setupDir() {
   return mkdtempSync(join(tmpdir(), "kit-setup-"));
 }
 
+// A link (symlink or Windows junction) inside the project can point anywhere on the computer, so nothing is written through
+// one: throws, in plain words, when the file or any folder above it (inside the project) is a link, even a dangling one.
+function refuseLinks(project, file) {
+  const root = resolve(project);
+  let cur = root;
+  for (const part of relative(root, resolve(file)).split(sep).filter(Boolean)) {
+    cur = join(cur, part);
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch {
+      return; // not there yet: nothing to follow
+    }
+    if (st.isSymbolicLink()) throw new Error(`Not writing ${relative(root, resolve(file)).split(sep).join("/")}: "${part}" is a link (a shortcut to somewhere else). Remove the link or write the file by hand.`);
+  }
+}
+
 // Copy a setup result into the project. Never overwrites: a file the project already has is kept (".gitignore" gets the
 // missing lines appended). Returns { copied, kept, merged }.
 export function merge(from, project, skip = []) {
@@ -163,6 +180,7 @@ export function merge(from, project, skip = []) {
       const rel = relative(from, src).split(sep).join("/");
       if (NEVER_COPY.has(name) || skipSet.has(rel)) continue;
       const dst = join(project, rel);
+      refuseLinks(project, dst);
       if (statSync(src).isDirectory()) {
         mkdirSync(dst, { recursive: true });
         walk(src);
@@ -188,6 +206,7 @@ export function merge(from, project, skip = []) {
 // name ending in SECRET. Values are never printed.
 export function fillEnv(p, project) {
   const file = join(project, ".env");
+  refuseLinks(project, file);
   const example = join(project, ".env.example");
   if (!existsSync(file)) {
     if (!existsSync(example)) return { file, filled: [] };
@@ -209,6 +228,7 @@ export function writeContainer(p, project) {
   const out = { written: [], kept: [] };
   for (const [name, lines] of Object.entries(p.container?.files ?? {})) {
     const f = join(project, name);
+    refuseLinks(project, f);
     if (existsSync(f)) out.kept.push(name);
     else {
       writeFileSync(f, lines.join("\n") + "\n");
@@ -240,8 +260,9 @@ export function rulesMd(p) {
 
 export function writeRules(p, project) {
   const dir = join(project, ".claude", "rules");
-  mkdirSync(dir, { recursive: true });
   const file = join(dir, "stack.md");
+  refuseLinks(project, file);
+  mkdirSync(dir, { recursive: true });
   writeFileSync(file, rulesMd(p));
   return file;
 }
@@ -272,6 +293,16 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const val = (flag) => (a.includes(flag) ? a[a.indexOf(flag) + 1] : undefined);
   const project = resolve(val("--project") ?? ".");
   const presets = loadPresets();
+  // A refused write is an answer, not a crash: say why in plain words and stop.
+  const plain = (fn) => {
+    try {
+      return fn();
+    } catch (e) {
+      if (!/^Not writing /.test(e.message)) throw e;
+      console.log(e.message);
+      process.exit(1);
+    }
+  };
   const byId = (id) => {
     const p = presets.find((x) => x.id === id);
     if (!p) {
@@ -300,20 +331,20 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.log(setupDir());
   } else if (val("--merge")) {
     const skip = val("--preset") ? byId(val("--preset")).skip ?? [] : [];
-    const r = merge(resolve(val("--merge")), project, skip);
+    const r = plain(() => merge(resolve(val("--merge")), project, skip));
     console.log(`Copied ${r.copied.length} files.${r.merged.length ? ` Added missing lines to ${r.merged.join(", ")}.` : ""}${r.kept.length ? ` Kept the project's own: ${r.kept.join(", ")}.` : ""}`);
   } else if (val("--fill-env")) {
-    const r = fillEnv(byId(val("--fill-env")), project);
+    const r = plain(() => fillEnv(byId(val("--fill-env")), project));
     console.log(r.filled.length ? `Filled ${r.filled.join(", ")} in .env (values not shown; .env is never committed).` : "Nothing to fill in .env.");
   } else if (val("--container")) {
     const p = byId(val("--container"));
     if (!p.container) console.log(`The ${p.id} recipe has no container files (its host doesn't need one).`);
     else {
-      const r = writeContainer(p, project);
+      const r = plain(() => writeContainer(p, project));
       console.log(`Wrote ${r.written.join(", ") || "nothing"}.${r.kept.length ? ` Kept the project's own: ${r.kept.join(", ")}.` : ""}`);
     }
   } else if (val("--write")) {
-    console.log(`Wrote ${writeRules(byId(val("--write")), project)}`);
+    console.log(`Wrote ${plain(() => writeRules(byId(val("--write")), project))}`);
   } else if (a.includes("--versions")) {
     const id = val("--versions");
     for (const p of id && !id.startsWith("--") ? [byId(id)] : presets) {

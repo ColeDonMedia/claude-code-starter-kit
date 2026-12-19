@@ -31,7 +31,8 @@ bypass got a fuzz test first and was watched failing on 2.47.0, for Bash and Pow
   really are; a project `.npmrc` registry turns a block into a question only once the owner approved `private-registry`; Go
   lookups run four at a time.
 - **`/vet`** scans a shipped `node_modules` (and calls it HIGH) and UTF-16 text; the database rehearsal refuses SQL that writes
-  outside its copy; the git-hook installer never writes outside the repository or through a link; the recipe writer refuses links;
+  outside its copy; the git-hook installer never writes outside the repository or through a link (and no longer refuses a hooks folder
+  inside it when the project path is a Windows short name such as `RUNNER~1`); the recipe writer refuses links;
   the printed security-tool commands quote a hostile folder name safely.
 - **UI checks:** contrast for every token pair, dark colours and oklch/rgb/hsl; phone and desktop speed results in separate files;
   the loud-button check reads oklch; results record their `UI_DATA` run; the craft check no longer takes seconds on long lines;

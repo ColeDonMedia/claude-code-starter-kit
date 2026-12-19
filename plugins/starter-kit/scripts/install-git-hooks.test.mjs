@@ -154,6 +154,25 @@ test("a core.hooksPath folder inside the repo is the repo's own, and is used", (
   }
 });
 
+test("a core.hooksPath folder inside the repo is used when the project is given by its Windows short name (RUNNER~1)", (t) => {
+  if (process.platform !== "win32") return t.skip("short (8.3) names are a Windows thing");
+  const r = repo();
+  try {
+    const long = join(r.dir, "a project folder with a long name");
+    mkdirSync(long);
+    const short = spawnSync("cmd", ["/d", "/s", "/c", `"for %I in ("${long}") do @echo %~sI"`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
+    if (!short || short.toLowerCase() === long.toLowerCase()) return t.skip("this drive makes no short names");
+    const g = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: long, encoding: "utf8" });
+    g("init", "-q", "-b", "main");
+    g("config", "core.hooksPath", ".githooks");
+    const res = spawnSync("node", [INSTALL, "--project", short], { encoding: "utf8" });
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(existsSync(join(long, ".githooks", "pre-commit")));
+  } finally {
+    r.cleanup();
+  }
+});
+
 test("a planted link at the hook or the scanner copy is never written through", (t) => {
   const r = repo();
   const shared = outsideDir();

@@ -33,7 +33,12 @@ const gitPath = (flag) => {
   const r = spawnSync("git", ["rev-parse", flag], { cwd: project, encoding: "utf8" });
   return r.status === 0 && r.stdout.trim() ? resolve(project, r.stdout.trim()) : null;
 };
-const ownRoots = [gitPath("--show-toplevel") ?? project, gitPath("--git-common-dir")].filter(Boolean);
+// The working folder also in the project folder's own spelling (--show-cdup is relative to it): the folder as given can be a
+// Windows short name (C:\Users\RUNNER~1) while --show-toplevel prints the long one, and a hooks folder inside the repo then
+// looked like one outside it (until 2.48.0 that refused every in-repo core.hooksPath under such a path).
+const cdup = spawnSync("git", ["rev-parse", "--show-cdup"], { cwd: project, encoding: "utf8" });
+const topAsGiven = cdup.status === 0 ? resolve(project, cdup.stdout.trim()) : null;
+const ownRoots = [gitPath("--show-toplevel") ?? project, topAsGiven, gitPath("--git-common-dir")].filter(Boolean);
 const isLink = (p) => {
   try {
     return lstatSync(p).isSymbolicLink();

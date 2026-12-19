@@ -10,7 +10,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 96 helper scripts, 13 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes"). 2.48.0 pushed to candidate 2026-12-18 (owner: "Push"). 2.49.0 committed, NOT pushed (waits for the owner's yes).
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes"). 2.48.0 pushed to candidate 2026-12-18 (owner: "Push"). 2.49.0 pushed to candidate 2026-12-19 (owner: "Yes").
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified

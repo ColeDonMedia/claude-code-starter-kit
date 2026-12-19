@@ -99,7 +99,28 @@ try {
 } catch {
   /* unreadable folder: treat as not empty */
 }
-if (!looksLikeProject && !managed && !empty) process.exit(0);
+// Unless project folders sit right inside it: a trial built a whole app from sessions opened in such a folder, so no plan, design
+// or builder ever ran. Direct children only (a cheap look, at most 300 entries), and nothing is written here.
+if (!looksLikeProject && !managed && !empty) {
+  let apps = [];
+  try {
+    apps = readdirSync(root, { withFileTypes: true })
+      .slice(0, 300)
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && ["CLAUDE.md", ".git", ...MANIFESTS].some((m) => existsSync(join(root, e.name, m))))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    /* unreadable folder: stay quiet */
+  }
+  if (!apps.length) process.exit(0);
+  const shown = apps.slice(0, 8).join(", ") + (apps.length > 8 ? ` and ${apps.length - 8} more` : "");
+  emit(
+    `STARTER KIT — NOT A PROJECT FOLDER: this session's folder holds project folders (${shown}) but is not one itself, so the kit's ` +
+      "workflows (plan, design, builder, reviews) and its records do not run here. Before building or changing an app, tell the owner in " +
+      "one plain sentence to open a new session in that app's folder (this applies to an app stored anywhere else too). Small one-off " +
+      "jobs on loose files are fine here.",
+  );
+}
 // The Claude desktop app opens every chat in its own empty scratch folder: that is not a new project, so no marker and no note.
 if (empty && !managed && root.replace(/\\/g, "/").toLowerCase().includes("/scratch-workspaces/")) process.exit(0);
 // A folder whose git history already has commits is somebody's existing work: init asks the owner once before touching it.

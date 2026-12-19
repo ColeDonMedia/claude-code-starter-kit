@@ -4,6 +4,19 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.49.0] — 2026-12-19
+Owner: "Do all fix all", after a dogfood run on a desktop app whose build never offered three looks. Three causes, each fixed with a
+test watched failing first.
+- **No screen before a look.** `build-state.mjs --plan` answers NEEDS DESIGN, not START, when the plan lists screens in
+  `.claude/ui.json`, the item names one of them or a screen word, and there is no `DESIGN.md`. `/feature` then runs `/design`
+  and plans again. A build already under way, an item with no screen, an empty or broken `ui.json` never stop.
+- **Always three directions, and the plan cannot skip them.** `/design` and `/spec` said "two or three"; now three. `/spec` does
+  the design inside the plan; if the owner wants to choose later, the roadmap's first item is the design pick.
+- **Sessions opened one folder too high.** A folder that is not a project but holds project folders (a downloads folder, a
+  home folder) used to get no note at all, so a whole app could be built with no plan, design or reviews. The session note now
+  names those folders and asks Claude to tell the owner to open the session in the app's folder. Direct children only, at most
+  300 entries looked at, nothing written there; a folder with no project inside stays silent as before.
+
 ## [2.48.0] — 2026-12-18
 Owner: "Can you audit the plug-in", then "Fix all". Every finding of a whole-kit audit (16 ranked, 14 small) is fixed; each guard
 bypass got a fuzz test first and was watched failing on 2.47.0, for Bash and PowerShell alike.

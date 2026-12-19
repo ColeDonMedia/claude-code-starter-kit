@@ -135,3 +135,34 @@ test("the command line: --plan prints one decision, a project switch keeps the o
     r.done();
   }
 });
+
+test("plan: a screen item in a project whose plan lists screens waits for DESIGN.md; other items and resumes do not", () => {
+  const r = repo();
+  const run = (...a) => spawnSync(process.execPath, [SCRIPT, "--project", r.dir, ...a], { encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: data } });
+  try {
+    mkdirSync(join(r.dir, ".claude"), { recursive: true });
+    writeFileSync(join(r.dir, ".claude", "ui.json"), JSON.stringify({ screens: [], exceptions: [] }));
+    assert.equal(plan(r.dir, "past calls screen").action, "start", "no screens planned: nothing to wait for");
+    writeFileSync(join(r.dir, ".claude", "ui.json"), JSON.stringify({ screens: [{ path: "/calls", name: "Past calls" }, { path: "/settings", name: "Settings" }] }));
+    assert.equal(plan(r.dir, "F-008: past calls list with search").action, "design", "names a planned screen");
+    assert.equal(plan(r.dir, "Floating subtitle window").action, "design", "a screen word");
+    assert.equal(plan(r.dir, "Speech engine runs offline in a worker").action, "start", "no screen in the item");
+    assert.equal(plan(r.dir, "").action, "start", "no item named: nothing to judge");
+    const out = run("--plan", "--feature", "Settings for the microphone");
+    assert.equal(out.status, 0);
+    assert.match(out.stdout, /^NEEDS DESIGN/);
+    assert.doesNotMatch(out.stdout, /^(START|RESUME)/m, "one decision, and it is not to start");
+    assert.match(out.stdout, /\/starter-kit:design/);
+    assert.match(out.stdout, /three directions/);
+    setFields(r.dir, ["item=Settings for the microphone", "stage=review"]);
+    assert.equal(plan(r.dir, "Settings for the microphone").action, "resume", "a build already under way is not stopped");
+    clearState(r.dir);
+    writeFileSync(join(r.dir, "DESIGN.md"), "# Design\n");
+    assert.equal(plan(r.dir, "Settings for the microphone").action, "start", "once DESIGN.md exists the item starts");
+    rmSync(join(r.dir, "DESIGN.md"));
+    writeFileSync(join(r.dir, ".claude", "ui.json"), "{ not json");
+    assert.equal(plan(r.dir, "Settings screen").action, "start", "a broken ui.json never blocks");
+  } finally {
+    r.done();
+  }
+});

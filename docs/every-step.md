@@ -168,7 +168,8 @@ recommends, then updates the roadmap and records the decision. It never quietly 
 
 **When:** during planning for anything with a screen, or when you say it looks plain, generic or off.
 
-**What you see:** a page with two or three design directions side by side (colours, fonts, buttons). You pick one, or say what to change.
+**What you see:** a page with three design directions side by side (colours, fonts, buttons). You pick one, or say what to change.
+If you'd rather choose later, it becomes the first roadmap item, and no screen is built until you have picked.
 
 **What Claude does:**
 1. Looks at the apps you named and notes what each does well (spacing, density, type, colour, motion).

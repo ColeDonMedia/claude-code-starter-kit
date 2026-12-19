@@ -22,6 +22,7 @@
 4. It writes your choice as `DESIGN.md` (feel, colours, type, spacing, components, icons, speed feel, accessibility, references,
    quality bar) and as CSS variables with a visible focus ring and "reduce motion" rules.
 5. Every later screen follows it; the UI reviewer scores each screen against it, and acceptance asks what feels off.
+6. No screen is built before this: while `DESIGN.md` is missing, a feature with a screen stops and asks for the look first.
 
 ## Icons and motion
 

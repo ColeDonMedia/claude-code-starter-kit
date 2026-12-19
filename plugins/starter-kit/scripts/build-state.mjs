@@ -93,8 +93,31 @@ export function plan(root, feature = "", { freshContext = true } = {}) {
   const runIn = freshContext === false ? "here" : "conductor";
   const open = s && s.stage !== "done" && s.item ? s : null;
   if (open && (!feature || sameItem(open.item, feature))) return { action: "resume", stage: open.stage ?? "brief", item: open.item, runIn };
+  if (!open && needsDesign(root, feature)) return { action: "design", runIn, other: null };
   return { action: open ? "busy" : "start", runIn, other: open };
 }
+
+// A screen is built only after the owner picked a look: the plan lists screens in .claude/ui.json, the item names one of them or
+// a screen word, and there is no DESIGN.md. A missing or broken ui.json, an empty list or an unnamed item never stops a build.
+const SCREEN_WORDS = /\b(screens?|pages?|windows?|pop-?ups?|dialogs?|modals?|views?|layouts?|ui|sidebars?|menus?|forms?|buttons?|tabs?|dashboards?)\b/i;
+export function needsDesign(root, feature = "") {
+  if (!feature.trim() || existsSync(join(root, "DESIGN.md"))) return false;
+  let screens;
+  try {
+    screens = JSON.parse(readFileSync(join(root, ".claude", "ui.json"), "utf8"))?.screens;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(screens) || !screens.length) return false;
+  const text = feature.toLowerCase();
+  const names = screens.map((s) => String(s?.name ?? "").trim().toLowerCase()).filter((n) => n.length > 2);
+  return SCREEN_WORDS.test(feature) || names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text));
+}
+
+export const DESIGN_TEXT =
+  "NEEDS DESIGN — this item has a screen and the project has no DESIGN.md. Do not start it. Run /starter-kit:design first: it shows " +
+  "the owner three directions side by side, writes DESIGN.md once they pick, and then this item can start. If the owner wants to " +
+  "choose later, build an item without a screen first.";
 
 const RECENT_MINUTES = 30; // a last step this fresh may be another session still building
 // What --plan prints when another item is open: finish that one first, and how.
@@ -183,6 +206,7 @@ if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === resolve(fileUR
       }
       const p = plan(root, get("--feature") ?? "", { freshContext: cfg.freshContext });
       if (p.action === "busy") console.log(busyText(p.other, get("--feature") ?? ""));
+      else if (p.action === "design") console.log(DESIGN_TEXT);
       else console.log(`${p.action === "resume" ? `RESUME at ${p.stage} ("${p.item}")` : "START"} — RUN ${p.runIn === "here" ? "HERE" : "IN conductor"}`);
     } else if (a.includes("--resume")) console.log(resumeBrief(root));
     else console.log("Use --set key=value ..., --show, --clear, --plan [--feature text] or --resume.");

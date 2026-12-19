@@ -132,6 +132,32 @@ test("session-start: silent in a folder of other things that is not a code proje
   }
 });
 
+test("session-start: a folder that is not a project but holds project folders says to open the session in the app's folder", () => {
+  const s = sandbox();
+  try {
+    s.put("notes.txt", "shopping list");
+    s.put("photos/a.jpg");
+    s.put("todo-app/package.json", "{}");
+    s.put("recipes/.git/HEAD", "ref: refs/heads/main\n");
+    s.put("recipes/CLAUDE.md", MANAGED);
+    const ctx = contextOf(runHook(SESSION, {}, s.dir));
+    assert.match(ctx, /NOT A PROJECT FOLDER/);
+    assert.match(ctx, /recipes/);
+    assert.match(ctx, /todo-app/);
+    assert.doesNotMatch(ctx, /photos/, "a plain folder is not listed");
+    assert.match(ctx, /open a new session in that app's folder/i);
+    assert.match(ctx, /workflows[^.]*do not run here/i);
+    assert.doesNotMatch(ctx, /STARTER KIT WORKFLOWS|starter-kit:init yourself/, "neither the workflow list nor init: this is not the project");
+    assert.ok(ctx.split(/\s+/).length < 120, "short: it is said every session here");
+    for (let i = 0; i < 12; i++) s.put(`app-${String(i).padStart(2, "0")}/package.json`, "{}");
+    const many = contextOf(runHook(SESSION, {}, s.dir));
+    assert.match(many, /and \d+ more/, "a long list is cut");
+    assert.equal(existsSync(join(s.dir, ".claude")), false, "nothing is written into a folder that is not a project");
+  } finally {
+    s.cleanup();
+  }
+});
+
 test("session-start: a project in any major language is recognised, even with no git yet", () => {
   for (const m of ["App.csproj", "App.sln", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "mix.exs", "build.gradle.kts", "settings.gradle", "Pipfile", "setup.py", "deno.json"]) {
     const s = sandbox();

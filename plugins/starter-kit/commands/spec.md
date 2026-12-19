@@ -124,10 +124,12 @@ payments, sign-in, roles, background jobs, email, data tables, file uploads; for
 
 ## 7. Design brief (anything with a screen)
 Use the project's existing design system if it has one. Otherwise run `/starter-kit:design`: it looks at the apps the owner likes,
-searches the kit's style library (89 styles, 194 contrast-checked palettes, 74 font pairings) for two or three directions that fit
+searches the kit's style library (89 styles, 194 contrast-checked palettes, 74 font pairings) for three directions that fit
 the product and those references, shows them side by side for the owner to pick, and writes `DESIGN.md` (Feel, Colors, Type,
 Spacing, Components, Speed feel, Accessibility, References, Quality bar), which must pass `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs"`. Every later screen follows
-this file, and the ui-reviewer scores each screen against it. The accessibility target is WCAG 2.2 AA unless the owner needs more.
+this file, and the ui-reviewer scores each screen against it. Do it inside the spec, before the plan is approved. If the owner
+wants to choose the look later, the roadmap's first item is "Design: owner picks one of three directions", ahead of every item with a
+screen; `build-state.mjs --plan` refuses to start a screen item while `DESIGN.md` is missing. The accessibility target is WCAG 2.2 AA unless the owner needs more.
 
 ## 8. Present the plan — short, plain words
 - **Goal** — one sentence

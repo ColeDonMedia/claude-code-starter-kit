@@ -91,6 +91,9 @@ test("the builder's start note names the range rule and the one-command commit; 
     assert.ok(builder.split(/\s+/).length <= 300, "the note is read by every builder: keep it short");
     assert.match(builder, /never `cat`, `sed -n`, `head` or `grep` in the shell/);
     assert.match(builder, /No heredocs/);
+    // 2.48.0: a follow-up builder is told to work in the first builder's worktree (fix-round.mjs); the note must not forbid it.
+    assert.doesNotMatch(builder, /no `cd` to another folder/);
+    assert.match(builder, /follow-up round, the one the brief names/);
     assert.match(builder, /Before you hand back, read your own diff/);
     assert.match(builder, /SHORT REPORT/);
     assert.doesNotMatch(builder, /FEWER TURNS|TESTS ONCE/, "the builder's own list already covers lookups, and it does not review");

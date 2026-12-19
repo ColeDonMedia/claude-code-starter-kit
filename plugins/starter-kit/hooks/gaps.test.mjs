@@ -129,6 +129,12 @@ test("the Monitor tool and terminal tools are shell tools: hooks.json sends them
   const matches = (name) => pre.some((h) => (/^[\w|, -]+$/.test(h.matcher) ? h.matcher.split("|").includes(name) : new RegExp(h.matcher).test(name)));
   for (const t of ["Bash", "PowerShell", "Monitor", "mcp__terminal__run_in_terminal", "mcp__other__run_in_terminal"]) assert.ok(matches(t), `${t} is not sent to the guards`);
   assert.ok(!matches("Read") && !matches("TodoWrite"), "the shell matcher must not catch other tools");
+  // 2.48.0: a notebook edit writes a file like Edit does, so the file guard must see it.
+  assert.ok(matches("NotebookEdit"), "NotebookEdit is not sent to the file guard");
+  // 2.48.0: waking a builder with a message must meet the same round cap as starting one.
+  assert.ok(matches("SendMessage"), "SendMessage is not sent to the agent check");
+  const post = JSON.parse(readFileSync(join(HERE, "hooks.json"), "utf8")).hooks.PostToolUse;
+  assert.ok(post.some((h) => h.matcher.split("|").includes("NotebookEdit")), "NotebookEdit is not sent to the after-edit checks");
   const { dir } = project();
   for (const tool of ["Monitor", "mcp__terminal__run_in_terminal"]) {
     const r = spawnSync(process.execPath, [GATE, "pre"], { input: JSON.stringify({ cwd: dir, ...shell(tool, "rm -rf /") }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir, KIT_DATA_DIR: DATA, STARTER_KIT_FLIGHT_DIR: DATA } });
@@ -239,4 +245,38 @@ test("when the safety guard fails internally, the command is put to the user ins
     const r = hook("safety-guard.mjs", dir, shell("Bash", command), { KIT_TEST_GUARD_FAULT: "1" });
     assert.notEqual(r.decision, "allow", command);
   }
+});
+
+// ---------- audit of 2.47.0 ----------
+test("ship-mark: new files git does not track yet are refused (the scan ran on code that is not in the commit); ignored ones are fine", () => {
+  const PASSING = ['node -e "process.exit(0)"'];
+  const p = project();
+  p.put(".claude/kit.json", JSON.stringify({ verify: PASSING }));
+  trustEntries(p.dir, entriesOf({ verify: PASSING }));
+  g(p.dir, "add", "-A");
+  g(p.dir, "commit", "-q", "-m", "settings");
+  p.put("src/extra.js", "export const extra = 1;\n"); // new, not added
+  const refused = shipMark(p.dir);
+  assert.notEqual(refused.status, 0, refused.stdout);
+  assert.match(refused.stdout, /extra\.js/);
+  assert.match(refused.stdout, /not saved in git/);
+  assert.ok(!existsSync(join(p.dir, ".claude", "last-full-scan")));
+  p.put(".gitignore", "src/extra.js\n.claude/last-full-scan\n");
+  g(p.dir, "add", ".gitignore");
+  g(p.dir, "commit", "-q", "-m", "ignore it");
+  const ok = shipMark(p.dir);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+});
+
+test("ship-mark: a check approved from its trimmed text is found even when kit.json has spaces around it", () => {
+  const PASSING = 'node -e "process.exit(0)"';
+  const p = project();
+  p.put(".claude/kit.json", JSON.stringify({ verify: [`  ${PASSING}  `] }));
+  p.put(".gitignore", ".claude/last-full-scan\n");
+  trustEntries(p.dir, entriesOf({ verify: [`  ${PASSING}  `] }));
+  g(p.dir, "add", "-A");
+  g(p.dir, "commit", "-q", "-m", "settings");
+  const ok = shipMark(p.dir);
+  assert.doesNotMatch(ok.stdout, /not approved/);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
 });

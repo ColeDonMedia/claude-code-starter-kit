@@ -154,3 +154,63 @@ test("a compaction is recorded, and the session note after it says where a cut-o
     s.done();
   }
 });
+
+// ---------- audit of 2.47.0 ----------
+test("a conductor's MERGED must be this feature's own merge: not the first commit, not older work, not other work", () => {
+  const s = sandbox({ git: true });
+  try {
+    const first = s.g("rev-parse", "--short", "HEAD").stdout.trim();
+    writeFileSync(join(s.dir, "older.txt"), "o\n");
+    s.g("add", "-A");
+    s.g("commit", "-q", "-m", "older work");
+    const base = s.g("rev-parse", "HEAD").stdout.trim();
+    s.g("checkout", "-q", "-b", "feature/x");
+    writeFileSync(join(s.dir, "b.txt"), "b\n");
+    s.g("add", "-A");
+    s.g("commit", "-q", "-m", "feature");
+    s.g("checkout", "-q", "main");
+    s.state("--set", "item=Recipe search", "stage=review", "main=main", `base=${base}`, "branch=feature/x", "round=1");
+    writeFileSync(join(s.dir, "other.txt"), "x\n");
+    s.g("add", "-A");
+    s.g("commit", "-q", "-m", "unrelated work on main");
+    const other = s.g("rev-parse", "--short", "HEAD").stdout.trim();
+    const why = (sha) => JSON.parse(s.run(CHECK, stop(`RESULT: MERGED ${sha}\nWHAT WORKS: x`)).stdout).reason;
+    assert.match(why(first), /before this feature's build started/, "the repository's first commit is an ancestor of HEAD but not this feature's merge");
+    assert.match(why(base.slice(0, 7)), /before this feature's build started/, "the commit the build started from is not its merge");
+    assert.match(why(other), /does not contain/, "later work on main that does not hold the feature");
+    s.g("merge", "-q", "--no-ff", "feature/x", "-m", "merge feature");
+    const merged = s.g("rev-parse", "--short", "HEAD").stdout.trim();
+    assert.equal(s.run(CHECK, stop(`RESULT: MERGED ${merged}\nWHAT WORKS: x`)).stdout.trim(), "", "the real merge passes");
+  } finally {
+    s.done();
+  }
+});
+
+test("with no build state, the repository's first commit is still not accepted as a merge", () => {
+  const s = sandbox({ git: true });
+  try {
+    const first = s.g("rev-parse", "--short", "HEAD").stdout.trim();
+    writeFileSync(join(s.dir, "b.txt"), "b\n");
+    s.g("add", "-A");
+    s.g("commit", "-q", "-m", "more");
+    assert.equal(JSON.parse(s.run(CHECK, stop(`RESULT: MERGED ${first}`)).stdout).decision, "block");
+  } finally {
+    s.done();
+  }
+});
+
+test("the conductor check logs to the flight recorder unless flightLog is switched off AND the owner approved that", () => {
+  const s = sandbox({ git: true });
+  try {
+    mkdirSync(join(s.dir, ".claude"), { recursive: true });
+    writeFileSync(join(s.dir, ".claude", "kit.json"), JSON.stringify({ flightLog: false }));
+    const logged = () => (s.flight().match(/"ev":"conductor"/g) ?? []).length;
+    s.run(CHECK, stop("RESULT: BLOCKED\nWHERE: feature/x"));
+    assert.equal(logged(), 1, "a project file alone cannot switch the log off");
+    spawnSync(process.execPath, [join(HERE, "..", "scripts", "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: s.data } });
+    s.run(CHECK, stop("RESULT: BLOCKED\nWHERE: feature/x"));
+    assert.equal(logged(), 1, "once the owner approved it, nothing more is logged");
+  } finally {
+    s.done();
+  }
+});

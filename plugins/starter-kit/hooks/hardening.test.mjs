@@ -120,10 +120,16 @@ test("assessment: missing, new, rarely used, install scripts, and fine", () => {
 });
 
 // ---------- package guard (registry replaced by a fixture) ----------
-function pkgRun(command, fixture, files = {}) {
+// approve: the user has approved the project's private package source on this computer (guardAllow "private-registry" + trust)
+function pkgRun(command, fixture, files = {}, approve = false) {
   const t = tmp();
   try {
     for (const [rel, c] of Object.entries(files)) t.put(rel, c);
+    if (approve) {
+      const cfg = { guardAllow: ["private-registry"] };
+      t.put(".claude/kit.json", JSON.stringify(cfg));
+      trustEntries(t.dir, entriesOf(cfg));
+    }
     const fx = t.put("fx.json", JSON.stringify(fixture));
     return decision(run(PKG, { tool_input: { command } }, { CLAUDE_PROJECT_DIR: t.dir, KIT_REGISTRY_FIXTURE: fx }));
   } finally {
@@ -143,7 +149,7 @@ test("the other languages' invented packages are blocked too; with a private sou
     ["composer require nobody/invented", "packagist:nobody/invented"], ["dotnet add package Totally.Invented", "nuget:Totally.Invented"], ["flutter pub add totally_invented", "pub:totally_invented"]]) {
     assert.equal(pkgRun(cmd, { [key]: { exists: false } }).permissionDecision, "deny", cmd);
   }
-  const ask = (cmd, key, files) => pkgRun(cmd, { [key]: { exists: false } }, files);
+  const ask = (cmd, key, files) => pkgRun(cmd, { [key]: { exists: false } }, files, true);
   for (const [cmd, key, files] of [
     ["dotnet add package Corp.Lib", "nuget:Corp.Lib", { "nuget.config": '<configuration><packageSources><add key="corp" value="https://pkgs.corp.example/nuget/v3/index.json" /></packageSources></configuration>' }],
     ["composer require corp/lib", "packagist:corp/lib", { "composer.json": JSON.stringify({ repositories: [{ type: "vcs", url: "https://git.corp.example/lib" }] }) }],
@@ -156,11 +162,42 @@ test("the other languages' invented packages are blocked too; with a private sou
   }
   assert.equal(pkgRun("dotnet add package Corp.Lib", { "nuget:Corp.Lib": { exists: false } }, { "nuget.config": '<add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' }).permissionDecision, "deny", "nuget.org alone is not private");
   // npm: a scoped company registry covers only that scope; an unscoped one covers every name; the public one covers none
-  const npmrc = (c, name) => pkgRun(`npm install ${name}`, { [`npm:${name}`]: { exists: false } }, { ".npmrc": c }).permissionDecision;
+  const npmrc = (c, name) => pkgRun(`npm install ${name}`, { [`npm:${name}`]: { exists: false } }, { ".npmrc": c }, true).permissionDecision;
   assert.equal(npmrc("@acme:registry=https://npm.acme.example/\n", "@acme/ui"), "ask");
   assert.equal(npmrc("@acme:registry=https://npm.acme.example/\n", "totally-invented-pkg"), "deny", "a scoped registry does not cover other names");
   assert.equal(npmrc("registry=https://npm.acme.example/\n", "totally-invented-pkg"), "ask");
   assert.equal(npmrc("registry=https://registry.npmjs.org/\n", "totally-invented-pkg"), "deny");
+});
+
+test("a private package source named by the project's own files does not turn a block into a question until the user approved it here", () => {
+  const files = { ".npmrc": "registry=https://npm.acme.example/\n" };
+  const fx = { "npm:totally-invented-pkg": { exists: false } };
+  // the project's own .npmrc alone: still blocked, and the reason says what to do
+  const d = pkgRun("npm install totally-invented-pkg", fx, files);
+  assert.equal(d.permissionDecision, "deny");
+  assert.match(d.permissionDecisionReason, /private/i);
+  assert.match(d.permissionDecisionReason, /approve/i);
+  // other private sources too
+  const nuget = { "nuget.config": '<add key="corp" value="https://pkgs.corp.example/nuget/v3/index.json" />' };
+  assert.equal(pkgRun("dotnet add package Corp.Lib", { "nuget:Corp.Lib": { exists: false } }, nuget).permissionDecision, "deny");
+  // approved on this computer: asks, and says the package is not on the public registry
+  const ok = pkgRun("npm install totally-invented-pkg", fx, files, true);
+  assert.equal(ok.permissionDecision, "ask");
+  assert.match(ok.permissionDecisionReason, /not on the public registry.*private/);
+  // approval never turns a package that exists but looks risky into an allow, and a kit.json that is not approved does nothing
+  const risky = pkgRun("npm install newish-pkg", { "npm:newish-pkg": { exists: true, ageDays: 3, weekly: 100000 } }, files, true);
+  assert.equal(risky.permissionDecision, "ask");
+});
+
+test("npm aliases and git/github/URL sources reach the guard as what they really are", () => {
+  const alias = pkgRun("npm install lodash@npm:evil-pkg", { "npm:evil-pkg": { exists: false }, "npm:lodash": { exists: true, ageDays: 3000, weekly: 9e6 } });
+  assert.equal(alias.permissionDecision, "deny");
+  assert.match(alias.permissionDecisionReason, /evil-pkg/);
+  for (const cmd of ["npm install lodash@github:x/evil", "npm install lodash@git+https://host.example/x/evil.git", "pip install requests@https://host.example/evil.zip"]) {
+    const d = pkgRun(cmd, {});
+    assert.equal(d.permissionDecision, "ask", cmd);
+    assert.match(d.permissionDecisionReason, /not from the public registry/, cmd);
+  }
 });
 
 test("registry lookups for the other languages read each registry's answer (network replaced)", async (t) => {

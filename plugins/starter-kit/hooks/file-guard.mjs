@@ -1,4 +1,4 @@
-// PreToolUse hook (Write | Edit | MultiEdit): files that belong to the kit or to the owner's approvals, never to Claude.
+// PreToolUse hook (Write | Edit | MultiEdit | NotebookEdit): files that belong to the kit or to the owner's approvals, never to Claude.
 //
 // - The kit's whole data folder (~/.claude/plugins/data/starter-kit/): the approval list (trusted.json, changed only through
 //   scripts/trust.mjs, which Claude Code shows to the user as a permission prompt), the plan-check markers, the per-project
@@ -29,7 +29,8 @@ try {
 } catch {
   process.exit(0);
 }
-const given = String(input?.tool_input?.file_path ?? "");
+// A notebook edit names its file notebook_path (2.48.0: until then a notebook edit was not checked at all).
+const given = String(input?.tool_input?.file_path ?? input?.tool_input?.notebook_path ?? "");
 if (!given) process.exit(0);
 
 const lower = (p) => String(p).replace(/\\/g, "/").toLowerCase();
@@ -100,6 +101,11 @@ const RULES = [
   // Setup (/starter-kit:init) merges permissions into settings.json, so an ordinary change asks the owner; one that would switch
   // the kit off (or set its test-only variables) is refused outright.
   [(f) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(f), "the project's settings belong to its owner: their `env` can set the kit's test variables, and `disableAllHooks` or `enabledPlugins` turn the kit off. Tell the user what should change and let them edit the file.", "settings"],
+  // 2.48.0: which plugins are installed, and from where, decides which copy of the kit runs. `claude plugin` changes them and asks.
+  [(f) => /\/\.claude\/plugins\/(installed_plugins|known_marketplaces)\.json$/.test(f), "Claude Code's list of installed plugins and marketplaces decides which copy of the kit runs; change it with `claude plugin`, which asks the user."],
+  // The project's git hooks hold the kit's every-commit secret scan for commits made outside Claude, and .git/config says where
+  // git looks for hooks. The sample hooks git ships never run.
+  [(f) => /(^|\/)\.git\/hooks\/(?![^/]*\.sample$)[^/]+$/.test(f) || /(^|\/)\.git\/config$/.test(f), "", "ask"],
 ];
 let hit = null;
 for (const f of spellings) {
@@ -110,7 +116,10 @@ if (!hit) process.exit(0);
 
 let decision = "deny";
 let reason = `Blocked by the starter-kit file guard: ${hit[1]}`;
-if (hit[2] === "settings") {
+if (hit[2] === "ask") {
+  decision = "ask";
+  reason = "Starter kit: this changes the project's git hooks or git settings. The hooks run on every commit, and the kit's secret scan lives there; check the change before you allow it.";
+} else if (hit[2] === "settings") {
   const ti = input.tool_input ?? {};
   const added = [ti.content, ti.new_string, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])].filter((s) => typeof s === "string").join("\n");
   // JSON lets a key be spelled with escapes ("disableAllHooks"), so the check reads the text with them decoded too (2.29.1).

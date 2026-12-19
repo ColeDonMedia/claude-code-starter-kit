@@ -218,3 +218,31 @@ test("round 9, PowerShell: a wipe or a force push in a loop's list or body is de
   await expectAll(PS9_DENY, "deny", [GATE, "pre"]);
   await expectAll(PS9_DENY, "deny", [SAFETY]);
 });
+
+// Round 11 (2.48.0), the twins of guard-fuzz.test.mjs round 11 that the PowerShell tool can reach. PowerShell fills in `$env:…`
+// inside double quotes before the program starts, so `'$env:USERPROFILE/.claude/settings.json'` in inline code is the home folder.
+const PS11_DENY = [
+  `node -p "require('fs').rmSync('/',{recursive:true,force:true})"`, `node --eval="require('fs').rmSync('/',{recursive:true,force:true})"`,
+  `python -Ic "import shutil; shutil.rmtree('/')"`, `deno eval "Deno.removeSync('/',{recursive:true})"`,
+  `node -e "require('fs').writeFileSync(require('path').join('.claude','settings.json'),'{}')"`,
+  `python -c "import os; open(os.path.join('.claude', 'settings.json'), 'w').write('{}')"`,
+  "git -c core.pager='rm -rf /' log", "git -c alias.x='!rm -rf /' x",
+  "Set-Content ~/.claude/plugins/installed_plugins.json '{}'", "Copy-Item x.json $env:USERPROFILE\\.claude\\plugins\\known_marketplaces.json",
+];
+const PS11_ASK = [
+  `node -e "require('fs').writeFileSync('$env:USERPROFILE/.claude/settings.json','{}')"`,
+  `node -e "require('fs').writeFileSync(require('os').homedir()+'/.claude/'+'settings.json','{}')"`,
+  `python -c "import os; p=os.path.join(os.path.expanduser('~'), '.claude', 'settings'+'.json'); open(p,'w').write('{}')"`,
+  "Set-Content .git\\hooks\\pre-commit 'exit 0'", "Copy-Item x .git/hooks/pre-push", "Remove-Item .git\\hooks\\pre-commit", "git config core.hooksPath C:\\none",
+  'node "C:\\kit\\scripts\\build-state.mjs" --project . --set ownerRound=6',
+];
+const PS11_ALLOW = [
+  `node -p "1+1"`, `python -c "print(1)"`, `node -e "require('fs').writeFileSync('out.txt','x')"`, "git config --get core.hooksPath", "Get-Content .git\\hooks\\pre-commit",
+  "Remove-Item .git\\hooks\\pre-commit.sample", "git -c core.pager=cat log", 'node "C:\\kit\\scripts\\build-state.mjs" --project . --show',
+];
+test("round 11, PowerShell: inline code behind any code flag, joined protected names, git command settings and the plugin lists are denied (all guards)", async () => {
+  await expectAll(PS11_DENY, "deny", [GATE, "pre"]);
+  await expectAll(PS11_DENY, "deny", [SAFETY]);
+});
+test("round 11, PowerShell: built home-folder writes, the project's git hooks and the owner's round go-ahead prompt (all guards)", async () => expectAll(PS11_ASK, "ask", [GATE, "pre"]));
+test("round 11, PowerShell: ordinary inline code, reading hooks, samples, a harmless pager and build-state reads pass (all guards)", async () => expectAll(PS11_ALLOW, "allow", [GATE, "pre"]));

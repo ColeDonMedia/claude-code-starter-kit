@@ -3,11 +3,13 @@
 // that decides models), lowered only by this computer's own ceiling (a plan without Opus). A launch that names no model passes: the
 // agent file's model applies, and a test keeps that at or above the minimum. Other plugins' agents, an unknown model name, and a
 // computer that forces one model onto every agent (CLAUDE_CODE_SUBAGENT_MODEL_FORCE) are left alone. It also enforces who may
-// start agents: only the conductor (the kit's own agents, never another conductor); no other kit agent. Never runs anything.
+// start agents: only the conductor (the kit's own agents, never another conductor); no other kit agent. And it holds the hard stop
+// on review rounds, for a builder started anew or woken with SendMessage. Never runs anything.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getCeiling, minimum, rank } from "../scripts/model-route.mjs";
 import { roundCapRefusal } from "../scripts/build-state.mjs";
+import { readLog } from "../scripts/flight-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
@@ -26,7 +28,7 @@ const asked = typeof ti.model === "string" ? ti.model.trim().toLowerCase() : "";
 // Tool hooks also fire inside subagents, with the subagent's type: that is who is launching.
 const caller = typeof input.agent_type === "string" ? input.agent_type : "";
 const forced = /^(1|true|yes|on)$/i.test(String(process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? "").trim());
-if (!["Agent", "Task"].includes(input.tool_name)) process.exit(0);
+if (!["Agent", "Task", "SendMessage"].includes(input.tool_name)) process.exit(0);
 
 const root = projectRoot(process.env.CLAUDE_PROJECT_DIR, input.cwd);
 let cfg = {};
@@ -42,6 +44,18 @@ const deny = (reason) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Blocked by the starter-kit model check: ${reason}` } }));
   process.exit(0);
 };
+
+// A message wakes a finished agent with everything it had: the usual way a fix round reaches the builder (fix-round.mjs RESUME).
+// Past the round cap it is refused like a new builder. The recipient is told apart by the flight log, which records each agent's
+// id and type when it stops; a reviewer or the main conversation may still be messaged, an agent the log cannot name may not.
+if (input.tool_name === "SendMessage") {
+  const why = roundCapRefusal(root);
+  if (!why) process.exit(0);
+  const to = String(ti.to ?? "").replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+  const known = to ? readLog(root).filter((e) => e.ev === "use" && e.aid === to).pop()?.agent : "";
+  if (to === "main" || (known && known !== "starter-kit:implementer")) process.exit(0);
+  deny(`a message to "${to.slice(0, 40) || "an agent"}" would wake ${known ? "the builder" : "an agent the kit cannot tell from the builder"}, which counts as starting it. ${why}`);
+}
 
 // Only the conductor may start agents, and only the kit's own, never another conductor. Any other kit agent may start none.
 if (caller === "starter-kit:conductor") {

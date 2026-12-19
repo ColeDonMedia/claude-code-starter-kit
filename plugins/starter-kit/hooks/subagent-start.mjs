@@ -18,8 +18,9 @@ const BUILDER =
   " after a test run that must pass, chain it in front: `<test command> && git add <files> && git commit -m \"<message>\"`." +
   " (3) Lookups that do not depend on each other go in one message, not one per turn." +
   " (4) Read code with Read, Grep and Glob, never `cat`, `sed -n`, `head` or `grep` in the shell: shell reads skip the outline." +
-  " (5) Commands the worktree accepts first time: one plain command or an `&&` chain, run from the worktree. No heredocs and no" +
-  " `cd` to another folder: a helper script goes in a file with Write, then `node <file>`; never commit it." +
+  " (5) Commands the worktree accepts first time: one plain command or an `&&` chain, run from your worktree (in a" +
+  " follow-up round, the one the brief names: put its path in each command, as `git -C <path>` or `cd \"<path>\" && <command>`;" +
+  " a lone `cd` is lost). No heredocs and no `cd` anywhere else: a helper script goes in a file with Write, then `node <file>`; never commit it." +
   " (6) Before you hand back, read your own diff once against every acceptance criterion and rule in the brief: what you catch" +
   " now costs minutes, what a reviewer catches costs a whole fix round.";
 // Said to every agent that reads and judges (measured: 294 reviewer and 254 security-reviewer turns were one lookup straight after another).

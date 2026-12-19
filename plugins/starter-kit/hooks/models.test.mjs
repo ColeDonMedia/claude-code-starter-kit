@@ -151,3 +151,21 @@ test("other agents and odd input are never touched", () => {
     s.done();
   }
 });
+
+// ---------- audit of 2.47.0 ----------
+test("the scout check logs to the flight recorder unless flightLog is switched off AND the owner approved that", () => {
+  const s = sandbox();
+  try {
+    s.put("src/cart.js", "// cart\nexport function addItem(cart, item) {\n  cart.items.push(item);\n}\n");
+    s.put(".claude/kit.json", JSON.stringify({ flightLog: false }));
+    const good = 'POINTERS\n- src/cart.js:2-3 — adds items — "export function addItem(cart, item) {"\nTESTS\n- none\nCONFIDENCE: high\n';
+    const logged = () => (readdirSync(s.logs).map((f) => readFileSync(join(s.logs, f), "utf8")).join("").match(/"ev":"scout"/g) ?? []).length;
+    s.run(SCOUT, stop(good));
+    assert.equal(logged(), 1, "a project file alone cannot switch the log off");
+    spawnSync(process.execPath, [join(HERE, "..", "scripts", "trust.mjs"), "--project", s.dir], { env: { ...process.env, KIT_DATA_DIR: s.data } });
+    s.run(SCOUT, stop(good));
+    assert.equal(logged(), 1, "once the owner approved it, nothing more is logged");
+  } finally {
+    s.done();
+  }
+});

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "../scripts/flight-lib.mjs";
 import { switchedOff } from "../scripts/trust-lib.mjs";
+import { readState } from "../scripts/build-state.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
@@ -46,13 +47,31 @@ function problem(report, cwd) {
   if (kind !== "merged") return { kind, why: null };
   const sha = m[2];
   if (!sha) return { kind, why: "MERGED must name the merge commit." };
-  if (spawnSync("git", ["-C", cwd, "cat-file", "-e", `${sha}^{commit}`]).status !== 0) return { kind, why: `commit ${sha} does not exist in this repository.` };
-  if (spawnSync("git", ["-C", cwd, "merge-base", "--is-ancestor", sha, "HEAD"]).status !== 0) return { kind, why: `commit ${sha} is not on the main checkout's current branch, so the feature is not merged there.` };
+  const git = (...a) => spawnSync("git", ["-C", cwd, ...a], { encoding: "utf8" });
+  const commit = (ref) => {
+    const r = git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
+  const full = commit(sha);
+  if (!full) return { kind, why: `commit ${sha} does not exist in this repository.` };
+  if (git("merge-base", "--is-ancestor", full, "HEAD").status !== 0) return { kind, why: `commit ${sha} is not on the main checkout's current branch, so the feature is not merged there.` };
+  // Any old commit is an ancestor of HEAD, so being on the branch proves nothing. It must be this feature's own merge: made after the
+  // build started (scripts/build-state.mjs keeps the commit it started from), and holding the feature's work (the branch tip, or the
+  // tip the last round started from once the branch is deleted).
+  const state = readState(cwd);
+  const base = state?.item && state.base ? commit(state.base) : null;
+  if (base) {
+    if (full === base || git("merge-base", "--is-ancestor", base, full).status !== 0) return { kind, why: `commit ${sha} was made before this feature's build started, so it cannot be this feature's merge.` };
+    const tip = (state.branch && commit(`refs/heads/${state.branch}`)) || (Array.isArray(state.rounds) && state.rounds.length ? commit(String(state.rounds[state.rounds.length - 1]?.head ?? "")) : null);
+    if (tip && git("merge-base", "--is-ancestor", tip, full).status !== 0) return { kind, why: `commit ${sha} does not contain this feature's work (${tip.slice(0, 7)}), so it is not the merge.` };
+  } else if (!git("rev-list", "--parents", "-n", "1", full).stdout.trim().includes(" ")) {
+    return { kind, why: `commit ${sha} is the first commit of the repository, not the merge of a feature.` };
+  }
   return { kind, why: null };
 }
 
 const p = problem(input.last_assistant_message, root);
-if (cfg.flightLog !== false) record(root, { ev: "conductor", sid: input.session_id, res: p.why ? `${p.kind}-rejected` : p.kind });
+if (!switchedOff(root, cfg, "flightLog")) record(root, { ev: "conductor", sid: input.session_id, res: p.why ? `${p.kind}-rejected` : p.kind });
 if (p.why && input.stop_hook_active !== true) {
   const reason = p.whole ? p.why : `Your report cannot be accepted: ${p.why} Check with git, correct it, and give the whole report again.`;
   process.stdout.write(JSON.stringify({ decision: "block", reason }));

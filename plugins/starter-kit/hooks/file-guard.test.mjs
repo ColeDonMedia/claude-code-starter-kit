@@ -105,6 +105,28 @@ test("file guard: the settings message says the owner edits them", () => {
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /settings/i);
 });
 
+// 2.48.0: Claude Code's plugin lists decide which copy of the kit runs; the project's git hooks hold the every-commit secret scan.
+test("file guard: Claude Code's list of installed plugins and marketplaces is refused", () => {
+  const home = fwd(homedir());
+  for (const f of [`${home}/.claude/plugins/installed_plugins.json`, `${home}/.claude/plugins/known_marketplaces.json`, `${home}/.claude/plugins/./installed_plugins.json${STREAM}`]) assert.equal(decide(f), "deny", f);
+  assert.equal(decide(`${home}/.claude/plugins/installed_plugins.json.bak-notes.md`), "allow");
+});
+
+test("file guard: changing the project's git hooks or git settings asks; the sample hooks do not", () => {
+  for (const f of [".git/hooks/pre-commit", `${fwd(PROJ)}/.git/hooks/pre-push`, ".git\\hooks\\commit-msg", ".git/config", "./.git//config"]) assert.equal(decide(f), "ask", f);
+  for (const f of [".git/hooks/pre-commit.sample", "src/git/config", "docs/.git-hooks.md", ".github/hooks/x.yml"]) assert.equal(decide(f), "allow", f);
+});
+
+test("file guard: a notebook edit is checked by the notebook's path", () => {
+  const nb = (notebook_path) => {
+    const r = spawnSync(process.execPath, [FILE], { input: JSON.stringify({ cwd: PROJ, tool_name: "NotebookEdit", tool_input: { notebook_path, new_source: "x" } }), encoding: "utf8", env: { ...process.env, KIT_DATA_DIR: DATA, CLAUDE_PROJECT_DIR: PROJ } });
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "allow";
+  };
+  assert.equal(nb(join(DATA, "trusted.json")), "deny");
+  assert.equal(nb(join(PROJ, ".claude", "last-full-scan")), "deny");
+  assert.equal(nb(join(PROJ, "analysis.ipynb")), "allow");
+});
+
 test("file guard: a junction or symlink into a protected folder does not hide it", () => {
   const link = join(PROJ, "innocent-link");
   try {

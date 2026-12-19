@@ -888,6 +888,11 @@ test("when git refuses the list form of the forced add, each such file is added 
     // when even that is refused, no snapshot is made: one that silently misses a tracked file must never be called complete
     const none = saveSnapshot(p.dir, "refused", { run: (d, args, env, input) => (args[0] === "add" && args[1] === "-f" ? refused : real(d, args, env, input)) });
     assert.equal(none, null);
+    // git saying where the project is in fewer than three lines is "no snapshot", never a crash (2.48.0: it threw on a missing line)
+    for (const out of ["", p.dir]) {
+      const short = (d, args, env, input) => (args[0] === "rev-parse" && args.includes("--absolute-git-dir") ? { ok: true, out, err: "" } : real(d, args, env, input));
+      assert.equal(saveSnapshot(p.dir, "half an answer", { run: short }), null, JSON.stringify(out));
+    }
   } finally {
     p.done();
   }

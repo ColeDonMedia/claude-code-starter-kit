@@ -30,7 +30,7 @@ try {
 if (switchedOff(root, cfg, "auto")) process.exit(0);
 
 const r = checkReport(root, input.last_assistant_message);
-if (cfg.flightLog !== false) record(root, { ev: "scout", sid: input.session_id, ok: r.ok.length, bad: r.bad.length });
+if (!switchedOff(root, cfg, "flightLog")) record(root, { ev: "scout", sid: input.session_id, ok: r.ok.length, bad: r.bad.length });
 if (r.bad.length && input.stop_hook_active !== true) {
   const list = r.bad.slice(0, 15).map((b) => `- ${b.line.slice(0, 200)} → ${b.why}`).join("\n");
   process.stdout.write(

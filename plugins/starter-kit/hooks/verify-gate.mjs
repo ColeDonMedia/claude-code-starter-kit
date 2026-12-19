@@ -12,7 +12,7 @@
 // out, or .claude/kit.json has { "verifyGate": false } or { "auto": false }.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTrusted, projectStateFile, switchedOff } from "../scripts/trust-lib.mjs";
@@ -56,7 +56,31 @@ const head = git("rev-parse", "HEAD");
 if (head.status !== 0) done();
 const status = git("status", "--porcelain").stdout ?? "";
 const diff = git("diff", "HEAD").stdout ?? "";
-const fingerprint = createHash("sha256").update(head.stdout).update(status).update(diff).digest("hex");
+// `git diff HEAD` does not show files git has not been told about yet, and `status` shows only their names: editing a new file
+// would look like no change at all. So the contents of untracked, not-ignored files go into the fingerprint too, cheaply:
+// files over 1 MB (or past 32 MB in total) count by size and modified time. No such files adds nothing, so the fingerprint is
+// the same as before. scripts/ship-mark.mjs computes the same value; change both together.
+const untracked = () => {
+  const names = (git("ls-files", "--others", "--exclude-standard", "-z").stdout ?? "").split("\0").filter(Boolean).sort();
+  if (!names.length) return "";
+  const h = createHash("sha256");
+  let budget = 32 * 1024 * 1024;
+  for (const n of names) {
+    h.update(`${n}\0`);
+    try {
+      const st = lstatSync(join(root, n));
+      if (st.isFile() && st.size <= 1024 * 1024 && st.size <= budget) {
+        budget -= st.size;
+        h.update(readFileSync(join(root, n)));
+      } else h.update(`${st.size}:${st.mtimeMs}`);
+    } catch {
+      h.update("?"); // vanished while reading: the next run sees the change
+    }
+    h.update("\0");
+  }
+  return h.digest("hex");
+};
+const fingerprint = createHash("sha256").update(head.stdout).update(status).update(diff).update(untracked()).digest("hex");
 
 // The record of what was checked lives in the kit's data folder, keyed by project: a file inside the project could be forged
 // (scripts/ship-mark.mjs would have trusted it). The old project-local file is never read, only removed.
@@ -88,13 +112,20 @@ if (last.fingerprint === fingerprint) done();
 const DOC = /\.(md|mdx|txt|rst)$/i;
 const notCode = (f) => DOC.test(f) || (/^\.claude\//.test(f.replace(/\\/g, "/")) && !/^\.claude\/kit\.json$/.test(f.replace(/\\/g, "/")));
 if (last.head === head.stdout.trim()) {
-  const changed = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
+  // -z: names come back unquoted, and a rename or copy lists the old path too. A code file renamed to a docs name is still a
+  // code change, so every path involved must pass, not only the new one.
+  const parts = (git("status", "--porcelain", "-z").stdout ?? "").split("\0").filter(Boolean);
+  const changed = [];
+  for (let i = 0; i < parts.length; i++) {
+    changed.push(parts[i].slice(3));
+    if (/[RC]/.test(parts[i].slice(0, 2)) && parts[i + 1]) changed.push(parts[++i]);
+  }
   if (changed.length && changed.every(notCode)) done();
 }
 
 // SECURITY: these commands come from the project's own kit.json. Run them only if the user approved this exact
 // text on this computer (see scripts/trust-lib.mjs); otherwise ask once and run nothing.
-const unapproved = commands.filter((c) => !isTrusted(root, `verify:${c}`));
+const unapproved = commands.filter((c) => !isTrusted(root, `verify:${c.trim()}`)); // approvals are stored trimmed (entriesOf)
 if (unapproved.length) {
   saveState({ fingerprint, head: head.stdout.trim(), ok: null, untrusted: true, when: new Date().toISOString() });
   const trustScript = fileURLToPath(new URL("../scripts/trust.mjs", import.meta.url));

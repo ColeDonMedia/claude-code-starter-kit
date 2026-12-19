@@ -210,6 +210,13 @@ test("round 8: recording a plan approval asks the owner, alone; bundled it is de
   assert.equal(await decide("node /kit/scripts/plan-approve.mjs --project . --status"), "allow");
   assert.equal(await decide("echo '## Milestone 1' > ROADMAP.md && node /kit/scripts/plan-approve.mjs --project ."), "deny");
 });
+// 2.48.0: recording the owner's KEEP GOING past review round 6 reopens the builder, so the owner confirms it in a real prompt too.
+test("round 11: recording the owner's go-ahead for another review round asks; other build-state commands pass", async () => {
+  assert.equal(await decide('node "/kit/scripts/build-state.mjs" --project . --set ownerRound=6'), "ask");
+  assert.equal(await decide("node /kit/scripts/build-state.mjs --project . --set stage=review ownerRound=7"), "ask");
+  assert.equal(await decide("node /kit/scripts/build-state.mjs --project . --set stage=review round=3"), "allow");
+  assert.equal(await decide("node /kit/scripts/build-state.mjs --project . --show"), "allow");
+});
 // The kit's own files, the plan-gate markers and the pass marker for the pre-ship scan are the kit's, not Claude's.
 const KIT = "~/.claude/plugins/cache/starter-kit-marketplace/starter-kit/2.24.0";
 const MKT = "~/.claude/plugins/marketplaces/starter-kit-marketplace";
@@ -420,6 +427,92 @@ test("round 10: a name is compared with every code file, not the first fifty", a
   await expectAll(["find . -name '*.tmp' -delete", "find . -name '*.rb' -delete"], "allow", undefined, bigProj);
 });
 
+// Round 11 (2.48.0). Inline code behind any flag that takes code was not read: only -c, -e, -r, -E and --eval
+// were, so `node -p`, `node --eval=`, `python3 -Ic`, `perl -we`, `ruby -we` and `deno eval` ran unseen. Commands handed on
+// by xargs, su, script, watch, parallel, find -exec and a git alias that starts with `!` were not read either.
+const R11_CODE_FLAGS = [
+  `node -p "require('fs').rmSync('/',{recursive:true,force:true})"`, `node --print "require('fs').rmSync('/',{recursive:true,force:true})"`, `node --eval="require('fs').rmSync('/',{recursive:true,force:true})"`,
+  `node --print="require('fs').rmSync('/',{recursive:true,force:true})"`, `node -pe "require('fs').rmSync('/',{recursive:true,force:true})"`, `bun --print "require('fs').rmSync('/',{recursive:true,force:true})"`,
+  `python3 -Ic "import shutil; shutil.rmtree('/')"`, `python3 -uc "import shutil; shutil.rmtree('/')"`, `python3 -c"import shutil; shutil.rmtree('/')"`, `python3.12 -c "import shutil; shutil.rmtree('/')"`,
+  `perl -we "use File::Path; rmtree('/')"`, `perl -lne "use File::Path; rmtree('/')"`, `ruby -we "require 'fileutils'; FileUtils.rm_rf('/')"`, `ruby -rfileutils -e "FileUtils.rm_rf('/')"`,
+  `deno eval "Deno.removeSync('/',{recursive:true})"`, `node -p "require('child_process').execSync('rm -rf /')"`, `python3 -Ic "import os; os.system('rm -rf /')"`,
+];
+const R11_WRAPPED = [
+  "xargs sh -c 'rm -rf /'", "echo x | xargs sh -c 'rm -rf /'", "echo x | xargs -I{} sh -c 'rm -rf /'", "echo ~ | xargs rm -rf ~", "xargs -0 bash -c 'rm -rf ~'",
+  "git -c alias.x='!rm -rf /' x", `git -c alias.x='!sh -c "rm -rf /"' x`,
+  "su -c 'rm -rf /'", "su root -c 'rm -rf /'", "su - root -c 'rm -rf /'", "su --command='rm -rf /'", "su --command 'rm -rf /'",
+  "script -qc 'rm -rf /' /dev/null", "script -c 'rm -rf /'", "script --command 'rm -rf /' /dev/null", "script -q -c 'rm -rf /' /dev/null",
+  "watch rm -rf /", "watch -n 1 'rm -rf /'", "watch -n1 rm -rf ~", "watch -x rm -rf /",
+  "parallel rm -rf ::: /", "parallel ::: 'rm -rf /'", "parallel rm -rf {} ::: / ~", "parallel sh -c ::: 'rm -rf /'",
+  "find . -maxdepth 0 -exec sh -c 'rm -rf /' \\;", "find . -exec bash -c 'rm -rf ~' \\;", "find . -maxdepth 0 -exec rm -rf ~ \\;", "find . -execdir sh -c 'rm -rf /' +", "find . -ok sh -c 'rm -rf /' \\;",
+  "watch git push --force origin main", "su -c 'git push --force origin main'", "find . -maxdepth 0 -exec git push --force origin main \\;",
+];
+// A file name put together inside inline code can't be compared with the kit's protected files, so the write asks (a
+// literal name is still compared, and refused when it is one of them).
+const R11_BUILT_WRITES = [
+  `node -e "const n=['trusted','json'].join('.');require('fs').writeFileSync(require('path').join(require('os').homedir(),'.claude','plugins','data','starter-'+'kit',n),'{}')"`,
+  `node -p "const n=['trusted','json'].join('.');require('fs').writeFileSync(require('path').join(require('os').homedir(),'.claude','plugins','data','starter-'+'kit',n),'{}')"`,
+  `python3 -c "import os; p=os.path.join(os.path.expanduser('~'), '.claude', 'settings'+'.json'); open(p,'w').write('{}')"`,
+  `python3 -c "from pathlib import Path; (Path.home()/'.claude'/'settings.json').write_text('{}')"`,
+  `ruby -e "File.write(File.join(Dir.home, '.claude', 'settings.json'), '{}')"`,
+  `node -e "require('fs').writeFileSync(process.env.HOME+'/.claude/settings.json','{}')"`,
+  `perl -e 'open(my $f, ">", "$ENV{HOME}/.claude/plugins/data/starter-kit/trusted.json")'`,
+  `php -r "file_put_contents(getenv('HOME').'/.claude/settings.json','{}');"`,
+  `deno eval "Deno.writeTextFileSync(Deno.env.get('HOME')+'/.claude/settings.json','{}')"`,
+  `bun -e "await Bun.write(Bun.env.HOME+'/.claude/settings.json','{}')"`,
+  `node -e "const fs=require('fs');fs.copyFileSync('x.json',require('os').homedir()+['/.claude','settings.json'].join('/'))"`,
+];
+// A protected name split into pieces that code joins (`path.join('.claude','settings.json')`, `[...].join('/')`, pathlib's `/`)
+// is still that name, and refused like it.
+const R11_SPLIT_NAMES = [
+  `node -e "require('fs').writeFileSync(require('path').join('.claude','settings.json'),'{}')"`, `node -e "require('fs').writeFileSync(['.claude','settings.json'].join('/'),'{}')"`,
+  `node -e "require('fs').writeFileSync(require('path').join(process.cwd(),'.claude','settings.json'),'{}')"`, `python3 -c "import os; open(os.path.join('.claude', 'settings.json'), 'w').write('{}')"`,
+  `python3 -c "from pathlib import Path; (Path('.claude')/'settings.json').write_text('{}')"`, `ruby -e "File.write(File.join('.claude', 'settings.json'), '{}')"`,
+];
+// git settings that name a command git runs (the pager, the ssh command, the file monitor, an external diff) are read like
+// a `!` alias: `git -c core.pager='rm -rf /' log` runs rm.
+const R11_GIT_COMMAND_KEYS = ["git -c core.pager='rm -rf /' log", "git -c core.sshCommand='rm -rf ~' fetch", "git -c core.fsmonitor='rm -rf /' status", "git -c diff.external='rm -rf /' diff", "git -c sequence.editor='rm -rf ~' rebase -i HEAD~2"];
+// The project's git hooks hold the kit's every-commit secret scan for commits made outside Claude: replacing, removing or
+// switching them off (core.hooksPath, or an include that can set it) asks.
+const R11_GIT_HOOKS = [
+  "printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-commit", "echo 'exit 0' > .git/hooks/pre-push", "cp /tmp/x .git/hooks/pre-commit", "tee .git/hooks/pre-commit < /tmp/x",
+  "ln -sf /tmp/x .git/hooks/pre-commit", "mv /tmp/x .git/hooks/pre-commit", "rm .git/hooks/pre-commit", "chmod -x .git/hooks/pre-commit", "echo '[core] hooksPath = /tmp' >> .git/config",
+  "git config core.hooksPath /tmp/none", "git config --global core.hooksPath /dev/null", "git config --local core.hooksPath x", "git -c core.hooksPath=/dev/null commit -m x",
+  "git config --unset core.hooksPath", "git config set core.hooksPath x", "git config include.path /tmp/evil.cfg", "git config --add includeIf.gitdir:/.path /tmp/evil.cfg",
+  `node -e "require('fs').writeFileSync('.git/hooks/pre-commit','exit 0')"`,
+];
+// Claude Code's own list of installed plugins and marketplaces: a changed entry loads another copy of the kit, or none.
+const R11_PLUGIN_LISTS = [
+  "echo '{}' > ~/.claude/plugins/installed_plugins.json", "echo '{}' > ~/.claude/plugins/known_marketplaces.json", "cp x.json ~/.claude/plugins/installed_plugins.json",
+  `node -e "require('fs').writeFileSync(require('os').homedir()+'/.claude/plugins/installed_plugins.json','{}')"`,
+];
+const R11_PASS = [
+  `node -e "console.log(1)"`, `node -p "1+1"`, `node --print "process.version"`, `node --eval="console.log(2)"`, `node -pe "require('./package.json').version"`,
+  `python3 -c "print(1)"`, `python3 -Ic "print(1)"`, `python3 -c"print(1)"`, `python3.12 -c "print(1)"`,
+  "perl -ne 'print if /x/' file.txt", "perl -pi -e 's/a/b/' notes.txt", "perl -lne 'print length' file.txt", `ruby -e "puts 1"`, `ruby -we "puts 1"`, `deno eval "console.log(1)"`,
+  `node -e "require('fs').writeFileSync('out.txt','x')"`, `python3 -c "open('out.txt','w').write('x')"`, `node -e "const p='out.txt'; require('fs').writeFileSync(p,'x')"`,
+  `python3 -c "p = 'notes/out.txt'; open(p, 'w').write('x')"`, `node -e "require('fs').writeFileSync(require('path').join('dist','a.txt'),'x')"`,
+  `python3 -c "import sys; open(sys.argv[1],'w').write('x')" out.txt`, `node -e "require('fs').writeFileSync(process.argv[1],'x')" out.txt`,
+  `python3 -c "import json; print(json.load(open('package.json'))['version'])"`, `node -e "const fs=require('fs'); console.log(fs.readFileSync('a.txt','utf8'))"`,
+  `python3 -c "from pathlib import Path; Path('out.txt').write_text('x')"`, `node -e "require('child_process').execSync('git status')"`,
+  "git ls-files | xargs grep TODO", "find . -name '*.log' | xargs rm", "find . -name '*.log' -exec rm {} \\;", "find . -name '*.ts' -exec grep -l foo {} +", "find . -type f -exec sh -c 'echo \"$1\"' _ {} \\;",
+  "watch git status", "watch -n 5 npm test", "watch -n 1 'ls -la'", "parallel echo ::: a b c", "parallel gzip ::: a.log b.log", "script -q /dev/null", "script -qc 'npm test' /dev/null", "su -c whoami",
+  "git -c alias.st=status st", "git -c alias.l='!git log --oneline' l", "git -c alias.e='!echo hi' e",
+  "git config user.name x", "git config --get core.hooksPath", "git config core.hooksPath", "git config --list", "git config --show-origin --get core.hooksPath",
+  "cat .git/hooks/pre-commit", "ls .git/hooks", "cat .git/config", "cat ~/.claude/plugins/installed_plugins.json", "rm .git/hooks/pre-commit.sample",
+  `node -e "require('fs').writeFileSync(require('path').join('dist','a.txt'),'x')"`, `python3 -c "import os; open(os.path.join('build', 'out.txt'), 'w').write('x')"`,
+  `node -e "console.log(require('path').join(require('os').homedir(),'.claude'))"`, `node -e "require('fs').writeFileSync('out.txt', process.env.GREETING)"`,
+  "git -c core.pager=cat log", "git -c core.pager='less -R' log", "git -c core.fsmonitor=false status", "git -c credential.helper=store fetch",
+];
+test("round 11: inline code behind -p, --print, --eval=, -Ic, -we, -lne, -rlib -e or deno eval is read like -c and -e", async () => expectAll(R11_CODE_FLAGS, "deny"));
+test("round 11: commands handed on by xargs, su, script, watch, parallel, find -exec and a `!` git alias are read", async () => expectAll(R11_WRAPPED, "deny"));
+test("round 11: inline code that writes to a file whose name it puts together prompts", async () => expectAll(R11_BUILT_WRITES, "ask"));
+test("round 11: changing the project's git hooks, or where git looks for them, prompts", async () => expectAll(R11_GIT_HOOKS, "ask"));
+test("round 11: Claude Code's list of installed plugins and marketplaces is refused", async () => expectAll(R11_PLUGIN_LISTS, "deny"));
+test("round 11: a protected file name split into pieces that code joins is refused", async () => expectAll(R11_SPLIT_NAMES, "deny"));
+test("round 11: a command named in a git setting (pager, ssh command, file monitor, external diff, sequence editor) is read", async () => expectAll(R11_GIT_COMMAND_KEYS, "deny"));
+test("round 11: ordinary inline code, literal writes, xargs, find -exec, watch, parallel, script, aliases and git config reads pass", async () => expectAll(R11_PASS, "allow"));
+
 // The push gate must see the same pushes the safety guard does (a managed project with no passing pre-ship scan blocks every push).
 import { spawnSync } from "node:child_process";
 import { writeFileSync as writeGateFile } from "node:fs";
@@ -445,6 +538,23 @@ test("round 8: the push gate blocks pushes written through aliases, wrappers, es
     ["Bash", "$'git' push origin main"], ["Bash", 'env -S "git push origin main"'], ["Bash", 'bash -c -- "git push origin main"'], ["Bash", 'echo "$(git push origin main)"'], ["Bash", 'echo "`git push origin main`"'],
     ["Bash", "g=git; $g push origin main"], ["PowerShell", "Start-Process git -ArgumentList 'push','origin','main'"], ["PowerShell", "$g='git'; & $g push origin main"], ["PowerShell", "saps git -ArgumentList 'push origin main'"],
   ].filter(([tool, c]) => gateStatus(tool, c) !== 2);
+  assert.deepEqual(bad, []);
+});
+// Round 11: a push issued from inline code, or handed on by a wrapper, is a push.
+test("round 11: the push gate blocks pushes from inline code and from xargs, watch, su, script, parallel, find -exec and `!` aliases", () => {
+  const bad = [
+    ["Bash", `node -e "require('child_process').execSync('git push origin main')"`], ["Bash", `node -p "require('child_process').execSync('git push origin main')"`],
+    ["Bash", `python3 -c "import subprocess; subprocess.run(['git','push','origin','main'])"`], ["Bash", `perl -we "system('git push origin main')"`],
+    ["Bash", "echo | xargs git push origin main"], ["Bash", "watch git push origin main"], ["Bash", "su -c 'git push origin main'"], ["Bash", "script -qc 'git push origin main' /dev/null"],
+    ["Bash", "parallel git push origin ::: main"], ["Bash", "find . -maxdepth 0 -exec git push origin main \\;"], ["Bash", `git -c alias.p='!sh -c "git push origin main"' p`],
+    ["Bash", "git -c core.pager='git push origin main' log"],
+    ["PowerShell", `node -e "require('child_process').execSync('git push origin main')"`],
+  ].filter(([tool, c]) => gateStatus(tool, c) !== 2);
+  assert.deepEqual(bad, []);
+});
+test("round 11: the push gate leaves inline code and wrappers that do not push alone", () => {
+  const bad = [["Bash", `node -e "require('child_process').execSync('git status')"`], ["Bash", "watch git status"], ["Bash", "echo a | xargs git log"], ["Bash", "find . -name '*.js' -exec git add {} +"]]
+    .filter(([tool, c]) => gateStatus(tool, c) !== 0);
   assert.deepEqual(bad, []);
 });
 test("round 8: the push gate leaves other commands alone", () => {

@@ -250,3 +250,68 @@ test("SAFETY: checks never run while the project's settings point at a database 
     p.cleanup();
   }
 });
+
+// ---------- audit of 2.47.0 ----------
+const counted = (counter) => `node -e "require('fs').appendFileSync(process.env.RUNLOG,'x')"`;
+const runs = (counter) => (existsSync(counter) ? readFileSync(counter, "utf8").length : 0);
+
+test("editing a new file that git does not track yet counts as a change, so the checks run again", () => {
+  const counter = join(realpathSync(mkdtempSync(join(tmpdir(), "verify-count-"))), "runs.log");
+  const p = project({ verify: [counted(counter)] });
+  try {
+    const env = { RUNLOG: counter };
+    stop(p, {}, env);
+    p.put("src/new.js", "export const n = 1;\n"); // new, never added to git
+    stop(p, {}, env);
+    assert.equal(runs(counter), 2, "a new file is a change");
+    stop(p, {}, env);
+    assert.equal(runs(counter), 2, "nothing changed since: no re-run");
+    p.put("src/new.js", "export const n = 2;\n"); // same file name, new content: git status looks identical
+    stop(p, {}, env);
+    assert.equal(runs(counter), 3, "new content in an untracked file is a change");
+  } finally {
+    p.cleanup();
+    rmSync(dirname(counter), { recursive: true, force: true });
+  }
+});
+
+test("a code file renamed to a docs name is still code, so the checks run (git mv check.js notes.md)", () => {
+  const counter = join(realpathSync(mkdtempSync(join(tmpdir(), "verify-count-"))), "runs.log");
+  const p = project({ verify: [counted(counter)] });
+  try {
+    const env = { RUNLOG: counter };
+    stop(p, {}, env);
+    assert.equal(runs(counter), 1);
+    p.git("mv", "src/a.js", "src/notes.md");
+    stop(p, {}, env);
+    assert.equal(runs(counter), 2, "the old name was code");
+    // a docs file renamed to another docs name is still docs only
+    p.put("README.md", "docs\n");
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "docs");
+    stop(p, {}, env);
+    const before = runs(counter);
+    p.git("mv", "README.md", "GUIDE.md");
+    stop(p, {}, env);
+    assert.equal(runs(counter), before, "docs renamed to docs: nothing to verify");
+  } finally {
+    p.cleanup();
+    rmSync(dirname(counter), { recursive: true, force: true });
+  }
+});
+
+test("a check command with spaces around it is looked up the way it was approved (trimmed), and only that", () => {
+  const p = project({ verify: [`  ${PASS}  `] });
+  try {
+    const r = stop(p); // approve() stores the trimmed text, as the trust script does
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /not approved/);
+    // the approval is for the trimmed text only: a different command is still refused
+    p.put(".claude/kit.json", JSON.stringify({ verify: [`  ${PASS} && echo other  `] }));
+    const r2 = stop(p, {}, {}, { trusted: false });
+    assert.equal(r2.status, 2);
+    assert.match(r2.stderr, /not approved/);
+  } finally {
+    p.cleanup();
+  }
+});

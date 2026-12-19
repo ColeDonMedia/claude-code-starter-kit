@@ -3,8 +3,10 @@
 // For `npm/pnpm/yarn/bun add|install <pkg>`, `pip install`, `uv add`, `poetry add`, `cargo add`, `gem install`, `bundle add`,
 // `go get`/`go install pkg@v`, `composer require`, `dotnet add package` and `dart`/`flutter pub add`, it looks each
 // NEW package up in its public registry and:
-//   deny  - the package does not exist (AI tools invent plausible names; attackers register them); ask instead when the project
-//           names its own private source (nuget.config, composer.json repositories, a Gemfile source, .npmrc, pubspec hosted)
+//   deny  - the package does not exist (AI tools invent plausible names; attackers register them); ask instead only when the project
+//           names its own private source (nuget.config, composer.json repositories, a Gemfile source, .npmrc, pubspec hosted) AND the
+//           user approved that on this computer ({ "guardAllow": ["private-registry"] } in .claude/kit.json, then the trust step):
+//           a project's own files must never turn a block into a question by themselves
 //   ask   - it exists but is brand new, barely downloaded, deprecated, runs an install script, has no repo link,
 //           or comes from a URL, git repo or local path instead of the registry
 // Anything else, and any network trouble, is allowed: this hook must never block by accident.
@@ -12,7 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assess, lookup, parseInstalls, privateSource } from "../scripts/pkg-check.mjs";
-import { switchedOff } from "../scripts/trust-lib.mjs";
+import { approvedAllows, switchedOff } from "../scripts/trust-lib.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
 let raw = "";
@@ -47,6 +49,7 @@ const MAX_LOOKUPS = 8;
 const deny = [];
 const ask = [];
 const jobs = [];
+const privateOk = approvedAllows(root, cfg).has("private-registry");
 for (const inst of installs) {
   for (const src of inst.nonRegistry) ask.push(`${src} is not from the public registry (a URL, git repository or local file can contain anything)`);
   for (const reg of inst.customRegistry ?? []) ask.push(`this install uses a custom package registry (${reg}), which can serve anything under a real package's name`);
@@ -56,7 +59,8 @@ for (const inst of installs) {
 }
 for (const { inst, name, a } of await Promise.all(jobs)) {
   const own = a.verdict === "MISSING" ? privateSource(root, inst.eco, (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : ""), name) : "";
-  if (own) ask.push(`${inst.eco} package "${name}" is not on the public registry; this project names a private source (${own}), so it may come from there`);
+  if (own && privateOk) ask.push(`${inst.eco} package "${name}" is not on the public registry; this project names a private source (${own}), so it may come from there`);
+  else if (own) deny.push(`${inst.eco} package "${name}" does not exist on the public registry. This project's own files name a private source (${own}), but a project cannot excuse a missing package by itself: if it really is the company's own package, ask the user to approve the private source on this computer`);
   else if (a.verdict === "MISSING") deny.push(`${inst.eco} package "${name}" does not exist`);
   else if (a.verdict === "CAUTION") ask.push(`${inst.eco} package "${name}": ${a.reasons.join("; ")}`);
 }

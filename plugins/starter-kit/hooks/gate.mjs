@@ -42,8 +42,8 @@ export function pipeline(mode, input) {
   const ti = input?.tool_input ?? {};
   const tool = input?.tool_name;
   const isShell = isShellTool(tool, ti);
-  const isEdit = ["Edit", "Write", "MultiEdit"].includes(tool) || (!tool && typeof ti.file_path === "string" && typeof ti.command !== "string");
-  const isAgent = tool === "Agent" || tool === "Task";
+  const isEdit = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(tool) || (!tool && typeof ti.file_path === "string" && typeof ti.command !== "string");
+  const isAgent = tool === "Agent" || tool === "Task" || tool === "SendMessage"; // a message wakes a finished agent (the round cap)
   const isOutside = tool === "WebFetch" || tool === "WebSearch" || /^mcp__/.test(String(tool ?? "")); // content written by strangers
   // Snapshots come before the safety guard (2.29.10): the guard words its question from what was really saved.
   if (mode === "pre") return ["flight-recorder", ...(isShell ? ["snapshot-guard", "safety-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"] : isEdit ? ["file-guard", "plan-gate"] : isAgent ? ["agent-route"] : tool === "WebFetch" ? ["fetch-guard"] : [])];

@@ -39,7 +39,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|Skill|Agent|Task",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|Agent|Task|SendMessage",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.mjs\" pre", "timeout": 120 }
         ]
@@ -65,7 +65,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|Skill|Agent|Task",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|Agent|Task",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.mjs\" post", "timeout": 120 }
         ]
@@ -79,7 +79,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|Skill|Agent|Task",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|Agent|Task",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.mjs\" postfail", "timeout": 20 }
         ]

@@ -316,7 +316,9 @@ try {
   const m = maintenanceStatus(root);
   if (m.overdue) {
     parts.push(
-      m.days === null
+      m.unreadable
+        ? `Routine maintenance is due: the date ${m.last} (${m.since}) is not a real day. Offer to run /starter-kit:maintain (updates, security, backups, errors) and fix the date (YYYY-MM-DD).`
+        : m.days === null
         ? "This app is launched but no maintenance or launch date is recorded. Offer to run /starter-kit:maintain (updates, security, backups, errors)."
         : `Routine maintenance is overdue: ${m.days} days since ${m.since}. Offer to run /starter-kit:maintain (updates, security, backups, errors).`,
     );

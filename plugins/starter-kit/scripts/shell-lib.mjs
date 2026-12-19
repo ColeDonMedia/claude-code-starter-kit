@@ -304,6 +304,212 @@ export function encodedScript(args) {
   return text.trim() ? text : null;
 }
 
+// 'a'+'b' and `a`+`b` are one string once the interpreter has run it
+export function joinConcat(s) {
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/(["'`])\s*\+\s*(["'`])/g, "");
+  } while (s !== prev);
+  return s;
+}
+
+// A word written so that Bash reads it back as that same one word. `~`, `$NAME` and `{}` stay bare, so the reading that
+// follows still sees the home folder, a variable or find's file name for what it is.
+const BARE = /^[\w@%+=:,./~${}*?[\]-]+$/;
+export const quoteWord = (w) => (w !== "" && BARE.test(w) ? w : `'${String(w).replace(/'/g, "'\\''")}'`);
+
+// Interpreters that take code on their own command line.
+export const CODE_RUNNER = /^(?:node|nodejs|bun|deno|perl|ruby|php|py|python[\d.]*|pypy[\d.]*)$/;
+// The code an interpreter is handed on its command line, with the words after it, or null: `node -e/-p/-pe/--eval/--print`
+// (and `--eval=...`), `python -c` (also behind other one-letter switches, `-Ic`, `-uc`, and joined to its code, `-c"..."`),
+// `perl/ruby -e` (also `-we`, `-lne`, after `-r<lib>`, `-I<dir>` or `-M<module>`), `php -r/-R/-B/-E` and `deno eval`. Before
+// 2.48.0 only -c, -e, -r, -E and --eval were read, so `node -p` and `python3 -Ic` ran unseen.
+export function inlineCode(cmd, args) {
+  if (!CODE_RUNNER.test(cmd)) return null;
+  const from = (k, joined) => {
+    const words = joined ? [joined, ...args.slice(k + 1)] : args.slice(k + 1);
+    return words.length ? words.join(" ") : null;
+  };
+  let found = null;
+  if (/^(node|nodejs|bun)$/.test(cmd)) {
+    for (let k = 0; k < args.length && found === null; k++) {
+      const eq = args[k].match(/^--(?:eval|print)=([\s\S]*)$/);
+      if (eq) found = from(k, eq[1]);
+      else if (/^(?:-(?:e|p|pe|ep)|--(?:eval|print))$/.test(args[k])) found = from(k);
+    }
+  } else if (cmd === "deno") {
+    const k = args.indexOf("eval");
+    if (k >= 0 && args.slice(0, k).every((a) => a.startsWith("-"))) {
+      let j = k + 1;
+      while (j < args.length && args[j].startsWith("-")) j += /^--(ext|config|import-map|location|env-file)$/.test(args[j]) ? 2 : 1;
+      found = from(j - 1);
+    }
+  } else if (/^(py|python[\d.]*|pypy[\d.]*)$/.test(cmd)) {
+    for (let k = 0; k < args.length && found === null; k++) {
+      const m = args[k].match(/^-[bBdEhiIOPqsSuvVxR]*c([\s\S]*)$/);
+      if (m) found = from(k, m[1]);
+    }
+  } else if (cmd === "perl" || cmd === "ruby") {
+    for (let k = 0; k < args.length && found === null; k++) {
+      const a = args[k];
+      if (a === "--" || !a.startsWith("-")) break; // the script's name: what follows is the script's own
+      if (/^-[rIMm]/.test(a)) {
+        if (a.length === 2) k++;
+        continue;
+      }
+      const m = a.match(/^-[a-zA-Z0-9]*?[eE]([\s\S]*)$/);
+      if (m) found = from(k, m[1]);
+    }
+  } else if (cmd === "php") {
+    for (let k = 0; k < args.length && found === null; k++) if (/^-[rRBE]$/.test(args[k])) found = from(k);
+  }
+  // the switches read before the audit, for every interpreter, so nothing read then is missed now
+  if (found === null) {
+    const k = args.findIndex((a) => /^(-c|-e|-r|-E|--eval)$/.test(a));
+    if (k >= 0 && args[k + 1]) found = from(k);
+  }
+  return found;
+}
+
+// The commands inline code runs: `system` with "rm -rf /", `execSync` with 'git push', the list forms `run` with ['git', 'push'] and
+// `execFileSync` with 'rm', ['-rf', '/'], and, in Perl, Ruby and PHP, backticks, `qx(...)` and `%x(...)`. Each comes back as one
+// command line. Printing the text "rm -rf /" is not running it, so only these are read.
+const PERLISH = /^(perl|ruby|php)$/;
+export function execStrings(code, cmd = "") {
+  const text = joinConcat(String(code));
+  const out = [];
+  for (const m of text.matchAll(/(?:system|popen|exec\w*|spawn\w*|run|call|check_output|check_call|getoutput|getstatusoutput|Popen|shell_exec|passthru)\(\s*((?:\[?\s*(["'])(?:(?!\2).)*\2\s*,?\s*\]?\s*,?\s*)+)/g)) {
+    const words = [...m[1].matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((x) => x[2]);
+    if (words.length) out.push(words.join(" "));
+  }
+  if (PERLISH.test(cmd)) {
+    for (const m of text.matchAll(/`([^`]+)`/g)) out.push(m[1]);
+    for (const m of text.matchAll(/(?:\bqx|%x)\s*(?:\(([^)]*)\)|\{([^}]*)\}|\[([^\]]*)\]|<([^>]*)>|([!|/#'"~^])([\s\S]*?)\5)/g)) out.push(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[6]);
+  }
+  return out.filter((s) => s && s.trim());
+}
+
+// Commands another command runs for it, each as one command line in Bash's way of writing. Before 2.48.0 none of
+// these was read, so `watch rm -rf /`, `su -c 'rm -rf /'` and `git -c alias.x='!rm -rf /' x` ran unseen.
+//   xargs CMD ARGS, find -exec/-execdir/-ok/-okdir CMD ARGS ; (or +), watch [-x] CMD, su -c 'CMD', script -c 'CMD' (and
+//   macOS's `script FILE CMD`), parallel CMD ::: INPUTS (each input put in for {}, or after the command), and a git alias
+//   that starts with `!`.
+// xargs, find -exec and `watch -x` run the command themselves, word by word; the others hand one line to a shell.
+const XARGS_VALUE = /^-[0oprtx]*[adEILnPs]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$/;
+const PARALLEL_VALUE = /^-[jSadEINnLPsC]$|^--(jobs|sshlogin|arg-file|delimiter|eof|max-args|max-replace-args|max-lines|max-procs|max-chars|colsep|tmpdir|joblog|results|delay|timeout|retries|env|workdir|wd|basefile|bf|return|transferfile|tf|sshloginfile|slf|load|memfree|nice|tagstring|rpl|halt)$/;
+const PARALLEL_SEP = /^::::?\+?$/;
+// {} and the other places parallel puts an input: {.} {/} {//} {/.} {#} {%} {1} {2.}
+const PARALLEL_SLOT = /\{\d*(?:\.|\/\/?|\/\.)?\}|\{[#%]\}/;
+const argv = (words) => words.map(quoteWord).join(" ");
+export function handedOn(cmd, args) {
+  if (cmd === "xargs") {
+    let i = 0;
+    while (i < args.length && args[i].startsWith("-")) {
+      if (args[i] === "--") {
+        i++;
+        break;
+      }
+      i += XARGS_VALUE.test(args[i]) ? 2 : 1;
+    }
+    return i < args.length ? [argv(args.slice(i))] : [];
+  }
+  if (cmd === "find") {
+    const out = [];
+    for (let k = 0; k < args.length; k++) {
+      if (!/^-(exec|execdir|ok|okdir)$/.test(args[k])) continue;
+      const words = [];
+      let j = k + 1;
+      while (j < args.length && ![";", "\\;", "+"].includes(args[j])) words.push(args[j++]);
+      k = j;
+      if (!words.length) continue;
+      // `-exec rm -rf {} +` deletes what find picks: the safety guard's own find check reads that one
+      if (/^(rm|shred|unlink)$/.test(basename(words[0].replace(/\\/g, "/"))) && words.slice(1).every((w) => w.startsWith("-") || w === "{}")) continue;
+      out.push(argv(words));
+    }
+    return out;
+  }
+  if (cmd === "su" || cmd === "runuser") {
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k];
+      if (/^--(command|session-command)$/.test(a)) return args[k + 1] ? [args[k + 1]] : [];
+      const eq = a.match(/^--(?:command|session-command)=([\s\S]*)$/);
+      if (eq) return eq[1] ? [eq[1]] : [];
+      const m = a.match(/^-[lmpfP]*c([\s\S]*)$/);
+      if (m) return m[1] ? [m[1]] : args[k + 1] ? [args[k + 1]] : [];
+      if (/^-[sgGwu]$|^--(shell|group|supp-group|whitelist-environment|user)$/.test(a)) k++;
+    }
+    return [];
+  }
+  if (cmd === "script") {
+    const plain = [];
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k];
+      if (a === "--command") return args[k + 1] ? [args[k + 1]] : [];
+      if (a.startsWith("--command=")) return a.length > 10 ? [a.slice(10)] : [];
+      const m = a.match(/^-[aefqhVkrF]*c([\s\S]*)$/);
+      if (m) return m[1] ? [m[1]] : args[k + 1] ? [args[k + 1]] : [];
+      if (/^-[EIOBTmo]$|^--(echo|log-in|log-out|log-io|log-timing|logging-format|output-limit)$/.test(a)) k++;
+      else if (a === "--") {
+        plain.push(...args.slice(k + 1));
+        break;
+      } else if (!a.startsWith("-")) plain.push(a);
+    }
+    return plain.length > 1 ? [argv(plain.slice(1))] : []; // `script [file [command ...]]` (macOS)
+  }
+  if (cmd === "watch") {
+    let i = 0;
+    let exec = false;
+    while (i < args.length && args[i].startsWith("-")) {
+      const a = args[i];
+      if (a === "--") {
+        i++;
+        break;
+      }
+      if (a === "--exec" || /^-[bcCdegprtwx]*x[bcCdegprtwx]*$/.test(a)) exec = true;
+      i += /^-[bcCdegprtwx]*[nq]$|^--(interval|equexit)$/.test(a) ? 2 : 1;
+    }
+    const words = args.slice(i);
+    if (!words.length) return [];
+    return [exec ? argv(words) : words.join(" ")];
+  }
+  if (cmd === "parallel") {
+    let i = 0;
+    let quote = false;
+    while (i < args.length && args[i].startsWith("-") && !PARALLEL_SEP.test(args[i])) {
+      const a = args[i];
+      if (a === "--") {
+        i++;
+        break;
+      }
+      if (a === "-q" || a === "--quote") quote = true;
+      i += PARALLEL_VALUE.test(a) ? 2 : 1;
+    }
+    let sep = args.findIndex((a, k) => k >= i && PARALLEL_SEP.test(a));
+    if (sep < 0) sep = args.length;
+    const template = args.slice(i, sep);
+    const line = quote ? argv(template) : template.join(" ");
+    const inputs = [];
+    let group = null;
+    for (const a of args.slice(sep)) {
+      if (PARALLEL_SEP.test(a)) group = a.startsWith("::::") ? "files" : "list";
+      else if (group === "list") inputs.push(a);
+    }
+    if (!inputs.length) return line ? [line] : []; // the inputs come from elsewhere: the command as written
+    const every = new RegExp(PARALLEL_SLOT.source, "g");
+    return inputs.slice(0, 20).map((x) => (!line ? x : PARALLEL_SLOT.test(line) ? line.replace(every, quoteWord(x)) : `${line} ${quoteWord(x)}`));
+  }
+  if (cmd === "git") {
+    const { shell, config } = gitSubcommand(args);
+    const out = shell ? [shell] : [];
+    for (const [key, value] of Object.entries(config)) if (GIT_COMMAND_KEY.test(key) && value.trim()) out.push(value.replace(/^!/, ""));
+    return out;
+  }
+  return [];
+}
+// git settings whose value is a command git runs: `git -c core.pager='rm -rf /' log` runs rm (2.48.0).
+const GIT_COMMAND_KEY = /^(core\.(pager|editor|sshcommand|fsmonitor|askpass)|sequence\.editor|pager\..+|diff\.external|diff\..+\.(textconv|command)|(diff|merge)tool\..+\.cmd|merge\..+\.driver|filter\..+\.(clean|smudge|process)|gpg(\..+)?\.program|credential(\..+)?\.helper|uploadpack\.packobjectshook|sendemail\.(smtpserver|tocmd|cccmd)|interactive\.difffilter)$/;
+
 // Every command in a command line, including those inside `bash -c "..."`, `powershell -Command ...` (or base64-encoded),
 // `cmd /c`, `eval` and `Invoke-Expression`, each as { cmd, args }. Three levels deep at most.
 export function commandsIn(text, ps = false, depth = 0) {
@@ -324,6 +530,10 @@ export function commandsIn(text, ps = false, depth = 0) {
       if (script) out.push(...commandsIn(script, false, depth + 1));
     } else if (cmd === "eval" && args.length) out.push(...commandsIn(args.join(" "), ps, depth + 1));
     else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) out.push(...commandsIn(args.filter((a) => !/^-command$/i.test(a)).join(" "), true, depth + 1));
+    // what it hands on (`xargs git push`, `watch ...`, a `!` git alias) and what its inline code runs (`node -e` code calling execSync with 'git push')
+    for (const t of handedOn(cmd, args)) out.push(...commandsIn(t, false, depth + 1));
+    const code = inlineCode(cmd, args);
+    if (code) for (const s of execStrings(code, cmd)) out.push(...commandsIn(s, false, depth + 1));
   }
   return out;
 }
@@ -353,19 +563,25 @@ export function gitSubcommand(args, depth = 0) {
   }
   let sub = args[i] ?? "";
   let rest = args.slice(i + 1);
+  // `shell`: the whole command line a `!` alias hands to the shell, with the words after it, so it can be read like any other
+  // (before 2.48.0 only its first command was, and `!rm -rf /` or `!sh -c "git push"` ran unseen).
+  let shell = null;
   const alias = config[`alias.${sub.toLowerCase()}`];
   if (alias !== undefined && depth < 3) {
     // an alias that starts with `!` runs a shell command (`!git push`); otherwise it is git's own subcommand and options
     const words = parse(alias.replace(/^!/, ""))[0]?.tokens ?? [];
     const w = commandWord(words);
     const inner = alias.startsWith("!") ? (w.cmd === "git" ? gitSubcommand(w.args, depth + 1) : { sub: `!${w.cmd}`, rest: w.args }) : gitSubcommand(words, depth + 1);
+    const tail = rest.length ? ` ${argv(rest)}` : "";
+    if (alias.startsWith("!")) shell = `${alias.slice(1)}${tail}`;
+    else if (inner.shell) shell = `${inner.shell}${tail}`;
     sub = inner.sub;
     rest = [...inner.rest, ...rest];
     Object.assign(config, inner.config);
     dirs.push(...(inner.dirs ?? []));
     if (inner.elsewhere) elsewhere = true;
   }
-  return { sub, rest, config, dirs, elsewhere };
+  return { sub, rest, config, dirs, elsewhere, shell };
 }
 
 // What a git command could destroy on this computer, read ONCE for the safety guard (which asks) and the snapshot hook (which

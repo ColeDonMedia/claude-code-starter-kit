@@ -72,6 +72,23 @@ test("ship-mark reuses the stop hook's own record from the data folder", () => {
   assert.match(r.stdout, /RECORDED/);
 });
 
+test("ship-mark refuses new files git does not track (the scan saw code the commit lacks); ignored files and spaced commands pass", () => {
+  const spaced = `  ${FAILING} `;
+  const p = project({ ".claude/kit.json": JSON.stringify({ verify: [spaced] }), ".gitignore": "scratch.log\n" });
+  g(p.dir, "add", "-A");
+  g(p.dir, "commit", "-q", "-m", "kit");
+  trustEntries(p.dir, entriesOf({ verify: [spaced] }));
+  mkdirSync(dirname(projectStateFile(p.dir, "last-verified")), { recursive: true });
+  writeFileSync(projectStateFile(p.dir, "last-verified"), JSON.stringify({ fingerprint: fingerprintOf(p.dir), ok: true }));
+  p.put("scratch.log", "ignored by .gitignore\n");
+  const ok = shipMark(p.dir);
+  assert.equal(ok.status, 0, ok.stdout);
+  p.put("src/new-feature.js", "export const b = 2;\n");
+  const r = shipMark(p.dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /NOT RECORDED: .*not saved in git.*src\/new-feature\.js/);
+});
+
 test("verify-gate ignores and removes a project-local .claude/last-verified", () => {
   const p = project({ ".claude/kit.json": JSON.stringify({ verify: [FAILING] }) });
   g(p.dir, "add", "-A");

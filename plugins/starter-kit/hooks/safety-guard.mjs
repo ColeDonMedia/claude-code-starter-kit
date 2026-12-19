@@ -13,7 +13,10 @@
 // Rule ids: rm-root, rm-wide, force-push-protected, force-push, push-delete, reset-hard,
 //           clean, discard-changes, branch-D, stash-drop, rewrite-history, disk-write, chmod-root, fork-bomb,
 //           sql-drop, db-reset, pipe-to-shell, secret-read, rm-code, rm-outside, branch-reset, worktree-force
-// Never allowable: trust-store, trust-commands, kit-files, plan-marker, ship-marker (they protect the approvals and the kit itself).
+// Never allowable: trust-store, trust-commands, kit-files, plan-marker, ship-marker (they protect the approvals and the kit itself),
+//           and since 2.48.0 plugin-list (Claude Code's list of installed plugins), git-hooks (the project's git hooks, which hold
+//           the every-commit secret scan) and write-unknown (inline code writing to a file under the home folder it names in pieces).
+// The guard reads patterns, not programs: code that builds a name at run time in a way it does not know still gets through.
 // rm-outside: a recursive delete outside the project (temp folders and tool caches pass), since 2.25.0.
 // rm-code: a recursive delete (rm -r, Remove-Item -Recurse, rd /s, find -delete, rmSync/rmtree in inline code) of a folder or
 // file that holds code asks first; so do moving code out of the project and overwriting an existing code file (`>`,
@@ -28,7 +31,7 @@ import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODE_EXT, codeFilesAt, isCodeFile, REBUILDABLE } from "../scripts/delete-lib.mjs";
 import { entriesOf, switchedOff, approvedAllows, readReceipt, within } from "../scripts/trust-lib.mjs";
-import { commandWord, gitRisk, gitSubcommand, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
+import { CODE_RUNNER, commandWord, execStrings, gitRisk, gitSubcommand, handedOn, inlineCode, joinConcat, nativePath, parse as parseShell, shellScript, SHELLS } from "../scripts/shell-lib.mjs";
 import { isSecretFile } from "../scripts/secret-files.mjs";
 import { projectRoot } from "../scripts/project-root.mjs";
 
@@ -640,8 +643,39 @@ function readsSecret(cmd, args) {
 // reads another commit (`moves`, 2.30.0) can replace one.
 let cleansIgnored = false;
 let movesCommit = false;
+// 2.48.0: the project's git hooks run on every commit and push, the kit's own pre-commit check among them. Changing one, or
+// pointing git at other hooks (core.hooksPath) or another config file (include.path), can switch that check off or run
+// anything at the next commit. Reading them is fine.
+const GIT_HOOKS_WHY = "changes the project's git hooks, or where git looks for them; they run at every commit and push, the kit's own commit check among them";
+const GIT_HOOK_KEY = /^(core\.hookspath|include\.path|includeif\..+\.path)$/i;
+const GIT_HOOK_SECTION = /^(core|include|includeif\..+)$/i;
+const GIT_HOOK_PATH = /(?:^|[\\/])\.git[\\/]+(?:hooks(?:[\\/]+(?![^\\/]*\.sample$)[^\\/]+)?[\\/]*|config)$/i;
+const GIT_HOOK_TEXT = /\.git[\\/]+(?:hooks\b(?![\\/][^\\/'"`\s]*\.sample\b)|config\b)/i;
+NEVER_ALLOWED.add("git-hooks");
+// `git config` that sets, adds, unsets or edits a hooks key (`git config core.hooksPath x`, `git config set ...`,
+// `--unset`, `--add includeIf...path`, `--edit`), never one that only reads it (`--get`, `--list`, the key alone).
+function gitConfigChangesHooks(rest) {
+  const flags = [];
+  const plain = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (/^(-f|--file|--blob|--type|--default|--comment|--value|--url)$/.test(rest[i])) i++;
+    else if (rest[i].startsWith("-")) flags.push(rest[i]);
+    else plain.push(rest[i]);
+  }
+  if (flags.some((f) => /^(-e|--edit)$/.test(f)) || plain[0] === "edit") return true;
+  const has = (re) => flags.some((f) => re.test(f));
+  let words = plain;
+  if (/^(set|unset|rename-section|remove-section)$/.test(plain[0])) words = plain.slice(1);
+  else if (/^(get|list|get-color|get-colorbool)$/.test(plain[0])) return false;
+  else if (!has(/^--(unset|unset-all|add|replace-all|rename-section|remove-section)$/)) {
+    if (has(/^(--get|--get-all|--get-regexp|--get-urlmatch|-l|--list|--get-color|--get-colorbool)$/) || plain.length < 2) return false;
+  }
+  const key = words[0] ?? "";
+  return GIT_HOOK_KEY.test(key) || ((/^(rename-section|remove-section)$/.test(plain[0]) || has(/^--(rename|remove)-section$/)) && GIT_HOOK_SECTION.test(key));
+}
 function checkGit(args) {
-  const { sub, rest } = gitSubcommand(args);
+  const { sub, rest, config } = gitSubcommand(args);
+  if (Object.keys(config).some((k) => GIT_HOOK_KEY.test(k)) || (sub === "config" && gitConfigChangesHooks(rest))) add("ask", "git-hooks", GIT_HOOKS_WHY);
   const flags = rest.filter((a) => a.startsWith("-"));
   const plain = rest.filter((a) => !a.startsWith("-"));
   const hasShort = (ch) => flags.some((f) => /^-[a-zA-Z]+$/.test(f) && f.includes(ch));
@@ -678,7 +712,64 @@ const TRUST_ANY_ARG = new Set([
   "remove-item", "ri", "set-content", "sc", "add-content", "ac", "out-file", "clear-content", "clc", "new-item", "ni", "rename-item", "rni", "move-item", "mi",
 ]);
 const TRUST_DEST = new Set(["cp", "copy", "copy-item", "cpi", "install", "rsync", "scp", "xcopy", "robocopy"]);
-const CODE_WRITES = /writeFile|appendFile|createWriteStream|copyFile|rename|unlink|rmSync|\brm\s*\(|truncate|open\s*\([^)]*,\s*["'][wax+]|os\.remove|os\.unlink|shutil\.(copy|move)|\.write_text|\.write_bytes|\.unlink\(|File\.(Write|Append|Delete|Copy|Move)|File\]::\s*(Write|Append|Delete|Copy|Move|Replace|Create|Open)|Set-Content|Out-File|Add-Content|Remove-Item/i;
+// 2.48.0 added Deno's writeTextFile, Bun.write, PHP's file_put_contents/fwrite, Perl's open(F, ">", ...), links and Ruby's FileUtils.
+const CODE_WRITES = /writeFile|writeTextFile|appendFile|createWriteStream|copyFile|rename|unlink|rmSync|\brm\s*\(|truncate|open\s*\((?:[^()]|\([^()]*\))*,\s*["'](?:[wax+]|>|\+<)|os\.remove|os\.unlink|shutil\.(copy|move)|\.write_text|\.write_bytes|\.unlink\(|File\.(Write|Append|Delete|Copy|Move)|File\]::\s*(Write|Append|Delete|Copy|Move|Replace|Create|Open)|Set-Content|Out-File|Add-Content|Remove-Item|Bun\.write|file_put_contents|\bfwrite|\bfputs|symlink|IO\.(write|binwrite)|FileUtils\.(cp|mv|ln|touch|install|copy|move)/i;
+// Pieces of a path that code joins are that path, so the protected names above still match: `path.join(x, '.claude', 'settings.json')`,
+// `['.claude', 'settings.json'].join('/')`, pathlib's `Path('.claude') / 'settings.json'`, Ruby's File.join and PHP's and Perl's
+// `'.claude' . '/settings.json'` (2.48.0; until then only `'a' + 'b'` was put together). A name computed some other way can't be read.
+// Each string literal becomes one placeholder first (\u0001n\u0002), so no rule can read the end of one string and the start of the
+// next as a string of their own.
+const STR = "\\u0001(\\d+)\\u0002";
+function joinPaths(code) {
+  const vals = [];
+  const lit = (v) => `\u0001${vals.push(v) - 1}\u0002`;
+  let s = code.replace(/(["'])((?:\\.|(?!\1)[^\\\n])*)\1/g, (m, q, v) => lit(v));
+  const rules = [
+    [new RegExp(`\\b(?:Pure)?(?:Posix|Windows)?Path\\s*\\(\\s*${STR}\\s*\\)`, "g"), (m, a) => lit(vals[a])],
+    [new RegExp(`${STR}\\s*([/.])\\s*${STR}`, "g"), (m, a, op, b) => lit(op === "/" ? `${vals[a]}/${vals[b]}` : vals[a] + vals[b])],
+    [new RegExp(`\\[\\s*(${STR}(?:\\s*,\\s*${STR})*)\\s*,?\\s*\\]\\s*\\.\\s*join\\s*\\(\\s*${STR}\\s*\\)`, "g"), (m, list, ...rest) => lit([...list.matchAll(new RegExp(STR, "g"))].map((x) => vals[x[1]]).join(vals[rest[2]]))],
+  ];
+  for (let round = 0; round < 8; round++) {
+    const before = s;
+    for (const [re, fn] of rules) s = s.replace(re, fn);
+    s = foldJoinCalls(s, vals, lit);
+    if (s === before) break;
+  }
+  return s.replace(new RegExp(STR, "g"), (m, n) => (vals[n].includes("'") ? `"${vals[n]}"` : `'${vals[n]}'`));
+}
+// Inside join(...), resolve(...) and joinpath(...), two path pieces side by side become one: join(home(), 'a', 'b') -> join(home(), 'a/b')
+function foldJoinCalls(s, vals, lit) {
+  // (String match, not the RegExp exec method: vet-scan.test.mjs checks this file calls nothing named exec.)
+  const call = /\b(?:join|resolve|joinpath)\s*\(/;
+  const pair = new RegExp(`${STR}\\s*,\\s*${STR}`);
+  let out = "";
+  let last = 0;
+  let pos = 0;
+  for (let m; (m = s.slice(pos).match(call)); ) {
+    const start = pos + m.index + m[0].length;
+    let depth = 1;
+    let i = start;
+    for (; i < s.length && depth; i++) depth += s[i] === "(" ? 1 : s[i] === ")" ? -1 : 0;
+    if (depth) break;
+    let inner = s.slice(start, i - 1);
+    for (let p; (p = inner.match(pair)); ) inner = inner.slice(0, p.index) + lit(`${vals[p[1]]}/${vals[p[2]]}`) + inner.slice(p.index + p[0].length);
+    out += s.slice(last, start) + inner;
+    last = i - 1;
+    pos = i;
+  }
+  return out + s.slice(last);
+}
+// A file name code builds from the home folder (`os.homedir()`, `expanduser`, `Path.home()`, `Dir.home`, $HOME and the like read
+// from the environment) can't be compared with the protected names when its pieces are computed, so a write in that code asks.
+const HOME_VARS = "(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH|XDG_\\w+|CLAUDE_\\w+)";
+const HOME_SOURCE = new RegExp(
+  [
+    "\\bhomedir\\s*\\(", "expanduser\\s*\\(", "\\bPath\\.home\\s*\\(", "\\bDir\\.home\\b",
+    `\\b(?:process\\.env|Bun\\.env)\\s*(?:\\.\\s*|\\[\\s*["'])${HOME_VARS}\\b`, `\\$ENV\\s*\\{\\s*["']?${HOME_VARS}`,
+    `(?:getenv|Deno\\.env\\.get|os\\.environ\\.get|ENV\\.fetch)\\s*\\(\\s*["']${HOME_VARS}`, `(?:os\\.environ|\\bENV|\\$_SERVER|\\$_ENV)\\s*\\[\\s*["']${HOME_VARS}`,
+  ].join("|"),
+);
+NEVER_ALLOWED.add("write-unknown");
 
 // The same protection for the kit's own files (2.25.0): the installed plugin (a changed guard is a guard switched off), the
 // plan-check markers (deleting one switches the plan check off for that project) and the pre-ship pass marker (only
@@ -693,26 +784,18 @@ const PROTECTED = [
   { re: /plugins[\\/]data[\\/]starter-kit/i, id: "kit-data", why: "the kit's data folder holds its approvals, markers and logs; only the kit's own scripts write there" },
   { re: /\.claude[\\/]last-(verified|docs-check)/i, id: "kit-state", why: "these stamps are written by the kit's own scripts after the check they stand for has run" },
   { re: /\.claude[\\/]settings(\.local)?\.json/i, id: "kit-settings", why: "the settings file switches hooks and permissions on and off; change it with /config or the setup command, which ask" },
+  // 2.48.0: Claude Code's own list of installed plugins and marketplaces. A changed entry loads another copy of the kit, or none.
+  { re: /\.claude[\\/]plugins[\\/](installed_plugins|known_marketplaces)\.json/i, id: "plugin-list", why: "Claude Code's list of installed plugins and marketplaces decides which copy of the kit runs; change it with `claude plugin`, which asks" },
 ];
 for (const p of PROTECTED) NEVER_ALLOWED.add(p.id);
 NEVER_ALLOWED.add("kit-unresolved");
 
-const CODE_HOSTS = ["node", "nodejs", "python", "python3", "py", "perl", "ruby", "deno", "bun", "php"];
 const CWD_CHANGERS = new Set(["cd", "pushd", "chdir", "set-location", "sl", "push-location"]);
 // PowerShell cmdlets whose target is the path parameter (or the first positional); the other arguments are the text they write
 const PS_WRITERS = new Set(["set-content", "sc", "add-content", "ac", "out-file", "clear-content", "clc"]);
 const PS_VALUE_PARAMS = /^-(value|v|encoding|e|inputobject|stream|width|include|exclude|filter|delimiter|totalcount|readcount)$/i;
 const PS_PATH_PARAMS = /^-(p|pa|pat|path|lp|lit\w*|fil\w*|filepath|destination|dest)$/i;
 const NET_WRITE = /\[(?:system\.)?io\.(?:file|directory|path)\]::\s*(?:write\w*|append\w*|delete|copy|move|replace|create\w*|open\w*|set\w*)\s*\(/i;
-// 'a'+'b' and `a`+`b` are one string once the interpreter has run it
-function joinConcat(s) {
-  let prev;
-  do {
-    prev = s;
-    s = s.replace(/(["'`])\s*\+\s*(["'`])/g, "");
-  } while (s !== prev);
-  return s;
-}
 function absolutePath(p) {
   return /^([\\/~]|[A-Za-z]:|\$|%)/.test(p);
 }
@@ -774,8 +857,8 @@ function writeTargets(segs, text, depth = 0) {
       const d = args.findIndex((a) => /^-(destination|dest)$/i.test(a));
       if (d >= 0) add(args[d + 1]);
       add(args.filter((a) => !a.startsWith("-")).pop());
-    } else if (CODE_HOSTS.includes(cmd)) {
-      for (const a of args) blobs.push(joinConcat(a));
+    } else if (CODE_RUNNER.test(cmd)) {
+      for (const a of args) blobs.push(joinPaths(joinConcat(a)));
     }
   }
   const net = joinConcat(text);
@@ -784,9 +867,10 @@ function writeTargets(segs, text, depth = 0) {
 }
 const UNRESOLVED_TARGET = /[$`*?]|%\w+%|^~[^\\/]/;
 
-function inspectCode(code, depth) {
-  code = joinConcat(code);
+function inspectCode(code, depth, cmd = "") {
+  code = joinPaths(joinConcat(code));
   for (const p of PROTECTED) if (p.re.test(code) && CODE_WRITES.test(code)) add("deny", p.id, `code that changes protected files: ${p.why}`);
+  if (CODE_WRITES.test(code) && HOME_SOURCE.test(code)) add("ask", "write-unknown", "inline code writes to a file whose name it builds from your home folder, so it can't be compared with the kit's protected files");
   // Until 2.30.0's second review node's rm, rmdir and unlink, Python's os.remove and os.rmdir and Ruby's remove_dir and rm_f
   // were not on this list. `remove` counts only on a module that deletes files: `list.remove('src')` deletes nothing.
   for (const m of code.matchAll(/(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|unlinkSync|remove_tree|rm_rf|rm_r|rm_f|rimraf|remove_dir|remove_file|remove_entry_secure|remove_entry|removedirs|\b(?:os|Deno|fs|fse|fsp|FileUtils)\.remove|(?<![\w$])(?:rm|rmdir|unlink))\(\s*(["'])((?:(?!\1).)*)\1/g)) {
@@ -817,11 +901,9 @@ function inspectCode(code, depth) {
   }
   // a folder removed by code, named by something computed (`rmtree(os.path.expanduser('~'))`, `rm_rf(Dir.home)`), can't be checked
   if (/(?:\b(?:rmtree|rmSync|rmdirSync|removeSync|remove_all|remove_tree|remove_dir|remove_entry_secure|remove_entry|rm_rf|rm_r|rimraf)|(?<![\w$])(?:rm|rmdir))\(\s*[^"'\s)]/.test(code)) add("ask", "rm-unknown", "inline code deletes a folder whose path is computed, so what it removes can't be checked here");
-  // a command run from code: `system("rm -rf /")`, and the list form `run(['rm', '-rf', '/'])` or `execFileSync('rm', ['-rf', '/'])`
-  for (const m of code.matchAll(/(?:system|popen|exec\w*|spawn\w*|run|call|check_output|check_call|Popen|shell_exec|passthru)\(\s*((?:\[?\s*(["'])(?:(?!\2).)*\2\s*,?\s*\]?\s*,?\s*)+)/g)) {
-    const words = [...m[1].matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((x) => x[2]);
-    if (words.length) analyze(words.join(" "), depth + 1);
-  }
+  // a command run from code: `system("rm -rf /")`, the list form `run(['rm', '-rf', '/'])` or `execFileSync('rm', ['-rf', '/'])`,
+  // and Perl's, Ruby's and PHP's backticks and qx(...) (read in scripts/shell-lib.mjs, which the push gate shares)
+  for (const line of execStrings(code, cmd)) analyze(line, depth + 1);
 }
 
 // A heredoc (`cmd <<EOF ... EOF`) body is text handed to a command. For `git commit -F - <<EOF`, `cat <<EOF`, `tee`
@@ -842,7 +924,7 @@ function stripHeredocs(text, depth) {
     const segs = parse(line.slice(0, m.index));
     const receiver = segs.length ? commandWord(segs[segs.length - 1].tokens).cmd : "";
     if (SHELLS.has(receiver)) analyze(body.join("\n"), depth + 1);
-    else if (["python", "python3", "py", "node", "nodejs", "perl", "ruby", "php", "deno", "bun"].includes(receiver)) inspectCode(body.join("\n"), depth);
+    else if (CODE_RUNNER.test(receiver)) inspectCode(body.join("\n"), depth, receiver);
     i = j; // skip the body and the closing delimiter line
   }
   return out.join("\n");
@@ -933,6 +1015,7 @@ function analyze(text, depth = 0) {
     // the target is made of a variable, a command's output or a wildcard, so it can't be compared with the protected name that the command also mentions
     else if (flatText.some((t) => p.re.test(t)) && wt.targets.some((t) => UNRESOLVED_TARGET.test(t))) add("ask", "kit-unresolved", `writes to a path that can't be resolved here, in a command that names ${p.why.split(";")[0]}`);
   }
+  if (wt.targets.some((t) => GIT_HOOK_PATH.test(t)) || wt.blobs.some((b) => GIT_HOOK_TEXT.test(b) && CODE_WRITES.test(b))) add("ask", "git-hooks", GIT_HOOKS_WHY);
   // The approval prompt lists what kit.json says before the command runs; anything run with it could change the file first
   // (2.25.0: `cp other.json .claude/kit.json && node trust.mjs` showed one list and approved another).
   const runsTrust = allSegs.some((s) => {
@@ -994,11 +1077,9 @@ function analyze(text, depth = 0) {
       if (dl) add("ask", "pipe-to-shell", `${dl} piped into ${cmd} runs downloaded code unseen`);
       else if (chain.some((c) => ["base64", "xxd", "openssl", "gunzip", "zcat"].includes(c))) add("ask", "pipe-to-shell", `decoded text piped into ${cmd} runs hidden code`);
     }
-    // Inline code in other languages (`python -c`, `node -e`, `perl -e` ...): look at what it deletes or runs.
-    if (["python", "python3", "py", "node", "nodejs", "perl", "ruby", "php", "deno", "bun"].includes(cmd)) {
-      const k = args.findIndex((a) => /^(-c|-e|-r|-E|--eval)$/.test(a));
-      if (k >= 0 && args[k + 1]) inspectCode(args.slice(k + 1).join(" "), depth);
-    }
+    // Inline code in other languages (`python -c`, `node -e`/`-p`, `perl -we`, `deno eval` ...): look at what it deletes or runs.
+    const code = inlineCode(cmd, args);
+    if (code) inspectCode(code, depth, cmd);
     // A remote shell is still a shell: `ssh host 'rm -rf /'`.
     if (cmd === "ssh") {
       const valueOpts = new Set(["-p", "-i", "-l", "-o", "-F", "-J", "-L", "-R", "-D", "-b", "-c", "-E", "-e", "-m", "-O", "-S", "-W", "-w", "-B", "-I", "-Q"]);
@@ -1029,6 +1110,10 @@ function analyze(text, depth = 0) {
         lose.push(null);
       }
     }
+    // A command another one runs for it (`xargs`, `find -exec`, `watch`, `su -c`, `script -c`, `parallel`, a `!` git alias) is
+    // read like any other. Until 2.48.0 none was, so `watch rm -rf /` and `git -c alias.x='!rm -rf /' x` ran unchecked. This sits
+    // apart from the checks below, which still read the outer command too (find's own `-exec rm {} +` check among them).
+    for (const line of handedOn(cmd, args)) inMode(false, () => analyze(line, depth + 1));
     if (cmd === "powershell" || cmd === "pwsh") checkPowerShellHost(args, depth);
     else if (SHELLS.has(cmd)) {
       const script = shellScript(args);
@@ -1037,6 +1122,8 @@ function analyze(text, depth = 0) {
     else if ((cmd === "iex" || cmd === "invoke-expression") && args.length) inMode(true, () => analyze(args.filter((a) => !/^-command$/i.test(a)).join(" "), depth + 1));
     // Recording the owner's yes to a plan opens the plan gate, so the owner confirms it in a real permission prompt too.
     if (cmd === "node" && args.some((a) => /(^|[\\/])plan-approve\.mjs$/i.test(a)) && !args.includes("--status")) add("ask", "trust-commands", "record that YOU approved this project's plan in ROADMAP.md, which lets Claude start writing the app's code");
+    // The same for the owner's KEEP GOING past review round 6: it is what lets a builder start again (build-state.mjs roundCapRefusal).
+    if (cmd === "node" && args.some((a) => /(^|[\\/])build-state\.mjs$/i.test(a)) && args.some((a) => /^ownerRound=/i.test(a))) add("ask", "trust-commands", "record that YOU said KEEP GOING for another review round, which lets a builder work on this feature again");
     // Approving a project's commands: always shown to the user as a real permission prompt with the exact list.
     if (cmd === "node" && args.some((a) => /(^|[\\/])trust\.mjs$/i.test(a)) && !args.includes("--list")) {
       const pi = args.indexOf("--project");

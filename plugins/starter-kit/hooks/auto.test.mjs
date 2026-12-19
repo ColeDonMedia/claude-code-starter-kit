@@ -617,6 +617,11 @@ test("session-start: a launched app that is overdue for maintenance is called ou
     assert.doesNotMatch(contextOf(runHook(SESSION, {}, s.dir)), /maintenance is overdue/i, "just launched: not due");
     s.put("RUNBOOK.md", ["# Runbook", "Launched: 2020-01-01", ""].join("\n"));
     assert.match(contextOf(runHook(SESSION, {}, s.dir)), /Routine maintenance is overdue: \d+ days since the launch\. Offer to run \/starter-kit:maintain/);
+    // a date that is not a real day is due, and said to be unreadable, not "no date is recorded" (2.48.0)
+    s.put("RUNBOOK.md", ["# Runbook", "Launched: 2026-13-45", ""].join("\n"));
+    const odd = contextOf(runHook(SESSION, {}, s.dir));
+    assert.match(odd, /Routine maintenance is due: the date 2026-13-45 \(the launch\) is not a real day/);
+    assert.doesNotMatch(odd, /no maintenance or launch date is recorded/);
   } finally {
     s.cleanup();
   }

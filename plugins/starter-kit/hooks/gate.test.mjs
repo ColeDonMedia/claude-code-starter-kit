@@ -102,6 +102,8 @@ test("no hook calls process.exit or done() inside a try that has a catch (the me
 test("pipeline: which hooks run for which events", () => {
   assert.deepEqual(pipeline("pre", { tool_name: "Bash", tool_input: { command: "ls" } }), ["flight-recorder", "snapshot-guard", "safety-guard", "db-guard", "secret-guard", "plan-gate", "push-gate", "package-guard"]);
   assert.deepEqual(pipeline("pre", { tool_name: "Edit", tool_input: { file_path: "a" } }), ["flight-recorder", "file-guard", "plan-gate"]);
+  assert.deepEqual(pipeline("pre", { tool_name: "NotebookEdit", tool_input: { notebook_path: "a.ipynb" } }), ["flight-recorder", "file-guard", "plan-gate"]); // 2.48.0
+  assert.deepEqual(pipeline("pre", { tool_name: "SendMessage", tool_input: { to: "b1", message: "x" } }), ["flight-recorder", "agent-route"]); // 2.48.0: the round cap
   assert.deepEqual(pipeline("pre", { tool_name: "Read", tool_input: { file_path: "a" } }), ["flight-recorder"]);
   assert.deepEqual(pipeline("post", { tool_name: "Write", tool_input: { file_path: "a" } }), ["flight-recorder", "code-warn", "test-related"]);
   assert.deepEqual(pipeline("pre", { tool_name: "WebFetch", tool_input: { url: "https://x.example" } }), ["flight-recorder", "fetch-guard"]);

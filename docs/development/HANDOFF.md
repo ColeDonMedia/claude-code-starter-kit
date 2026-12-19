@@ -3,14 +3,14 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.47.0 (2026-12-16)
+## State at version 2.48.0 (2026-12-18)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
   24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 96 helper scripts, 13 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes").
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes"). 2.48.0 committed locally, NOT pushed (waits for the owner's yes).
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
@@ -23,8 +23,8 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.41.0: `fix-round.mjs` (fresh builder, same worktree, when the first ended at 80K+ and is cold); `cold`/`gaps`/`end` in log and report.
   2.40.0: `read-outline.mjs`, UI reviewer allow-list (untried live). 2.39.0 / 2.38.0: `prereview.mjs`, `finish.mjs`. Scripts are Node.
   `states.instant` by eye. Reviewer/challenger NOT skipped for low-risk items (owner's call).
-- 2.37.0: UX laws in the checklist. 2.36.0: `connectors.mjs` (per-milestone connector switching; CHANGELOG). TL-4/TL-5 not done.
-- 2.35.0 and older: see CHANGELOG (2.35.0 `section.mjs`; 2.34.3 init asks "how involved"; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
+- 2.48.0 ("Fix all" after an audit; CHANGELOG): guard round 11, no pass when nothing measured. Tests only; recipes not rerun in Docker.
+- 2.37.0 to 2.35.0 and older: see CHANGELOG (2.37.0 UX laws; 2.36.0 `connectors.mjs`, TL-4/TL-5 not done; 2.35.0 `section.mjs`; 2.34.3 init asks "how involved"; 2.29.6 made code sharing opt-in, REVERSING 2.29.4).
 - 2.30.0 (D20, RA-6): `"control": "hands-off"`: `gate.mjs` withdraws (and lists, `control.mjs --list`) only an ask whose rules are
   all snapshot-covered deletes or resets; every other ask is refused; `trust-commands` still asks (CHANGELOG has the detail).
 ## Not verified (be honest about this)

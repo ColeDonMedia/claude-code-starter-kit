@@ -4,6 +4,43 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.48.0] — 2026-12-18
+Owner: "Can you audit the plug-in", then "Fix all". Every finding of a whole-kit audit (16 ranked, 14 small) is fixed; each guard
+bypass got a fuzz test first and was watched failing on 2.47.0, for Bash and PowerShell alike.
+- **The shell guard reads more of what it is given.** Code behind other flags (`node -p`, `node --eval=`, `python3 -Ic`, `perl -we`,
+  `deno eval`) is read as code; wrappers (`xargs sh -c`, `git -c alias.x='!…'`, `su -c`, `script -qc`, `watch`, `parallel`,
+  `find -exec`) are unwrapped. Inline code that writes to a file name it builds (`['trusted','json'].join('.')`, `path.join(…)`)
+  is asked about (`write-unknown`, refused under hands-off), and a `git push` from inline code meets the push gate. `echo ~ | xargs
+  rm -rf ~` and `find … -exec rm -rf ~` are refused, not asked. `docs/safety.md` now says plainly that the guard reads patterns,
+  not programs: a seatbelt, not a sandbox.
+- **Never allowable, added:** editing the plugin lists (`installed_plugins.json`, `known_marketplaces.json`) through the edit tools
+  too, writing into `.git/hooks` or changing `core.hooksPath` (it would switch off the every-commit secret scan). `NotebookEdit`
+  now passes the same guards as the other edit tools.
+- **Checks that measured nothing no longer pass.** A failed command in the desktop check, zero pages in the speed check (or on one
+  device, whatever the other measured), an empty Lighthouse result, a `--base` git cannot find (migration and API checks), a
+  lockfile that cannot be read, an OSV.dev that cannot be reached or a known flaw whose severity could not be looked up (security
+  check, exit 2), a budget that is not a number (exit 64), a missing project in the craft check. `/full-scan` says what each exit means.
+- **The round cap holds.** From round 6 the kit refuses to start a builder or send one a message until the owner says keep going;
+  `fix-round` says STOP, and recording that answer is a permission prompt the owner sees. (A new item or `--clear` still starts
+  counting again, on purpose: START SMALLER and SPLIT need it.)
+- **Workflow gates:** the stop check counts the contents of new files and judges a rename by both names; the pre-ship mark refuses
+  new files git does not track; a conductor's MERGED must be this feature's own merge; the deleted-test check compares with where
+  the branch started; approved check commands match however they are spaced; a crashed check script reads "could not run", not
+  BLOCKING; the test memory is kept per worktree and notices a changed `.env` or lockfile.
+- **Package guard:** `name@npm:other`, `name@github:…`, `name@git+https://…` and `pip install name@https://…` are judged as what they
+  really are; a project `.npmrc` registry turns a block into a question only once the owner approved `private-registry`; Go
+  lookups run four at a time.
+- **`/vet`** scans a shipped `node_modules` (and calls it HIGH) and UTF-16 text; the database rehearsal refuses SQL that writes
+  outside its copy; the git-hook installer never writes outside the repository or through a link; the recipe writer refuses links;
+  the printed security-tool commands quote a hostile folder name safely.
+- **UI checks:** contrast for every token pair, dark colours and oklch/rgb/hsl; phone and desktop speed results in separate files;
+  the loud-button check reads oklch; results record their `UI_DATA` run; the craft check no longer takes seconds on long lines;
+  the pseudo-locale keeps vue-i18n links and `%(name)s`; two blocking false alarms in the checkpoint fixed.
+- **Recipes:** the weekly real-setup run failed three weeks running: `npm ci` from a lockfile tried to compile better-sqlite3,
+  which ships its own binary. Containers now install with `npm ci --ignore-scripts`, and each recipe is its own test.
+- **Docs match the code:** which settings need approval, eighteen pre-ship checks (not seventeen), who may start agents, the model
+  rule, the review command's challenger, and the commands no longer name one package manager.
+
 ## [2.47.0] — 2026-12-16
 Owner: "do the pseudo local run next" and "has the github readme been updated to include all the new items and languages?" (it had not).
 - **Pseudo-locale run.** `scripts/pseudo-locale.mjs --from en.json --to en-XA.json` makes a fake language from the app's JSON

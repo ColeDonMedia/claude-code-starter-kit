@@ -85,6 +85,7 @@ If a reviewer says CHANGES REQUESTED:
 - Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/fix-round.mjs" --project .` and do what it prints. RESUME: send the findings to the SAME
   implementer (message it with its agent ID) so it keeps working in its existing worktree. FRESH BUILDER: the first one holds too
   much context to wake cheaply, so launch a new implementer with the brief it prints, every `<PASTE …>` filled in word for word.
+  STOP: the feature is past the hard stop on rounds (below); send the findings to no builder and do what it says.
 - Never launch an implementer for a fix without that brief: it would work in a second, empty worktree. If the original can't be
   resumed, launch a new one the same way: the existing WORKTREE path on the existing BRANCH, named in every command.
 - Then review again, but only the fix, and only by the reviewers that objected, each launched with the model and effort `node "${CLAUDE_PLUGIN_ROOT}/scripts/model-route.mjs" ...
@@ -102,8 +103,9 @@ If a reviewer says CHANGES REQUESTED:
   ACCEPT THE REST, send the builder only what blocks an acceptance criterion, put the rest under `PROJECT.md` "Harden before launch"
   (with the tests that show them, marked as known) and a decision in `DECISIONS.md`, then merge as usual; SPLIT IT, the same, with
   the rest as a new unticked roadmap item; START SMALLER, report BLOCKED with the branch kept and a proposed split; KEEP GOING, run
-  the round. From round 6 on this is enforced: the kit refuses to start a builder until the owner's KEEP GOING for that round is
-  recorded with `build-state.mjs --project . --set ownerRound=<the round>`.
+  the round. From round 6 on this is enforced: the kit refuses to start a builder, or to message one, until the owner's KEEP GOING
+  for that round is recorded with `build-state.mjs --project . --set ownerRound=<the round>`, which the owner confirms in a
+  permission prompt.
 
 An agent whose report comes back marked partial (it hit its turn limit) is resumed once; if it is partial again, report that
 instead of trusting half a build or half a review.

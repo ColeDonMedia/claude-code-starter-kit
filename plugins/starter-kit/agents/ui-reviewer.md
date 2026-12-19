@@ -36,7 +36,7 @@ Score every screen you saw from 1 to 5 against the `Quality bar`, `Speed feel` a
 action, consistent spacing, real empty/loading/error states, no placeholder text, specific wording, restrained motion, nothing
 that looks like an unstyled default; and it must feel fast: a tap shows a result or pressed state at once, a skeleton or previous data
 instead of a blank screen, nothing shifting as it loads, no long frozen moments). Report the speed test's numbers if
-`.claude/speed-results.json` exists; a screen that feels slow is capped at 3. List each screen with its score and the one change that would raise it. Any screen below 4
+any `.claude/speed-results*.json` exists (one file per device); a screen that feels slow is capped at 3. List each screen with its score and the one change that would raise it. Any screen below 4
 means CHANGES REQUESTED. If there is no DESIGN.md, say so: that is itself a finding for a project with screens.
 
 Check: visual consistency, spacing/typography, broken or overflowing layouts, responsive behavior,

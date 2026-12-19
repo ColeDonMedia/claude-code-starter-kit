@@ -57,8 +57,8 @@ second step (a promote button, or a tagged release). Use the host's own git inte
 in `.github/workflows/` (read-only permissions, secrets only from the host's secret store). Write the steps into "How to deploy".
 Pin every action to an exact commit: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag>` gives the hash; write
 `uses: <owner>/<action>@<hash> # <tag>` (the kit's own checks flag any left unpinned).
-Record what the release contains: for a Node project `npm sbom --sbom-format cyclonedx > sbom.cdx.json` (built into npm); for
-other stacks skip it without mentioning it. The parts list is kept with the release so a later security alert can be checked against it in minutes.
+Record what the release contains: if CLAUDE.md names a built-in way to list the project's parts (a CycloneDX or SPDX export from the package manager
+itself), run it and save the file; if not, skip it without mentioning it. The parts list is kept with the release so a later security alert can be checked against it in minutes.
 
 ## 3. Know when it breaks
 - **Errors:** add an error-tracking service with a free tier. Vet the package first (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs"`), scrub personal data

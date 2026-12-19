@@ -38,7 +38,9 @@ the running code still uses the old column. Work slowly and prove each step on a
    Test it on the seeded copy: run it, interrupt it, resume it, run it again; the result must be identical.
 6. **Hand over the live change.** Write a section in `RUNBOOK.md` (or `PROJECT.md` if there is no runbook): the exact commands in order
    (backup first, then deploy, migrate, backfill, contract), how long each took in the rehearsal, what to watch, and how to undo each step.
-   Tell the owner in plain words that they run it, and that you will check the result with them. Never run it yourself.
+   Do all of the preparation yourself, so the section needs no code reading. The live database is the one thing the kit's guard keeps
+   you away from, so never run it yourself. Tell the owner in plain words what the section does and who runs it (their host's
+   dashboard or whoever deploys), then check the result with them once it is done.
 7. Regenerate the one-page picture of the database: `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project . --write` (from the migrations; for
    code-based migrations such as Django or Alembic, point `--sqlite` at the rehearsal copy or `--sql` at a schema dump of a local copy).
    Read `SCHEMA.md` before writing queries instead of guessing column names.

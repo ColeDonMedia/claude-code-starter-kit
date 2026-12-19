@@ -10,7 +10,7 @@ description: Use before the user pushes, opens a pull request, deploys, releases
 - **Done when:** every check passes on the exact commit and the pass is recorded for that commit.
 - **Hands back:** pass or fail per check, in plain words, and anything that needs the owner.
 
-Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE.md. All seventeen steps below belong to it:
+Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE.md. All eighteen steps below belong to it:
 1. Full test suite (run once, not watch mode).
 2. Typecheck / static analysis.
 3. Lint, then `node "${CLAUDE_PLUGIN_ROOT}/scripts/lean-check.mjs" --project . --base <last ship>` (leftovers: debugger statements,
@@ -22,9 +22,11 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
 5. Security checks: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sec-tools.mjs" --project .` and every RUN line it prints. The first is
    always the kit's own checks, which need nothing installed: every dependency in every language's lockfile against OSV.dev (known
    flaws and known malware), GitHub workflows, Dockerfiles and Compose files. Any other line is an extra scanner that happens to be
-   on this computer. Also run `npm audit --omit=dev` for a Node project (it comes with npm). A HIGH finding blocks; fix it, or
+   on this computer. Also run the dependency audit that CLAUDE.md lists for the project, if it lists one (the package manager's own, which needs no install). A HIGH finding blocks; fix it, or
    record it as an accepted risk with the owner. Don't auto-upgrade packages; list what needs upgrading and why. If the kit says
-   dependencies were not checked (no internet), mark that part "not run" in the report, never as passed. Never install a tool or
+   dependencies were not checked (no internet), mark that part "not run" in the report, never as passed. Exit 2 from the kit's own
+   checks is never a pass either: a part could not be checked, or a known flaw's severity is unknown (it may be HIGH), so open its
+   link and decide, or run the check again. Never install a tool or
    suggest one. Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/access-check.mjs" --project .` (database access rules left open, and
    tables of users' data that no test shows are private): a BLOCKING line blocks; NO ACCESS TEST lines go to the security reviewer.
 6. Only once steps 1–5 are green: the starter-kit `security-reviewer` agent on everything changed since
@@ -51,7 +53,8 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
    empty data inventory, unfilled placeholders, or a restrictive or unknown library license blocks the launch; run `/starter-kit:legal`.
    Say plainly that the documents are drafts until a lawyer has reviewed them.
 12. Database, when migrations changed since the last ship: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/migration-check.mjs" --project . --base <last ship>`.
-   A HIGH finding blocks shipping (follow `/starter-kit:db`). List every `accepted-risk` line for the owner, and remind them that the
+   A HIGH finding blocks shipping (follow `/starter-kit:db`). Exit 2 (a NOT CHECKED line) means the migrations were never looked at:
+   fix the base it names and run it again. List every `accepted-risk` line for the owner, and remind them that the
    live database change is theirs to run from the runbook.
 13. Records, for projects with linked notes or a database: `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes-graph.mjs" --project .` must report the notes consistent
    (no broken links, nothing relying on a superseded decision), and `node "${CLAUDE_PLUGIN_ROOT}/scripts/schema-map.mjs" --project .` and `node "${CLAUDE_PLUGIN_ROOT}/scripts/arch-map.mjs" --project .` (when those
@@ -61,6 +64,8 @@ Run the full pre-ship sweep using the commands listed under "Commands" in CLAUDE
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery-check.mjs" --dir <build folder> --project .`; for any server code run `node "${CLAUDE_PLUGIN_ROOT}/scripts/api-check.mjs" --project . --base <last ship>`.
    Over budget, a FAIL, or a HIGH finding blocks shipping: say in plain words which page or endpoint and what to do (`/starter-kit:speed`).
    `ACCEPTED` and MEDIUM lines are listed for the owner. Exit 2 from speed-check means it was never measured: measure it.
+   Exit 2 from api-check (NOT CHECKED) means the code was never looked at, and exit 64 from perf-budget means the command was
+   wrong (no `--dir`, or a limit that is not a number) and nothing was measured: fix the command and run it again. None is a pass.
 15. Design, for anything with a screen: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/design-check.mjs" --project .`. A missing or incomplete DESIGN.md, or
    colors with unreadable contrast, blocks shipping; fix it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/icon-check.mjs" --project .`: a
    BLOCKING line (an icon set whose license needs a visible credit has none) blocks shipping; list its Later lines for the owner.
@@ -95,7 +100,8 @@ Rules:
 - Ship only when every applicable step is green AND security-reviewer returns APPROVE. Every numbered step above can block:
   1–5 and 8 must pass; 6 must APPROVE; 7 must have no FAIL; 9 must have nothing waiting; 10 and 11 must be complete for a first
   public launch; 12 must have no HIGH; 13 must be consistent and current; 14 must be within budget with no FAIL or HIGH; 15 must pass;
-  16 must have a profile and no BREAKS or over-budget result; 17 must have no BLOCKING line.
+  16 must have a profile and no BREAKS or over-budget result; 17 must have no BLOCKING line; 18 must have no BROKEN, STALE or UNREAD
+  line and no FIX line left in the workflows.
   ADVICE, MEDIUM and `ACCEPTED` lines do not block, but list them for the owner. If anything fails, fix it and re-run only the failed steps (plus any step the fix touched); do the full sweep once more just before recording the pass. After 2 failed rounds, stop and tell the owner in plain words what keeps failing and ask how to go on.
 
 When — and only when — every applicable step is green and security-reviewer returned APPROVE, record it

@@ -1,6 +1,8 @@
 // End-to-end speed test (Playwright). Copied into e2e/ by the starter kit's init step; do not edit the measuring code, edit
 // .claude/speed.json (pages, actions, limits) instead. It loads each page the way a mid-range phone on a slow 4G connection
-// would (Chromium: network and CPU slowed down), measures what a visitor would feel, and writes .claude/speed-results.json.
+// would (Chromium: network and CPU slowed down), measures what a visitor would feel, and writes .claude/speed-results-<device>.json,
+// one file for each device project (phone, desktop) so the runs never overwrite each other
+// (older versions of this file wrote one shared .claude/speed-results.json, which the second run replaced).
 // `node <starter-kit>/scripts/speed-check.mjs --project .` then judges the numbers in plain words.
 //
 // Measured per page: time to first byte, first and largest content painted, layout shift, total blocking time (how long the page
@@ -55,7 +57,7 @@ async function observe(page) {
 }
 
 for (const path of pages) {
-  test(`speed: ${path}`, async ({ page, browser }) => {
+  test(`speed: ${path}`, async ({ page, browser }, testInfo) => {
     test.setTimeout(90000);
     await throttle(page);
     await observe(page);
@@ -73,12 +75,12 @@ for (const path of pages) {
     await page.goto(path, { waitUntil: "load" });
     await page.waitForTimeout(2000); // let late paints and layout shifts land
     const m = await page.evaluate(() => ({ ...window.__speed, ttfb: performance.getEntriesByType("navigation")[0]?.responseStart ?? 0 }));
-    out.pages.push({ page: path, profile: "phone", ttfbMs: m.ttfb, fcpMs: m.fcp, lcpMs: m.lcp, cls: m.cls, tbtMs: m.tbt, transferKb: bytes / 1024, requests });
+    out.pages.push({ page: path, profile: testInfo.project.name || "default", ttfbMs: m.ttfb, fcpMs: m.fcp, lcpMs: m.lcp, cls: m.cls, tbtMs: m.tbt, transferKb: bytes / 1024, requests });
   });
 }
 
 for (const a of actions) {
-  test(`speed action: ${a.name}`, async ({ page }) => {
+  test(`speed action: ${a.name}`, async ({ page }, testInfo) => {
     test.setTimeout(90000);
     await throttle(page);
     try {
@@ -90,14 +92,17 @@ for (const a of actions) {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const feedbackMs = Date.now() - t0;
       await done;
-      out.actions.push({ name: a.name, feedbackMs, doneMs: Date.now() - t0 });
+      out.actions.push({ name: a.name, profile: testInfo.project.name || "default", feedbackMs, doneMs: Date.now() - t0 });
     } catch (e) {
-      out.actions.push({ name: a.name, error: String(e.message ?? e).split("\n")[0] });
+      out.actions.push({ name: a.name, profile: testInfo.project.name || "default", error: String(e.message ?? e).split("\n")[0] });
     }
   });
 }
 
-test.afterAll(() => {
+// One file per device project: the phone run and the desktop run each write their own, and speed-check.mjs reads them all.
+test.afterAll(({}, testInfo) => {
+  const device = testInfo.project.name || "default";
   mkdirSync(".claude", { recursive: true });
-  writeFileSync(".claude/speed-results.json", JSON.stringify(out, null, 2));
+  const mine = { ...out, device, pages: out.pages.filter((p) => p.profile === device), actions: out.actions.filter((a) => a.profile === device) };
+  writeFileSync(`.claude/speed-results-${device.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "default"}.json`, JSON.stringify(mine, null, 2));
 });

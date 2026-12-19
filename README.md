@@ -122,7 +122,7 @@ See [a whole example build](docs/example.md), with the files it adds, usage and 
 <a id="every-step-from-idea-to-launch"></a>
 <p align="center"><img src="docs/assets/header-every-step.png" alt="Every step, from idea to launch. Each stage runs automatically; you're only asked when your answer changes the result."></p>
 
-<p align="center"><img src="docs/assets/idea-to-launch-workflow.png" alt="Starter Kit from idea to launch. You describe it; it plans, builds, checks and ships, and only asks you what matters. 1 Setup: one yes/no question. 2 Plan: questions with suggested answers, approved once. 3 Look: pick from 2 or 3 designs. 4 Build each feature: failing test, code, test passes, up to 5 reviewers (reviewer, challenger, UI reviewer, security, red team); anything that blocks is fixed; each feature in its own copy, then merged on your computer. 5 Proof: each promise ticked only with the test that proves it. 6 You try it: works is recorded in your words, change this is added to the plan. 7 17 checks: nothing leaves your computer until they pass, behind a push gate. 8 Launch: you say go. Guards on every action: dangerous commands, secrets leaving, made-up packages, other computers databases, unchecked pushes, code before a plan, ticks without proof; checks must pass before Claude stops. Runs on your computer, never pushes without you, and a broken guard blocks, never allows." width="720"></p>
+<p align="center"><img src="docs/assets/idea-to-launch-workflow.png" alt="Starter Kit from idea to launch. You describe it; it plans, builds, checks and ships, and only asks you what matters. 1 Setup: one yes/no question. 2 Plan: questions with suggested answers, approved once. 3 Look: pick from 2 or 3 designs. 4 Build each feature: failing test, code, test passes, up to 5 reviewers (reviewer, challenger, UI reviewer, security, red team); anything that blocks is fixed; each feature in its own copy, then merged on your computer. 5 Proof: each promise ticked only with the test that proves it. 6 You try it: works is recorded in your words, change this is added to the plan. 7 18 checks: nothing leaves your computer until they pass, behind a push gate. 8 Launch: you say go. Guards on every action: dangerous commands, secrets leaving, made-up packages, other computers databases, unchecked pushes, code before a plan, ticks without proof; checks must pass before Claude stops. Runs on your computer, never pushes without you, and a broken guard blocks, never allows." width="720"></p>
 
 This is the whole path a new app takes.
 [Every step in full detail](docs/every-step.md) covers what you see, what Claude does, which files change and what can stop it.
@@ -192,10 +192,10 @@ was really built, and an architecture pass checks the whole project for features
 every other, and accessibility is checked by hand. Then you get five to eight things to try. Your verdict is recorded in your own words,
 and changes you ask for become roadmap items.
 
-**8. Nothing leaves without the pre-ship scan.** Seventeen checks: tests (and that none was deleted or weakened), types, lint, build
+**8. Nothing leaves without the pre-ship scan.** Eighteen checks: tests (and that none was deleted or weakened), types, lint, build
 (and no key in the files visitors download), dependency and configuration scanners (and no database rule open to anyone), a
-security review, browser tests, your acceptance, database changes, records, speed, design, load and accessibility. A hook blocks every
-push and deploy until that exact commit has passed. **[All seventeen, with what makes each one block a push](docs/every-step.md#8-before-anything-leaves-your-computer-full-scan).**
+security review, browser tests, your acceptance, database changes, records, speed, design, load, accessibility, and structure and CI cost. A hook blocks every
+push and deploy until that exact commit has passed. **[All eighteen, with what makes each one block a push](docs/every-step.md#8-before-anything-leaves-your-computer-full-scan).**
 
 **9. The first launch.** Separate test and live copies, payments in test mode first, automatic deploys, error and uptime alerts,
 a backup that has actually been restored, a practised rollback, HTTPS and security headers, the cost check re-run on today's prices
@@ -320,11 +320,13 @@ Getting it right once costs less than fixing it again and again. The checks them
 
 **It uses the right model for each job:**
 - Haiku only finds files and searches the web, and its findings are checked by a stronger model.
-- Sonnet builds small, contained features and re-checks a fix (it looks only at its own earlier findings and the changed lines).
-- Opus builds medium, large and risky features and runs every security review. Its share is recorded per feature.
+- Sonnet builds small, medium and untagged features, runs the build as conductor, and re-checks a fix (it looks only at its own
+  earlier findings and the changed lines).
+- Opus builds large, risky and far-reaching features (and a third attempt), reviews every first build and runs every security review.
+  Its share is recorded per feature.
 
 **What is never cut:** test-first building, the reviewer and challenger on every feature, the security reviewer and red team on risky
-ones, your try-out at every milestone, and all seventeen pre-ship checks. Every merge report says what the feature used.
+ones, your try-out at every milestone, and all eighteen pre-ship checks. Every merge report says what the feature used.
 
 **What you have installed matters more than any of this.** Measured on a real project (2.34): a new chat started at 96,000 to
 128,000 tokens before anyone typed. About 40,000 of that was the account's other plugins, connectors and personal skills, loaded

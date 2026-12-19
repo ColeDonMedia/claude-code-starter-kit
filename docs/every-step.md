@@ -8,7 +8,7 @@ it happens. Each stage says what you see, what Claude does, what runs automatica
 You never type a command. Claude picks each workflow from what you say and tells you in one line what it ran. The command names
 (`/starter-kit:spec` and so on) are shown here so you can find the files behind each step.
 
-<p align="center"><img src="assets/idea-to-launch-workflow.png" alt="Starter Kit from idea to launch. You describe it; it plans, builds, checks and ships, and only asks you what matters. 1 Setup: one yes/no question. 2 Plan: questions with suggested answers, approved once. 3 Look: pick from 2 or 3 designs. 4 Build each feature: failing test, code, test passes, up to 5 reviewers (reviewer, challenger, UI reviewer, security, red team); anything that blocks is fixed; each feature in its own copy, then merged on your computer. 5 Proof: each promise ticked only with the test that proves it. 6 You try it: works is recorded in your words, change this is added to the plan. 7 17 checks: nothing leaves your computer until they pass, behind a push gate. 8 Launch: you say go. Guards on every action: dangerous commands, secrets leaving, made-up packages, other computers databases, unchecked pushes, code before a plan, ticks without proof; checks must pass before Claude stops. Runs on your computer, never pushes without you, and a broken guard blocks, never allows." width="720"></p>
+<p align="center"><img src="assets/idea-to-launch-workflow.png" alt="Starter Kit from idea to launch. You describe it; it plans, builds, checks and ships, and only asks you what matters. 1 Setup: one yes/no question. 2 Plan: questions with suggested answers, approved once. 3 Look: pick from 2 or 3 designs. 4 Build each feature: failing test, code, test passes, up to 5 reviewers (reviewer, challenger, UI reviewer, security, red team); anything that blocks is fixed; each feature in its own copy, then merged on your computer. 5 Proof: each promise ticked only with the test that proves it. 6 You try it: works is recorded in your words, change this is added to the plan. 7 18 checks: nothing leaves your computer until they pass, behind a push gate. 8 Launch: you say go. Guards on every action: dangerous commands, secrets leaving, made-up packages, other computers databases, unchecked pushes, code before a plan, ticks without proof; checks must pass before Claude stops. Runs on your computer, never pushes without you, and a broken guard blocks, never allows." width="720"></p>
 
 **The stages:**
 
@@ -203,10 +203,11 @@ costlier with each one. Each feature is built in its own fresh context instead, 
 
 ### 5b. Picking the models
 Before each agent starts, a script picks its model from facts the project already records:
-- **Builder:** Sonnet; Opus when the feature is medium or large, risky (sign-in, payments, uploads, personal data), touches code that 10 or
-  more files depend on, or two review rounds have failed.
-- **Reviewer:** Opus, and never weaker than the builder. **Security reviewer and red team:** always Opus.
-- **Challenger and UI reviewer:** Sonnet (challenger on Opus for large features).
+- **Builder:** Sonnet (small, medium and untagged features); Opus when the feature is large, risky (sign-in, payments, uploads, personal
+  data), touches code that 10 or more files depend on, or two review rounds have failed.
+- **Reviewer:** Opus. **Security reviewer and red team:** Opus. **Conductor and user tester:** Sonnet. Critical projects put every role
+  on Opus; a project set to prototype lets small builds be reviewed on the builder's model, and the red team run on Sonnet.
+- **Challenger and UI reviewer:** Sonnet (challenger on Opus when it checks a plan, for large features and on a third attempt).
 - **Re-checks after a fix:** Sonnet, except the security reviewer.
 - A hook refuses to start a review on a weaker model than its job needs.
 
@@ -302,7 +303,8 @@ steered: they must see all they judge. The flight report lists turns and largest
 - If round 2 still has BLOCKS findings, a **stronger builder** may take over.
 - **From round 3 on, a script decides whether more rounds are worth it**, from each round's size, files and tokens. Unless the findings are
   clearly shrinking, you choose: keep going, accept the rest (it goes on the "Harden before launch" list), split it into a new roadmap item,
-  or start smaller. **Round 6 always comes to you.**
+  or start smaller. **Round 6 always comes to you:** from there the kit refuses to start a builder for the feature, or to send one a
+  message, until you say keep going (a permission prompt records your answer).
 
 ### 5f. Merge
 Only when the tests pass, the reviewer approves and every BLOCKS finding is resolved:
@@ -393,6 +395,7 @@ passed for that exact commit.**
 | 15 | Design brief, icons and craft | a missing brief, unreadable colour contrast, or an icon set whose license needs a credit that isn't shown (craft lines are advice only) |
 | 16 | Size: a load test at the planned size (online) or start-up and memory (desktop) | it breaks below the target |
 | 17 | Accessibility | any blocking problem |
+| 18 | Structure (the project's own `## Boundaries`) and the cost of GitHub checks | a broken, stale or unread boundary line (CI cost lines are advice only) |
 
 Only when everything applicable is green and the security reviewer approved does it record the commit, and the push gate then lets that
 exact commit through. Change anything and the scan runs again.

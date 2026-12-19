@@ -1,4 +1,4 @@
-// ui-checkpoint v3
+// ui-checkpoint v4
 // The starter kit's UI checkpoint for Playwright tests. Copied into e2e/ by the kit; don't edit it (the kit replaces it when a
 // newer version exists). In a browser test, import `test` and `expect` from here instead of @playwright/test, and call
 //   await checkpoint(page, testInfo, "empty list")
@@ -16,7 +16,7 @@ import { test as base, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-export const UI_CHECKPOINT_VERSION = 3;
+export const UI_CHECKPOINT_VERSION = 4;
 export { expect };
 
 // Values for the stress run: put them in the app's test data (a seed or fixture) when UI_DATA=stress.
@@ -46,12 +46,14 @@ export const test = base.extend({
 });
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "state";
+// Every run of the same test (normal, stress, rtl, pseudo) keeps its own files, so one run never overwrites another's.
+const modeTag = () => (process.env.UI_DATA && process.env.UI_DATA !== "normal" ? `--${slug(process.env.UI_DATA)}` : "");
 
 function write(testInfo, state, record) {
   const size = slug(testInfo.project?.name || "default");
   const dir = join(".claude", "ui-results", size);
   mkdirSync(dir, { recursive: true });
-  const name = `${slug(testInfo.titlePath.slice(1).join(" "))}--${slug(state)}.json`;
+  const name = `${slug(testInfo.titlePath.slice(1).join(" "))}--${slug(state)}${modeTag()}.json`;
   writeFileSync(join(dir, name), JSON.stringify({ v: UI_CHECKPOINT_VERSION, size, test: testInfo.titlePath.slice(1).join(" > "), file: relative(process.cwd(), testInfo.file).replace(/\\/g, "/"), state, data: process.env.UI_DATA || "normal", measuredAt: new Date().toISOString(), ...record }, null, 1));
 }
 
@@ -61,7 +63,7 @@ export async function checkpoint(page, testInfo, state, { fullPage = true } = {}
   const size = slug(testInfo.project?.name || "default");
   const shots = join(".claude", "screens", basename(testInfo.file).replace(/\.(spec|test)\.[jt]sx?$/, ""));
   mkdirSync(shots, { recursive: true });
-  const screenshot = join(shots, `${slug(state)}-${size}.png`).replace(/\\/g, "/");
+  const screenshot = join(shots, `${slug(state)}-${size}${modeTag()}.png`).replace(/\\/g, "/");
   const mode = process.env.UI_DATA || "normal";
   const dirBefore = mode === "rtl" ? await page.evaluate(() => {
     const h = document.documentElement;
@@ -138,6 +140,9 @@ function measurePage(mode = "normal") {
     if (img && img.alt.trim()) return img.alt.trim();
     const svgTitle = el.querySelector("svg title");
     if (svgTitle && svgTitle.textContent.trim()) return svgTitle.textContent.trim();
+    // An icon that names itself: <svg role="img" aria-label="Close"> or <img role="img" aria-label=...> inside the control.
+    const inner = [...el.querySelectorAll("[aria-label]")].find((n) => n.getAttribute("aria-label").trim() && (n.matches("svg,img,[role=img]")) && !n.closest("[aria-hidden='true']"));
+    if (inner) return inner.getAttribute("aria-label").trim();
     return (el.getAttribute("title") || "").trim();
   };
   const desc = (el) => {
@@ -157,10 +162,15 @@ function measurePage(mode = "normal") {
 
   // Text that wraps onto two lines inside a button.
   const lines = (el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
+    // Only the text counts: the boxes of an icon or image inside the button sit at their own height and are not a line of text.
     const tops = new Set();
-    for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) tops.add(Math.round(r.top / 4));
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) tops.add(Math.round(r.top / 4));
+    }
     return tops.size;
   };
   const isPrimary = (el) => el.matches("[type=submit],[data-primary]") || /primary|cta/i.test(el.className || "");
@@ -236,13 +246,38 @@ function measurePage(mode = "normal") {
     }
   }
 
+  // Any colour a browser reports (rgb, oklch, oklab, lab, lch, hsl, color(display-p3 ...), color-mix results) as [r, g, b, alpha]:
+  // the browser's own canvas turns it into sRGB, so no format is guessed at here. Null when it cannot be read.
+  const rgba = (() => {
+    let cx = null;
+    try {
+      cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    } catch {
+      cx = null;
+    }
+    return (css) => {
+      if (!css) return null;
+      if (!cx) {
+        const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(css);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : null;
+      }
+      cx.fillStyle = "#fe01cb";
+      cx.fillStyle = css;
+      if (cx.fillStyle === "#fe01cb" && !/^#fe01cb$/i.test(css)) return null; // the browser did not understand it
+      cx.clearRect(0, 0, 1, 1);
+      cx.fillRect(0, 0, 1, 1);
+      const d = cx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+  })();
+
   // The bright accent on only the main action, and not too many choices in one group (Von Restorff, Hick, Miller).
   const loudSet = new Set();
   for (const b of buttons) {
     if (b.disabled || b.closest(REPEAT)) continue;
-    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(getComputedStyle(b).backgroundColor);
-    if (!m || (m[4] !== undefined && Number(m[4]) < 0.9)) continue;
-    const [rr, gg, bb] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
+    const c = rgba(getComputedStyle(b).backgroundColor);
+    if (!c || c[3] < 0.9) continue;
+    const [rr, gg, bb] = [c[0], c[1], c[2]].map((v) => v / 255);
     const mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb), light = (mx + mn) / 2;
     const sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * light - 1));
     if (sat > 0.45 && light > 0.2 && light < 0.8) loudSet.add((b.getAttribute("aria-label") || b.textContent || b.value || "button").trim().replace(/\s+/g, " ").slice(0, 30));
@@ -437,10 +472,13 @@ function measurePage(mode = "normal") {
     for (const el of chrome) {
       if (untranslated.length >= 12) break;
       for (const t of [textOf(el), el.getAttribute("placeholder") ?? "", el.getAttribute("aria-label") ?? ""]) {
-        if (/[A-Za-z]{3,}/.test(t) && !PSEUDO.test(t) && !untranslated.includes(t.slice(0, 40))) untranslated.push(t.slice(0, 40));
+        // A translated string is wrapped in [brackets] and all accented; a plain word outside the translated parts is a miss,
+        // even when another part of the same text did go through the catalog.
+        const outside = t.replace(/\[[^\]]*\]/g, (seg) => (PSEUDO.test(seg) ? " " : seg));
+        if (/[A-Za-z]{3,}/.test(outside) && !untranslated.includes(t.slice(0, 40))) untranslated.push(t.slice(0, 40));
       }
     }
-    if (document.title && !PSEUDO.test(document.title) && /[A-Za-z]{3,}/.test(document.title)) untranslated.push(`(tab title) ${document.title.slice(0, 30)}`);
+    if (document.title && /[A-Za-z]{3,}/.test(document.title.replace(/\[[^\]]*\]/g, (seg) => (PSEUDO.test(seg) ? " " : seg)))) untranslated.push(`(tab title) ${document.title.slice(0, 30)}`);
   }
 
   const meta = {

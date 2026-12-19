@@ -66,7 +66,7 @@
   },
   "host": {
     "name": "Any host that runs a container (or Node.js) with a lasting disk, running one copy",
-    "deploy": "npm ci --omit=dev, then npm start with the database file on the lasting disk. Set up by /starter-kit:launch; not part of the recipe test. The recipe's container files (presets.mjs --container) make it portable; /starter-kit:launch compares two or three hosts' current prices then (decision D9)."
+    "deploy": "npm ci --omit=dev --ignore-scripts, then npm start with the database file on the lasting disk. Set up by /starter-kit:launch; not part of the recipe test. The recipe's container files (presets.mjs --container) make it portable; /starter-kit:launch compares two or three hosts' current prices then (decision D9)."
   },
   "accounts": [
     {
@@ -97,7 +97,8 @@
     "This is plain JavaScript with ES modules: import/export, file extensions in relative imports, no require.",
     "Database changes: edit the Drizzle schema, generate a migration with drizzle-kit generate and commit it; never change the live database by hand.",
     "SQLite means one running copy. Back up the database file and move to a database server before planning a second copy.",
-    "Never log request bodies or headers whole: they carry passwords and tokens."
+    "Never log request bodies or headers whole: they carry passwords and tokens.",
+    "better-sqlite3 ships a ready-made binary per platform, but npm ci (which reads the lockfile and loses the package's no-build flag) still tries to compile it with node-gyp, which fails without Python and a C++ compiler. In containers and on hosts install with npm ci --ignore-scripts; the shipped binary is used."
   ],
   "docs": [
     {
@@ -126,7 +127,7 @@
         "WORKDIR /app",
         "ENV NODE_ENV=production DATABASE_URL=/data/app.db",
         "COPY package*.json ./",
-        "RUN npm ci --omit=dev",
+        "RUN npm ci --omit=dev --ignore-scripts",
         "COPY . .",
         "RUN mkdir -p /data && chown node:node /data",
         "USER node",

@@ -12,16 +12,11 @@ protection, you approve it in a permission prompt.
 | `{ "lean": false }` | Turns off the token-saving reply rules. |
 | `{ "plainLanguage": false }` | Turns off the plain-words rule for non-programmers. |
 | `{ "language": "es" }` | Claude talks to you in that language (37 to choose from, such as `fr`, `de`, `pt-BR`, `hi`, `ja`, `ko`, `zh-Hans`, `ar`; the list is in `scripts/languages.mjs`). Commands, code and the records' headings stay as they are; the guards' own warnings stay in English. Any value not on the list is ignored. |
-| `{ "autoUpdate": false }` | Stops the daily self-update (or set the environment variable `KIT_AUTOUPDATE=0`). |
-| `{ "verifyGate": false }` | Lets a turn end without running the project's checks. |
-| `{ "docsGate": false }` | Stops holding a turn when the records fall behind the code. |
-| `{ "flightLog": false }` | Turns off the flight recorder. |
 | `{ "relatedTests": false }` | Stops running related tests after each edit (see [How it works](how-it-works.md)). |
 | `{ "scout": false }` | Never launches the Haiku scout, even in a big project. |
 | `{ "quietOutput": false }` | Lets long test, install and build output reach Claude in full. |
 | `{ "userTester": false }` | Skips the first-time-user walk-through before you're asked to try a milestone. |
 | `{ "freshContext": false }` | Runs each feature's build in your chat instead of a fresh conductor context (the old way). |
-| `{ "planGate": false }` | Lets a brand-new project get app code before you have approved a plan. Only set it if you really want to skip the plan. |
 | `{ "rigor": "critical" }` | Puts every builder and reviewer on the strongest model the kit uses (Opus). |
 
 ## Protections (need your approval on this computer before they count)
@@ -34,6 +29,12 @@ protection, you approve it in a permission prompt.
 | `{ "packageGuard": false }` | Turns off the package guard. |
 | `{ "dbGuard": false }` | Turns off the database guard. |
 | `{ "autoGate": false }` | Turns off the push gate. |
+| `{ "verifyGate": false }` | Lets a turn end without running the project's checks. |
+| `{ "docsGate": false }` | Stops holding a turn when the records fall behind the code. |
+| `{ "planGate": false }` | Lets a brand-new project get app code before you have approved a plan. Only set it if you really want to skip the plan. |
+| `{ "snapshots": false }` | Stops the kit saving a snapshot of the project before a risky command (hands-off needs these snapshots). |
+| `{ "flightLog": false }` | Turns off the flight recorder. |
+| `{ "autoUpdate": false }` | Stops the daily self-update (the environment variable `KIT_AUTOUPDATE=0` does the same, with no approval, because it lives on your computer, not in the project). |
 | `{ "auto": false }` | Turns off everything automatic. |
 | `{ "rigor": "prototype" }` | Lets small builds be reviewed on the builder's own model, and the red team run on Sonnet (cheaper). The security review stays on Opus. |
 | `{ "control": "hands-off" }` | For long runs nobody watches: the kit answers its own safety questions, and nothing waits for a click. See below. |

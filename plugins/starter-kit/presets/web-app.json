@@ -91,7 +91,7 @@
   },
   "host": {
     "name": "Any host that runs a container (or Node.js) with a lasting disk, running one copy",
-    "deploy": "npm ci, npm run build, then node build with ORIGIN set to the public address and DATABASE_URL pointing at a file on the lasting disk. Set up by /starter-kit:launch; not part of the recipe test. The recipe's container files (presets.mjs --container) make it portable; /starter-kit:launch compares two or three hosts' current prices then (decision D9).",
+    "deploy": "npm ci --ignore-scripts, npm run build, then node build with ORIGIN set to the public address and DATABASE_URL pointing at a file on the lasting disk. Set up by /starter-kit:launch; not part of the recipe test. The recipe's container files (presets.mjs --container) make it portable; /starter-kit:launch compares two or three hosts' current prices then (decision D9).",
     "preview": "a second copy with its own database file and test keys only."
   },
   "accounts": [
@@ -141,7 +141,8 @@
     "Component tests are files named *.svelte.spec.ts and run in a real browser; plain logic tests are *.spec.ts and run in Node. Vitest requires every test to make at least one assertion.",
     "Playwright browsers are installed once per computer (npx playwright install chromium); the test command never downloads them.",
     "SQLite means one running copy of the app. Back up the database file, never run two servers on it, and move to a database server before planning a second copy.",
-    "The setup tool installs with ^ ranges; the committed package-lock.json is what pins the versions. Always commit it and install with npm ci."
+    "The setup tool installs with ^ ranges; the committed package-lock.json is what pins the versions. Always commit it and install with npm ci.",
+    "better-sqlite3 ships a ready-made binary per platform, but npm ci (which reads the lockfile and loses the package's no-build flag) still tries to compile it with node-gyp, which fails without Python and a C++ compiler. In containers and on hosts install with npm ci --ignore-scripts; the shipped binary is used."
   ],
   "docs": [
     {
@@ -184,7 +185,7 @@
         "FROM node:24-bookworm-slim AS build",
         "WORKDIR /app",
         "COPY package*.json ./",
-        "RUN npm ci",
+        "RUN npm ci --ignore-scripts",
         "COPY . .",
         "RUN npm run build && npm prune --omit=dev",
         "",

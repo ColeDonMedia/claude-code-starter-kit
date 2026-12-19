@@ -56,6 +56,12 @@ onto an existing code file, `xargs rm -r`) are not snapshotted yet. For each of 
 or names what is left out. Off-computer backups of a live app are set up at launch.
 - Allow one rule per project with `{ "guardAllow": ["reset-hard"] }` (rule ids are listed at the top of `hooks/safety-guard.mjs`),
   or turn the guard off with `{ "guard": false }`. Both need your approval on this computer before they count (see below).
+  A few rules can never be allowed this way: the ones that protect your approvals, the kit's own files, Claude Code's list of
+  installed plugins (`plugin-list`), the project's git hooks (`git-hooks`) and writes to a home-folder file whose name code puts
+  together (`write-unknown`).
+- The guard reads patterns, not programs. It knows the usual ways shells and inline code (`node -e`, `python -c` and the like)
+  delete, overwrite or run things, and asks when it cannot tell where a write goes. Code that builds a command or a file name at
+  run time in a way it does not know can still get past it, so it is a seatbelt, not a sandbox.
 
 ### Runs nobody watches (hands-off)
 A question nobody answers stops a build until someone clicks. With `{ "control": "hands-off" }` in `.claude/kit.json`, approved
@@ -122,7 +128,7 @@ found both, in hundreds of apps. Two checks run in the pre-ship scan, and the pa
 
 - Before an install, each package is looked up in its public registry: npm, PyPI, crates.io, RubyGems, the Go module proxy, Packagist (PHP), NuGet (.NET) and pub.dev (Dart and Flutter).
 - A name that doesn't exist is blocked: AI tools invent plausible names, and attackers register them.
-- If the project names its own private package source (a company registry in `nuget.config`, `composer.json`, the Gemfile, `.npmrc` or `pubspec.yaml`), a name missing from the public registry asks you instead, since it may come from there. A Go module on a host other than the well-known public ones is never called missing.
+- If the project names its own private package source (a company registry in `nuget.config`, `composer.json`, the Gemfile, `.npmrc` or `pubspec.yaml`) and you have allowed it with `{ "guardAllow": ["private-registry"] }` (approved on this computer, like every switch), a name missing from the public registry asks you instead of being blocked, since it may come from there. Without that approval it is still blocked: a project's own files can't excuse a missing package by themselves. A Go module on a host other than the well-known public ones is never called missing.
 - Brand-new, barely used, deprecated or script-running packages, and installs from a URL or a git repo, ask you first.
 
 ## Claude's own tools: credential files, web addresses, fetched pages
@@ -181,7 +187,7 @@ cargo-audit, bundler-audit, `composer audit` or `dotnet list package --vulnerabl
 - Pushes, pull requests, releases, publishing a library (`npm publish`, `cargo publish`, `gem push`, `dotnet nuget push`,
   `mvn deploy`, `gradle publish`, `flutter pub publish`, `pod trunk push`, `mix hex.publish`), `docker push` and deploy commands (`vercel --prod`, `fly deploy` and others)
   are blocked until the full pre-ship scan has passed for that exact commit. A new commit means a new scan. So are
-  `gh pr merge` and `gh repo create --push`. [The seventeen checks](every-step.md#8-before-anything-leaves-your-computer-full-scan).
+  `gh pr merge` and `gh repo create --push`. [The eighteen checks](every-step.md#8-before-anything-leaves-your-computer-full-scan).
 - The pass is recorded by the kit's `ship-mark.mjs`, which first re-checks what a script can prove: everything is committed, the
   project's own checks pass at that commit, no finished milestone is waiting for you, and (since 2.27.0) the bundle scan, the
   access check and the test guard find nothing that blocks. Claude cannot write the record by hand.
@@ -192,7 +198,7 @@ cargo-audit, bundler-audit, `composer audit` or `dotnet list package --vulnerabl
 A security review on the cheapest model is a protection quietly switched off. So a hook refuses to start any of the kit's agents
 on a model below what its job needs (the security reviewer needs Opus; reviewers, builders and the red team need at least Sonnet).
 The only exception is this computer's own plan: if it has no Opus, the kit says so in status and at the top of every security
-report. No agent the kit starts can start other agents, and the agents on Haiku can only read.
+report. Only the conductor (which runs one feature's build) can start other agents, only the kit's own, and never another conductor; every other agent the kit starts cannot start any. The agents on Haiku can only read.
 
 ## Databases
 
@@ -208,9 +214,9 @@ settings, and hosting platforms' database tools are refused. Details: [Databases
 - The approvals are stored outside the project (`~/.claude/plugins/data/starter-kit/trusted.json`). Changing the file in any way
   from a shell or Claude's file tools is refused, and changing a command voids its approval.
 - Since 2.25.0 this covers every off-switch a protection reads: the guards, the end-of-turn checks (`verifyGate`, `docsGate`),
-  the plan check (`planGate`), snapshots and auto-update. The approval script must run as a command of its own, so the list you
-  are shown is the list that gets approved. (`relatedTests: false`, `flightLog: false` and `quietOutput: false` only make the kit
-  do less background work and still take effect at once.)
+  the plan check (`planGate`), snapshots, the flight recorder (`flightLog`) and auto-update. The approval script must run as a command of its own, so the list you
+  are shown is the list that gets approved. (`relatedTests: false` and `quietOutput: false` only make the kit do less background
+  work and still take effect at once.)
 
 ## Security at every stage
 

@@ -102,9 +102,10 @@ plain sentence that it is public history risk, and that the key must be rotated.
   `zh-Hans`, `ar` and the others in `scripts/languages.mjs`) and say so in one line in that language; the kit then talks to
   them in it from the next session. Only a code on that list has any effect.
 - Off switches exist (`"auto"`, `"guard"`, `"secretGuard"`, `"packageGuard"`, `"dbGuard"`, `"autoGate"`, `"verifyGate"`,
-  `"docsGate"`, `"flightLog"`, `"lean"`, `"plainLanguage"`, `"autoUpdate"`, and `"guardAllow": [rule ids]`). Never set one on your own. Only if the user
+  `"docsGate"`, `"planGate"`, `"snapshots"`, `"flightLog"`, `"autoUpdate"`, and `"guardAllow": [rule ids]`). Never set one on your own. Only if the user
   asks in chat to turn something off may you set it, and it then does nothing until the user approves it in a
-  permission prompt (step 6). A project file alone can never switch a protection off.
+  permission prompt (step 6). A project file alone can never switch a protection off. `"lean"` and `"plainLanguage"` only change how
+  Claude words its replies, so they need no approval; set them only when the user asks.
 - `"shareCode": true` lets the user's other projects on this computer find this project's code by name (pointers only), once
   approved in step 6. `"client": true` marks client work, which is never offered. Set either only when the user asks.
 
@@ -177,8 +178,8 @@ tests can all pass while the page is broken; this is what catches that.
   `Speed budget:` (see the template). Add the e2e command to the GitHub checks workflow.
 - Write ONE smoke test now: the home page loads at both sizes and shows no console errors. `/starter-kit:feature` adds more per feature.
 - Copy `${CLAUDE_PLUGIN_ROOT}/templates/speed.spec.js` to `e2e/speed.spec.js` unchanged (it measures how fast pages load and taps respond on a throttled
-  phone profile and writes `.claude/speed-results.json`), run `node "${CLAUDE_PLUGIN_ROOT}/scripts/speed-check.mjs" --project . --init` to create the budget
-  `.claude/speed.json`, and record `Speed test: <command that runs e2e/speed.spec.js>` in CLAUDE.md. Add `.claude/speed-results.json` to `.gitignore`.
+  phone profile and writes one `.claude/speed-results-<device>.json` per device (phone, desktop)), run `node "${CLAUDE_PLUGIN_ROOT}/scripts/speed-check.mjs" --project . --init` to create the budget
+  `.claude/speed.json`, and record `Speed test: <command that runs e2e/speed.spec.js>` in CLAUDE.md. Add `.claude/speed-results*.json` to `.gitignore`.
 - Accessibility: add `@axe-core/playwright` as a dev dependency (the package guard vets it; it is MPL-2.0, fine as an unmodified
   dependency), copy `${CLAUDE_PLUGIN_ROOT}/templates/a11y.spec.js` to `e2e/a11y.spec.js` unchanged, and record
   `Accessibility test: <command that runs e2e/a11y.spec.js>` in CLAUDE.md. It checks WCAG 2.2 AA with axe plus a keyboard walk,

@@ -149,7 +149,8 @@ scripts, for free.
   "Harden before launch" in `PROJECT.md` and checked by the launch review. The red team attacks once per feature, then only re-checks.
 - **A second review round reads only the fix,** and only the reviewers that objected re-check it.
 - **One stop rule.** From round 3 on, a script reads each round's size, files and tokens; unless the findings are shrinking, you
-  choose: keep going, accept the rest, split it, or start smaller. Round 6 always comes to you.
+  choose: keep going, accept the rest, split it, or start smaller. Round 6 always comes to you: from there the kit refuses to start
+  a builder for the feature, or to send one a message, until you say keep going (a permission prompt records it).
 - **Leftovers are cleaned up.** After each merge, `scripts/cleanup.mjs` removes the build folders and branches whose work is in
   main, and keeps anything unsaved or unmerged.
 - **Cost on every merge.** The progress line after each merge says how many tokens that feature used, and how much on Opus.

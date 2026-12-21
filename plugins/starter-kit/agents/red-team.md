@@ -83,3 +83,6 @@ You find holes; you do not patch them. Do not edit application code, only add th
 **Tag every test you write as a security test**, so the set can be run again on its own: Pest `->group('security')`, PHPUnit
 `#[Group('security')]`, pytest `@pytest.mark.security` (registered in its config), RSpec `:security`, Go and JS a test name that
 starts with `security:`. The tests stay in the project after the fix, as the proof that the hole stays closed.
+**When a break is a rule that should hold for every input** (one user or tenant reaching another's data, a limit or total a crafted
+value gets around), write its test as a property test as well: the rule stated once, checked against many generated users, ids and
+values, with the project's property library if it has one, else a seeded loop of 100 or more cases that prints the failing input.

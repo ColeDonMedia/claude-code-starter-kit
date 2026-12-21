@@ -23,3 +23,7 @@ Secure by default, every time (these are the mistakes that become breaches):
   (Stripe `pk_`, Square's application ID) may reach the browser; add the names, with empty values, to `.env.example`; verify
   webhook signatures on the raw body and ignore repeated events; compute prices and totals on the server; develop with test keys.
 - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
+- For a rule that must hold for every input (whose data a user can reach, a tenant boundary, a total that never goes negative),
+  also write it as a property test: state the rule once and check it against many generated inputs, not one example. Use the
+  project's property library if it has one (fast-check, Hypothesis, eris, rapid); otherwise a loop over 100 or more generated
+  cases with a fixed seed, so a failure repeats. Print the failing input in the assertion message. Add no new library without saying so.

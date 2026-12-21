@@ -4,6 +4,14 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.51.0] — 2026-12-20
+Owner: "Yes", to taking one idea from Anthropic's Rattle research language (contracts a checker proves for every input) in a form
+that fits ordinary apps.
+- **Property tests for rules that must always hold.** The builder's security sheet and the red-team agent now write a rule such as
+  "a user never reaches another tenant's data" once and check it against many generated inputs: the project's property library if
+  it has one (fast-check, Hypothesis, eris, rapid), else a seeded loop of 100+ cases that prints the failing input. No new library
+  is added without saying so.
+
 ## [2.50.0] — 2026-12-20
 Owner: "research best practices and find gaps and implement", about saved tests and running only the ones a change touches.
 Checked against the Pest, PHPUnit, Vitest, Jest, pytest, RSpec and Flutter docs and Fowler's articles on test impact and flaky tests.

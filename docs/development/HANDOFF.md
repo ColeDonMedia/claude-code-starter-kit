@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.50.0 (2026-12-20)
+## State at version 2.51.0 (2026-12-20)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -22,6 +22,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   `test-once.mjs`; longer start note; `[L]` split at spec. WATCH: more fix rounds on untagged items? 2.38.0 to 2.42.0 unmeasured on a build.
 - 2.41.0: `fix-round.mjs` (fresh builder, same worktree, when the first ended at 80K+ and is cold); `cold`/`gaps`/`end` in log and report.
   2.40.0: `read-outline.mjs`, UI reviewer allow-list (untried live). 2.39.0 / 2.38.0: `prereview.mjs`, `finish.mjs`. Reviewer/challenger NOT skipped for low-risk items (owner's call).
+- 2.51.0: property tests for always-true rules (security sheet, red team). Instructions only; untried on a build.
 - 2.50.0 (test practice research): Pest runs Pest in the related-tests hook; red-team tests tagged `security`; flaky-test
   rule in the `/init` project rules and `/tdd`. Tests only; the Pest pick is not tried on a real Laravel project.
 - 2.49.0 (dogfood): NEEDS DESIGN in `--plan`; always three directions; note in a non-project folder holding projects. 2.48.0

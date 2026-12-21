@@ -4,6 +4,16 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.50.0] — 2026-12-20
+Owner: "research best practices and find gaps and implement", about saved tests and running only the ones a change touches.
+Checked against the Pest, PHPUnit, Vitest, Jest, pytest, RSpec and Flutter docs and Fowler's articles on test impact and flaky tests.
+- **Laravel + Pest ran the wrong runner after every edit.** Pest installs `vendor/bin/phpunit` too, and the related-tests hook
+  picked phpunit, which cannot run Pest's `it()` files. It now picks Pest when it is there. Test watched failing first.
+- **Red-team tests are tagged as security tests** (Pest `->group('security')`, PHPUnit `#[Group('security')]`, pytest marker,
+  RSpec tag, a `security:` name prefix elsewhere), so the whole set can be run again on its own, and they stay after the fix.
+- **Flaky tests have a rule.** The project rules `/init` writes and `/tdd` say: never delete, loosen or retry one until green: find the cause, or skip it with
+  the reason and list it in `PROJECT.md` under "Flaky tests".
+
 ## [2.49.0] — 2026-12-19
 Owner: "Do all fix all", after a dogfood run on a desktop app whose build never offered three looks. Three causes, each fixed with a
 test watched failing first.

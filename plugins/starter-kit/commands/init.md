@@ -289,6 +289,8 @@ safety checks are off: tell the user that before doing anything else.
 <!-- Change "strict" to "relaxed" for prototypes: tests are then written alongside the code, not first. -->
 Test first: write a failing test, confirm it fails, write the minimum code to pass, then tidy up.
 Never delete or weaken a test to make it pass. Never write more than the current test needs.
+A flaky test (passes and fails on the same code) is never deleted, loosened or retried until green: fix the cause, or
+skip it with the reason and list it in PROJECT.md under "Flaky tests".
 Exempt from test-first (still run the full suite after): styling-only changes, config files, generated code,
 database migrations (verify by applying locally). Anything with logic is never exempt.
 The starter-kit plugin decides which workflow to run for each request; nothing to configure here.

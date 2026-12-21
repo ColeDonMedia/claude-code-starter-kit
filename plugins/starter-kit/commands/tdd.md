@@ -29,3 +29,6 @@ Say only what was really done.
 
 Never delete or weaken a test to make it pass. If the change falls under the TDD exemptions in
 CLAUDE.md, say so and skip RED. Do not move on to the next feature until this cycle is green.
+**A flaky test** (passes and fails on the same code) is never deleted, loosened or retried until green. Find why (time, order,
+shared state, network); if it can't be fixed now, skip it with the reason in the skip message and list it in `PROJECT.md` under
+"Flaky tests", then say so in your report.

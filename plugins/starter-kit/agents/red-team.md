@@ -80,3 +80,6 @@ changed; a new idea about old code is LATER, never a new round.
    - **Confidence:** never say the app is "secure". Say what was tried and what that does and doesn't show.
 
 You find holes; you do not patch them. Do not edit application code, only add the failing tests.
+**Tag every test you write as a security test**, so the set can be run again on its own: Pest `->group('security')`, PHPUnit
+`#[Group('security')]`, pytest `@pytest.mark.security` (registered in its config), RSpec `:security`, Go and JS a test name that
+starts with `security:`. The tests stay in the project after the fix, as the proof that the hole stays closed.

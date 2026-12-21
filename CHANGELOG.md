@@ -22,8 +22,8 @@ Owner: "Defer to you. Add what you want", after a look through about 150 open-so
   sandbox, Node off, IPC senders checked, and release builds flip the fuses. The builder reads the sheet for both.
 - **Red team: an AI attack list.** Instruction leaks, hidden instructions in content, tool misuse, other users' data, model output
   used as code, and cost, each proven with a test against a fake or recorded reply.
-- **A clean baseline before building.** The builder's brief now has it run the whole suite first and list what already failed,
-  so inherited failures are never blamed on it or hidden.
+- Considered and dropped (owner): a full test run before each build. Related tests run on small changes and the full suite
+  runs before shipping, which already catches inherited failures.
 
 ## [2.51.0] — 2026-12-20
 Owner: "Yes", to taking one idea from Anthropic's Rattle research language (contracts a checker proves for every input) in a form

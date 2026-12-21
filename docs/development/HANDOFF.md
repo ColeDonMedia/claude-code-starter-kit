@@ -10,7 +10,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   24 hook scripts (`gate.mjs` runs the rest; `read-outline.mjs` runs alone), 96 helper scripts, 13 pattern cards, 6 stack recipes, vetted data in `library/`.
 - OWNER RULE: never spend API tokens (no `claude -p`, no npx claude-code runs, no `claude plugin eval`). `CLAUDE.md` says so.
 - RELEASES (D7): push (with the owner's yes) to `candidate`; GitHub tests six setups and only then moves `main` and `stable`.
-  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes"). 2.48.0 pushed to candidate 2026-12-18 (owner: "Push"). 2.49.0 pushed to candidate 2026-12-19 (owner: "Yes"). 2.50.0 pushed to candidate 2026-12-20 (owner: "Yes"), all six setups passed, live. 2.51.0 and 2.52.0 committed locally, NOT pushed.
+  2.34.4 to 2.36.0 pushed to candidate 2026-12-07 (owner: "update the GitHub"); 2.37.0 to 2.42.0 pushed the same way. 2.43.0 pushed to candidate 2026-12-15 (owner: "push it to candidate"). 2.44.0 to 2.46.0 pushed to candidate 2026-12-16 (owner: "Push"), all six setups passed, live. 2.47.0 pushed to candidate 2026-12-16 (owner: "yes"). 2.48.0 pushed to candidate 2026-12-18 (owner: "Push"). 2.49.0 pushed to candidate 2026-12-19 (owner: "Yes"). 2.50.0 pushed to candidate 2026-12-20 (owner: "Yes"), all six setups passed, live. 2.51.0 and 2.52.0 pushed to candidate 2026-12-21 (owner: "Do the rest and push").
 - Trial 3 (`docs/trials.md`) is on F-004. Two real projects' logs (2.17.2 to 2.29.4) replayed 2026-11-30: plan, RA-1 to RA-8, D20.
 
 ## Recent work, and how far it is verified
@@ -20,7 +20,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
 - 2.42.0: untagged item = Sonnet builder; medium effort for conductor and re-checks. WATCH: fix rounds; 2.38.0 to 2.42.0 unmeasured on a build.
 - 2.41.0 to 2.38.0: `fix-round.mjs`, `read-outline.mjs`, `prereview.mjs`, `finish.mjs`. Reviewer/challenger NOT skipped for low-risk items (owner's call).
 - 2.52.0 (repo research): `secretAllow` (secret-guard false alarms by value id, approved with trust.mjs); lockfile host check
-  (`registryHosts`, approved); AI and Electron rules; red-team AI list; clean baseline in the brief. Code tested; rules untried live.
+  (`registryHosts`, approved); AI and Electron rules; red-team AI list. Clean-baseline run dropped (owner). Code tested; rules untried live.
 - 2.51.0: property tests for always-true rules (security sheet, red team). Instructions only; untried on a build.
 - 2.50.0 (test practice research): Pest runs Pest in the related-tests hook; red-team tests tagged `security`; flaky-test
   rule in the `/init` project rules and `/tdd`. Tests only; the Pest pick is not tried on a real Laravel project.

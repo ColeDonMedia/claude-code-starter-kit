@@ -1123,7 +1123,7 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
 
 - [x] **RR-1 (2.52.0):** `secretAllow` for the push secret guard (ids by value, approved on this computer; never for `.env` or private terms).
 - [x] **RR-2 (2.52.0):** lockfile host check in `sec-builtin.mjs`: plain http HIGH, unofficial host MEDIUM, `registryHosts` approved.
-- [x] **RR-3 (2.52.0):** AI-feature and Electron rules in `rules/security.md`; AI attack list in the red team; clean test baseline in the brief.
+- [x] **RR-3 (2.52.0):** AI-feature and Electron rules in `rules/security.md`; AI attack list in the red team. A clean test baseline before each build was dropped (owner: "a waste of time"; related tests and the pre-ship full run cover it).
 - [ ] **RR-4 (open):** the rest of the shortlist (deferred, with reasons) is outside this repo, in the owner's research notes; pick
   from it only after a trial shows the need.
 

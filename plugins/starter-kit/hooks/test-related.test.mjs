@@ -198,6 +198,20 @@ test("ruby, php and dart: the matching test file runs with the project's own run
   }
 });
 
+test("php with Pest: Pest runs the test, never phpunit (Pest installs phpunit too, which cannot read Pest's it() files)", () => {
+  const s = sandbox();
+  try {
+    s.put("vendor/bin/phpunit");
+    s.put("vendor/bin/pest");
+    s.put("tests/Feature/InvoiceTest.php", "<?php\nit('totals', fn () => expect(1)->toBe(1));\n");
+    const out = run(s.put("app/Actions/Invoice.php"), s.dir).out;
+    assert.match(out, /CMD: php "?vendor[\\/]bin[\\/]pest"? .*InvoiceTest\.php/);
+    assert.doesNotMatch(out, /phpunit/);
+  } finally {
+    s.cleanup();
+  }
+});
+
 test("file names with shell metacharacters are skipped", () => {
   const s = sandbox();
   try {

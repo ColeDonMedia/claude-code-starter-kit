@@ -145,7 +145,9 @@ if (typeof cfg.relatedTests === "string") {
 } else if (ext === ".php") {
   const name = basename(file, ".php");
   const target = /Test$/.test(name) ? file : findFile([`${name}Test.php`]);
-  if (target && existsSync(join(base, "vendor", "bin", "phpunit"))) argv = ["php", join("vendor", "bin", "phpunit"), target];
+  // Pest installs phpunit too, but phpunit cannot run Pest's it()/test() files: Pest runs both kinds.
+  const runner = ["pest", "phpunit"].find((r) => existsSync(join(base, "vendor", "bin", r)));
+  if (target && runner) argv = ["php", join("vendor", "bin", runner), target];
 } else if (ext === ".dart") {
   const name = basename(file, ".dart");
   const target = /_test$/.test(name) ? file : findFile([`${name}_test.dart`]);

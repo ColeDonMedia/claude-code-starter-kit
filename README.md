@@ -371,7 +371,7 @@ across a whole live build.
 The section reader is proven by its tests and on a real roadmap, but how much it saves in a live build hasn't been measured.
 
 <a id="which-model-and-thinking-level-to-use"></a>
-<p align="center"><img src="docs/assets/header-models.png" alt="Which model and thinking level to use. The kit picks the model for each agent by job size and risk; you choose only the model and effort for your own conversation. Everyday use: Opus 5.5, medium (the default). Bigger plans or hard decisions: Opus 5.5, high. Smaller plan or tight limit: Sonnet 5.5, medium (cheaper). Hardest planning, occasionally: Fable 5.2, high (most capable and expensive). Ultracode, a Claude Code setting: leave it off for normal building, since the kit already runs its own parallel agents; use it only for one-off, very wide tasks such as mapping a huge codebase or a large migration."></p>
+<p align="center"><img src="docs/assets/header-models.png" alt="Which model and thinking level to use. The kit picks the model for each agent by job size and risk; you choose only the model and effort for your own conversation. Everyday use: Opus 5.6, medium (the default). Bigger plans or hard decisions: Opus 5.6, high. Smaller plan or tight limit: Sonnet 5.6, medium (cheaper). Hardest planning, occasionally: Fable 5.2, high (most capable and expensive). Ultracode, a Claude Code setting: leave it off for normal building, since the kit already runs its own parallel agents; use it only for one-off, very wide tasks such as mapping a huge codebase or a large migration."></p>
 
 The kit picks the model for every agent it starts (builder, reviewers, testers) by itself, by the size and risk of the job. What you
 choose is only the model and **effort** (thinking level, `/effort`) of your own conversation with Claude, where planning and the
@@ -379,9 +379,9 @@ decisions happen. These are the kit's recommendations, not Anthropic's rules:
 
 | Situation | Model | Effort | Why |
 |---|---|---|---|
-| **Starting out, everyday use** | Opus 5.5 (the default) | medium (the default) | Strong enough to plan and judge; the kit sends the heavy work to its own agents. |
-| Planning a new app, a big change, or a hard decision | Opus 5.5 | high | One good plan saves many fix rounds. Switch back afterwards. |
-| A smaller plan or a tight usage limit | Sonnet 5.5 | medium | Noticeably cheaper; the kit still reviews everything on the models it needs. |
+| **Starting out, everyday use** | Opus 5.6 (the default) | medium (the default) | Strong enough to plan and judge; the kit sends the heavy work to its own agents. |
+| Planning a new app, a big change, or a hard decision | Opus 5.6 | high | One good plan saves many fix rounds. Switch back afterwards. |
+| A smaller plan or a tight usage limit | Sonnet 5.6 | medium | Noticeably cheaper; the kit still reviews everything on the models it needs. |
 | The hardest planning (a big product, a tricky architecture), occasionally | Fable 5.2 | high | The most capable and the most expensive. The kit never picks it by itself; use it for that one conversation. |
 
 Avoid `max` effort for everyday work: Anthropic's documentation warns it can overthink and show diminishing returns.

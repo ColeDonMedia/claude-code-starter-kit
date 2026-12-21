@@ -26,6 +26,7 @@ never been filled in on that computer.
   real list instead, so filling in the list on a computer made the kit's own tests fail. A test's list is now the whole list. Test watched failing first.
 - **The rule in words.** Demo data is local only, every value invented, screenshots show only invented data (the scanner can't read
   images), and no owner or business credit unless asked: in the security sheet (the builder now reads it for demo data) and the reviewer's checks (BLOCKS).
+- **README: current model names.** The "which model" table and banner say Opus 5.6 and Sonnet 5.6 (Claude Code 2.1.354 or newer). The kit's agents use aliases, so they needed no change.
 
 ## [2.52.0] — 2026-12-20
 Owner: "Defer to you. Add what you want", after a look through about 150 open-source repos for ideas that improve the kit.

@@ -89,7 +89,8 @@ A silently broken hook looks exactly like a working one, so the kit checks itsel
 - It blocks API keys (AWS, GitHub, Anthropic, OpenAI, Stripe, Square, Google, Slack, npm and more), private keys, JSON web tokens,
   credential-named values like `API_KEY=...`, and `.env`, `.pem` and `.key` files.
 - It also blocks anything on your private list at `~/.claude/plugins/data/starter-kit/private-terms.txt` (your name, email,
-  client names).
+  client names). A line written `readme-ok: Your Business` is allowed in README files and refused in every other file, for
+  your own business name and website.
 - The reason shows the file and line with the value redacted, never the secret. Placeholders such as `your-key-here` pass.
 - The same scan runs as a real git pre-commit hook (so it protects commits from any tool, or from you) and in a GitHub check.
 - If a real key was ever committed, rotate it: deleting it later does not remove it from git history.

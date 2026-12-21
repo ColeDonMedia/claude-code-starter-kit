@@ -3,12 +3,13 @@
 // list only when the owner edits the file by hand. Prints counts, never a term.
 //
 //   node private-terms.mjs --add "Term one" "Term two"   add terms (3+ characters, no leading #), skipping repeats
+//   node private-terms.mjs --add "readme-ok: Term"       a name READMEs may credit, blocked in every other file
 //   node private-terms.mjs --status                      exit 0 with the count, exit 1 when there is no list or it is empty
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { privateTermsPath } from "./secret-scan.mjs";
+import { privateTermsPath, README_OK } from "./secret-scan.mjs";
 
-const HEADER = "# Private terms: the starter-kit secret guard blocks any commit, push or publish that adds one of these.\n# One per line, 3+ characters, case ignored. Lines starting with # are notes. Never commit this file.\n";
+const HEADER = "# Private terms: the starter-kit secret guard blocks any commit, push or publish that adds one of these.\n# One per line, 3+ characters, case ignored. Lines starting with # are notes. Never commit this file.\n# \"readme-ok: Your Business\" is allowed in README files and blocked everywhere else.\n";
 const termsIn = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
 
 function main(argv) {
@@ -29,9 +30,11 @@ function main(argv) {
   const added = [];
   const notes = { already: 0, short: 0, hash: 0 };
   for (const raw of argv.slice(1)) {
-    const t = raw.replace(/[\r\n]+/g, " ").trim();
-    if (t.startsWith("#")) notes.hash++;
-    else if (t.length < 3) notes.short++;
+    let t = raw.replace(/[\r\n]+/g, " ").trim();
+    const name = t.replace(README_OK, "").trim();
+    if (README_OK.test(t)) t = `readme-ok: ${name}`;
+    if (name.startsWith("#")) notes.hash++;
+    else if (name.length < 3) notes.short++;
     else if (have.has(t.toLowerCase())) notes.already++;
     else {
       have.add(t.toLowerCase());

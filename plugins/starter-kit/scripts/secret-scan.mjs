@@ -9,7 +9,8 @@
 //
 // Private terms (your name, email, personal paths, client names) are read from ~/.claude/plugins/data/starter-kit/private-terms.txt,
 //   or under node's test runner only from $KIT_PRIVATE_TERMS when it is set (empty or a missing file: no terms)
-// One term per line; lines starting with # are ignored. That file is never committed anywhere.
+// One term per line; lines starting with # are ignored. "readme-ok: Name" is allowed in README files and blocked everywhere
+// else. That file is never committed anywhere.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -138,6 +139,11 @@ export function loadPrivateTerms() {
 }
 
 // ---------- scanning ----------
+// A term written "readme-ok: Your Business" is the owner's own public name: a README may credit it, every other file (the app,
+// its data, its screens' text) may not hold it. Only README files count, with an optional language suffix, never readme.js.
+export const README_OK = /^readme-ok:\s*/i;
+const README_FILE = /(^|\/)readme(([._-][a-z]{2}([_-][a-z]{2,4})?)?\.(md|markdown|rst|adoc|txt))?$/i;
+
 // A short fingerprint of one exact value, so the owner can mark a known false alarm (a test fixture, a dummy key) without the
 // value ever being shown. One value has one id even when several rules match it. Env files and private terms get none:
 // those are never allowed this way.
@@ -147,6 +153,8 @@ const redact = (v) => (v.length <= 8 ? "****" : `${v.slice(0, 4)}…${v.slice(-2
 export function scanText(file, text, terms = []) {
   const findings = [];
   const lines = text.split(/\r?\n/);
+  const readme = README_FILE.test(file);
+  const banned = terms.filter((t) => !(readme && README_OK.test(t))).map((t) => t.replace(README_OK, "").toLowerCase());
   lines.forEach((line, i) => {
     for (const [id, sev, re, desc, pick] of RULES) {
       const m = re.exec(line);
@@ -158,8 +166,8 @@ export function scanText(file, text, terms = []) {
       if (!NAME_BASED.has(id) && id !== "credentialed-url" && PLACEHOLDER.test(m[0])) continue;
       findings.push({ sev, file, line: i + 1, rule: id, message: desc, sample: redact(value), id: findingId(value) });
     }
-    for (const t of terms) {
-      if (t.length >= 3 && line.toLowerCase().includes(t.toLowerCase())) {
+    for (const t of banned) {
+      if (t.length >= 3 && line.toLowerCase().includes(t)) {
         findings.push({ sev: "HIGH", file, line: i + 1, rule: "private-term", message: "contains a term from your private list", sample: "(hidden)" });
         break; // one finding per line is enough; never echo the term
       }
@@ -186,7 +194,8 @@ export function placementAdvice(findings) {
     lines.push(
       "A name from your private list (a real person, client or business) is in the change. Take it out, or use an invented one " +
         "(\"Northwind Studio\", hello@example.com). Check screenshots in the change too: the scanner can't read pictures. A private name " +
-        "cannot be allowed by id; if it truly belongs here, the owner edits the list (~/.claude/plugins/data/starter-kit/private-terms.txt).",
+        "cannot be allowed by id; if it truly belongs here, the owner edits the list (~/.claude/plugins/data/starter-kit/private-terms.txt). " +
+        "The owner's own business name, written there as \"readme-ok: <name>\", is allowed in README files and blocked everywhere else.",
     );
     if (findings.every((f) => f.rule === "demo-data" || f.rule === "private-term")) return lines.join("\n");
   }

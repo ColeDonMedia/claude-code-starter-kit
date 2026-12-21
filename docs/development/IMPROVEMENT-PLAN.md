@@ -1125,6 +1125,8 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   passes; test fixtures and run-time generators pass; one file can be allowed by id). Binary files are judged by name in a diff.
 - [x] **DD-2 (2.53.0):** `private-terms.mjs` (add-only, prints counts only); `/init` asks for the owner's terms; doctor note.
 - [x] **DD-3 (2.53.0):** the rule in the security sheet (the builder reads it for demo data) and the reviewer's checks.
+- [x] **DD-5 (2.53.0, owner: "it's fine in the readme. I just didn't want it baked into the damn tempo app"):** a list line
+  `readme-ok: Name` passes in README files only; `/init` lists the business name and website that way; the fetch guard ignores it.
 - [ ] **DD-4 (open):** images. The scanner can't read a screenshot; the rule says to open each one. A check that flags a new image
   under `docs/` or `screenshots/` for the reviewer to open is possible, but untried; add it only if a real leak gets past the rule.
 

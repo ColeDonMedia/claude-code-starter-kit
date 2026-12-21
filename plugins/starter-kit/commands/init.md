@@ -126,7 +126,8 @@ whoever commits. It never changes a pre-commit hook it didn't write. Skip it if 
 Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/private-terms.mjs" --status`. If it says NO LIST or no terms, ask the user once
 for the names that must never appear in a repository: their own name, their business name and website, and their clients' names.
 Add each answer with `node "${CLAUDE_PLUGIN_ROOT}/scripts/private-terms.mjs" --add "<term>" ...` (it only adds, and never prints
-the list). From then on the secret guard refuses any commit, push or publish that adds one of them, in every project on this
+the list). Add their business name and website as `"readme-ok: <term>"`: a README may then credit them, while every other file
+may not. From then on the secret guard refuses any commit, push or publish that adds one of them, in every project on this
 computer. A term that must appear in public files (an email in a LICENSE, an account name in release links) can't be allowed
 later, so leave it off and say why. If they skip it, say the list is in `~/.claude/plugins/data/starter-kit/private-terms.txt`.
 Tell them demo data stays on this computer: the guard refuses demo and sample datasets in commits and pushes.

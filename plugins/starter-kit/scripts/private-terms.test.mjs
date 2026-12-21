@@ -57,6 +57,25 @@ test("keeps what is there, skips repeats in any case, and refuses terms the guar
   }
 });
 
+test("adds a readme-ok term, judging the name after the marker, and never loosens a plain entry", () => {
+  const b = box();
+  try {
+    b.run("--add", "Fabrikam Studio");
+    const r = b.run("--add", "readme-ok:Northwind Media", "readme-ok:  northwind media ", "readme-ok: ab", "readme-ok: #x", "readme-ok: Fabrikam Studio");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /added 2/);
+    assert.match(r.stdout, /already/);
+    assert.match(r.stdout, /too short/);
+    assert.match(r.stdout, /starts with #/);
+    assert.ok(!/Northwind|Fabrikam/i.test(r.stdout));
+    const lines = readFileSync(b.list, "utf8").split("\n");
+    assert.ok(lines.includes("readme-ok: Northwind Media"), "stored in one spelling");
+    assert.ok(lines.includes("Fabrikam Studio"), "the plain entry stays, so that name is still blocked in READMEs");
+  } finally {
+    b.done();
+  }
+});
+
 test("there is no way to remove a term: anything but --add or --status changes nothing", () => {
   const b = box();
   try {

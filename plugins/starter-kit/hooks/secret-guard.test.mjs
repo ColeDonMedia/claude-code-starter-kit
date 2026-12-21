@@ -109,6 +109,20 @@ test("uses the private-terms list without ever printing the term", () => {
   assert.ok(!JSON.stringify(f).includes("Jane Example"));
 });
 
+// The owner's own business name belongs in a README credit and nowhere else (it was built into a shipped app).
+test("a readme-ok term is allowed in a README and blocked in every other file; a plain term is blocked in both", () => {
+  const terms = ["readme-ok: Northwind Media", "Fabrikam Studio"];
+  const hits = (file, text = "Built by Northwind Media\n") => scanText(file, text, terms).length;
+  for (const f of ["README.md", "readme.txt", "README", "docs/README.zh-CN.md", "app/README_de.md"]) assert.equal(hits(f), 0, f);
+  for (const f of ["src/About.cs", "package.json", "LICENSE", "docs/guide.md", "readme.js", "src/readme/Credit.tsx", "readme-data.json", ""]) assert.equal(hits(f), 1, f);
+  assert.equal(hits("README.md", "Client: Fabrikam Studio\n"), 1);
+  assert.equal(hits("README.md", "Northwind Media for Fabrikam Studio\n"), 1);
+  assert.equal(hits("src/a.js", "const marker = 'readme-ok';\n"), 0, "the marker itself is not a term");
+  assert.ok(!JSON.stringify(scanText("src/a.js", "Northwind Media\n", terms)).includes("Northwind"));
+  const diff = "+++ b/README.md\n@@ -0,0 +1 @@\n+by Northwind Media\n+++ b/src/About.cs\n@@ -0,0 +1 @@\n+// Northwind Media\n";
+  assert.deepEqual(scanDiff(diff, terms).map((f) => f.file), ["src/About.cs"]);
+});
+
 test("reports the right line numbers in a diff", () => {
   const diff = "+++ b/src/a.js\n@@ -1,2 +1,3 @@\n const a = 1;\n+const k = \"" + FAKE.github + "\";\n const b = 2;\n";
   const f = scanDiff(diff);
@@ -300,6 +314,23 @@ test("a private term in the commit is blocked when the list is set", () => {
     const d = guard('git commit -m "notes"', r.dir, { KIT_PRIVATE_TERMS: list });
     assert.equal(d.decision, "deny");
     assert.ok(!d.reason.includes("Jane Example"), "the private term itself must not be echoed");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("the guard lets a README with a readme-ok name be added and stops the same name in app code", () => {
+  const r = repo();
+  try {
+    const list = join(r.dir, "private.txt");
+    writeFileSync(list, "readme-ok: Tailspin Media\n");
+    r.put("README.md", "Built by Tailspin Media\n");
+    assert.notEqual(guard("git add README.md", r.dir, { KIT_PRIVATE_TERMS: list }).decision, "deny");
+    r.put("about.js", "export const by = 'Tailspin Media';\n");
+    const d = guard("git add about.js", r.dir, { KIT_PRIVATE_TERMS: list });
+    assert.equal(d.decision, "deny");
+    assert.ok(!d.reason.includes("Tailspin"), "the private term itself must not be echoed");
+    assert.match(d.reason, /readme-ok/, "the message says how the owner's own name is listed");
   } finally {
     r.cleanup();
   }

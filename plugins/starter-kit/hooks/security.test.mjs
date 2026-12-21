@@ -46,6 +46,19 @@ test("fetch guard: a term from the private list is refused", () => {
   }
 });
 
+test("fetch guard: a readme-ok name is public, so its own website is not refused", () => {
+  const d = mkdtempSync(join(tmpdir(), "terms-"));
+  try {
+    writeFileSync(join(d, "t.txt"), "readme-ok: northwind-media.example\nAcme Secret Client\n");
+    const env = { KIT_PRIVATE_TERMS: join(d, "t.txt") };
+    const get = (url) => out(run(FETCH, { tool_name: "WebFetch", tool_input: { url } }, env))?.permissionDecision;
+    assert.equal(get("https://northwind-media.example/about"), undefined);
+    assert.equal(get("https://x.example/?q=acme%20secret%20client"), "deny");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("fetch guard: capture services and long encoded query values ask; ordinary pages pass", () => {
   assert.equal(fetch("https://webhook.site/abc-123")?.permissionDecision, "ask");
   assert.equal(fetch("https://x.ngrok-free.app/hook")?.permissionDecision, "ask");

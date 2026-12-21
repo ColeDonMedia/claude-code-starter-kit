@@ -9,6 +9,9 @@ Owner: an app shipped "demo data" holding real clients' names, and the owner's b
 doesn't get demo data. demo data is for local testing purposes only". The demo dataset was committed like any other source file,
 compiled into the releases and pictured in the README's screenshots; the private-terms list that would have caught the names had
 never been filled in on that computer.
+- **Your own name in the README, nowhere else.** A private-list line written `readme-ok: Your Business` may be credited in a README
+  and is refused in every other file, so it can't be built into an app. A plain line is still refused everywhere. `/init` adds the
+  business name and website this way, and the fetch guard lets your own website be fetched.
 - **Demo data never leaves this computer.** The secret guard refuses a commit, `git add`, push, pull request or publish that adds or
   changes a demo or sample dataset, whatever is in it: names like `DemoData.cs`, `demo-data.json`, `sample_users.csv`,
   `DemoSeeder.php`, or any file in a `demo-data/` folder. Taking one out is never blocked. Test fixtures, code that makes demo data

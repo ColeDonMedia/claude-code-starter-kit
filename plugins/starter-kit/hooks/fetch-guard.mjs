@@ -3,7 +3,7 @@
 //   deny  the address contains an API key, private key, token or a term from the user's private list
 //   ask   it goes to a throwaway capture service (webhook.site, requestbin, ngrok ...), or its query carries a long encoded blob
 // Everything else passes. Pattern matching only; it cannot see a secret that was reworded.
-import { loadPrivateTerms, scanText } from "../scripts/secret-scan.mjs";
+import { loadPrivateTerms, scanText, README_OK } from "../scripts/secret-scan.mjs";
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -29,7 +29,8 @@ const say = (level, reason) => {
 
 // Put query parameters on their own lines so name=value rules (API_KEY=...) can match.
 const text = `${decoded}\n${decoded.split(/[?&#;]/).join("\n")}`;
-const found = scanText("url", text, loadPrivateTerms());
+// A readme-ok name is public already (READMEs credit it), so the owner's own website can be fetched.
+const found = scanText("url", text, loadPrivateTerms().filter((t) => !README_OK.test(t)));
 if (found.length) say("deny", `the address carries ${found[0].message} (${found[0].sample}). A secret must never be sent in a web address. If the user really wants this page, they can open it themselves.`);
 
 const host = (() => {

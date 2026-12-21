@@ -1,6 +1,6 @@
 # Security
 
-A rule sheet for the builder, read only when the work touches this area (so other features don't carry it). Read it before touching sign-in or passwords, uploads, the database or its migrations, payments, an AI model call, or an Electron window or preload script. The first four rules apply to every feature and are in the builder's own instructions too.
+A rule sheet for the builder, read only when the work touches this area (so other features don't carry it). Read it before touching sign-in or passwords, uploads, the database or its migrations, payments, an AI model call, an Electron window or preload script, or demo, sample or seed data. The first four rules apply to every feature and are in the builder's own instructions too.
 Follow all of it; where a rule is wrong for this project, say so in your report with the reason instead of working around it.
 
 Secure by default, every time (these are the mistakes that become breaches):
@@ -10,6 +10,11 @@ Secure by default, every time (these are the mistakes that become breaches):
   the ORM, never string-built SQL or shell commands from user text.
 - Keep secrets out of code, logs and front-end bundles: read them from environment variables, and put `.env` in
   `.gitignore`. Never hard-code a key, even a test key.
+- Demo data is for local testing only. Never commit a demo, sample or seed dataset to a repository that is pushed or shipped, and
+  never compile one into a release: make it when the app starts in demo mode, or load it from a git-ignored file. Every value is
+  invented (made-up names, `example.com` addresses), never copied from real clients or records, and screenshots in the repository
+  show only invented data (open each image before committing it). No owner or business credit in the app or README unless the
+  owner asks. The secret guard blocks demo datasets by path and the owner's private terms by content; it cannot read images.
 - Store passwords only as a slow salted hash from a vetted library; never invent your own crypto or tokens.
 - Rate-limit sign-in, password reset and costly endpoints. Set safe cookie flags (`HttpOnly`, `Secure`,
   `SameSite`) and sensible response headers. Error messages shown to users must not reveal internals.

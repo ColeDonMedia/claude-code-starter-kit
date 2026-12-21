@@ -7,14 +7,14 @@
 // Prints FINDINGS with file:line and a REDACTED value. It never prints a full secret.
 // Exit 0 = clean, 1 = findings, 2 = usage error.
 //
-// Private terms (your name, email, personal paths, client names) are read from, in order:
-//   $KIT_PRIVATE_TERMS (a file path; honoured only under node's test runner), then~/.claude/plugins/data/starter-kit/private-terms.txt
+// Private terms (your name, email, personal paths, client names) are read from ~/.claude/plugins/data/starter-kit/private-terms.txt,
+//   or under node's test runner only from $KIT_PRIVATE_TERMS when it is set (empty or a missing file: no terms)
 // One term per line; lines starting with # are ignored. That file is never committed anywhere.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 // No import of ./test-env.mjs: install-git-hooks.mjs copies this one file into projects, so it must stand alone.
 // KIT_PRIVATE_TERMS is a test-only switch (node's test runner sets NODE_TEST_CONTEXT); in a real commit it does nothing.
 // Never in an installed copy of the kit or the copy in a project's .claude/tools/: a project's settings can set NODE_TEST_CONTEXT.
@@ -106,19 +106,35 @@ export const FORBIDDEN_NAME = /(^|\/)(\.env(\.[^/]+)?|[^/]+\.(pem|key|p12|pfx|ke
 const FORBIDDEN_FILE = FORBIDDEN_NAME;
 export const FILE_OK = /\.env(\.[\w-]+)*\.(example|sample|template|dist|defaults?)$/i; // .env.staging.example too
 
+// Demo data is for local testing only (2.53.0). A demo dataset holding a real client's name was committed like any other source
+// file, compiled into releases and pictured in the README. So a demo or sample dataset is judged by its path, whatever it holds:
+// names like DemoData.cs, demo-data.json, sample_users.csv, DemoSeeder.php, or any file in a demo-data/ folder. The name must
+// END there, so DemoDataLoader.ts (the code that makes demo data at run time, which is the fix) and DemographicData.cs pass.
+// Test fixtures are not demo data. Each file has its own id, so the owner can let one invented dataset through.
+const DEMO_STEM = /^(demo|sample|fake|dummy|mock)[-_ ]?(data(set)?|seeds?|seeder|records|clients|customers|users|accounts|contacts|invoices|people|employees)([-_ ]?(seeds?|seeder|set))?s?$/i;
+const DEMO_DIR = /(^|\/)(demo|sample|fake|dummy|mock)[-_ ]?data(sets?)?\//i;
+const TEST_PATH = /(^|\/)(tests?|specs?|__tests__|__fixtures__|__mocks__|fixtures?|testdata|test[-_]data|e2e|cypress|playwright|[^/]+[.-]tests?)\//i;
+export function demoDataFinding(path) {
+  const name = path.replace(/\\/g, "/");
+  if (TEST_PATH.test(name)) return null;
+  const stem = name.split("/").pop().replace(/\.[^.]+$/, "");
+  if (!DEMO_STEM.test(stem) && !DEMO_DIR.test(name)) return null;
+  return { sev: "HIGH", file: name, line: 0, rule: "demo-data", message: "demo or sample data: for local testing only, never in a pushed or shipped repository", sample: "", id: findingId(`demo-data\0${name}`) };
+}
+
 // ---------- private terms ----------
+// The one place the list lives. KIT_PRIVATE_TERMS is a test hook: outside node's test runner a project's own settings could point
+// it at an empty file. scripts/private-terms.mjs adds to the list through this path.
+export const privateTermsPath = () => testEnv("KIT_PRIVATE_TERMS") || join(homedir(), ".claude", "plugins", "data", "starter-kit", "private-terms.txt");
+// A test's list is the whole list ("" or a missing file: none), so no test result depends on this computer's own list.
 export function loadPrivateTerms() {
-  // KIT_PRIVATE_TERMS is a test hook: outside node's test runner a project's own settings could point it at an empty file.
-  const candidates = [testEnv("KIT_PRIVATE_TERMS"), join(homedir(), ".claude", "plugins", "data", "starter-kit", "private-terms.txt")].filter(Boolean);
-  for (const f of candidates) {
-    if (existsSync(f)) {
-      return readFileSync(f, "utf8")
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("#"));
-    }
-  }
-  return [];
+  const forTest = testEnv("KIT_PRIVATE_TERMS");
+  const f = forTest !== undefined ? forTest : join(homedir(), ".claude", "plugins", "data", "starter-kit", "private-terms.txt");
+  if (!f || !existsSync(f)) return [];
+  return readFileSync(f, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
 }
 
 // ---------- scanning ----------
@@ -155,12 +171,31 @@ export function scanText(file, text, terms = []) {
 // What to do instead, in plain words, so removing a key never breaks the feature that needs it (billing, email, AI ...).
 const PAYMENT_RULES = new Set(["stripe-key", "stripe-webhook-secret", "square-access-token", "square-secret"]);
 export function placementAdvice(findings) {
-  const lines = [
+  const lines = [];
+  if (findings.some((f) => f.rule === "demo-data")) {
+    lines.push(
+      "Demo data is for local testing only: it never goes into a repository that is pushed or shipped, or into a release build. Keep it on " +
+        "this computer: make it when the app starts in demo mode, or load it from a file listed in .gitignore. If it is already committed, " +
+        "take it out (git rm --cached <file>, then add the file to .gitignore); old commits and released builds still hold it. If the owner " +
+        "wants this one file in the repository and has checked that every value in it is invented (example.com addresses, made-up names, " +
+        "no real client or business), they can add its id to \"secretAllow\" in .claude/kit.json and approve it.",
+    );
+    if (findings.every((f) => f.rule === "demo-data")) return lines.join("\n");
+  }
+  if (findings.some((f) => f.rule === "private-term")) {
+    lines.push(
+      "A name from your private list (a real person, client or business) is in the change. Take it out, or use an invented one " +
+        "(\"Northwind Studio\", hello@example.com). Check screenshots in the change too: the scanner can't read pictures. A private name " +
+        "cannot be allowed by id; if it truly belongs here, the owner edits the list (~/.claude/plugins/data/starter-kit/private-terms.txt).",
+    );
+    if (findings.every((f) => f.rule === "demo-data" || f.rule === "private-term")) return lines.join("\n");
+  }
+  lines.push(
     "Keep the feature working without the value in the code: the code reads it by name (process.env.STRIPE_SECRET_KEY in JavaScript, " +
       "os.environ[...] in Python, ENV[...] in Ruby); the value goes in a .env file on this computer (git ignores it) and, for the live " +
       "site, in the hosting service's secret or environment settings. A private repository is not a safe place either: it can be made " +
       "public, shared, forked or copied into build logs, and git keeps old versions forever.",
-  ];
+  );
   if (findings.some((f) => PAYMENT_RULES.has(f.rule))) {
     lines.push(
       "Payments: secret and restricted keys (sk_, rk_), webhook signing secrets (whsec_), and Square access tokens and the application " +
@@ -172,7 +207,8 @@ export function placementAdvice(findings) {
   return lines.join("\n");
 }
 
-export function scanFiles(paths, terms = []) {
+// `root` is the folder the paths belong to: a demo-data/ or tests/ folder ABOVE it (the project's own location) says nothing.
+export function scanFiles(paths, terms = [], root = process.cwd()) {
   const findings = [];
   for (const p of paths) {
     const name = p.replace(/\\/g, "/");
@@ -180,6 +216,9 @@ export function scanFiles(paths, terms = []) {
       findings.push({ sev: "HIGH", file: name, line: 0, rule: "forbidden-file", message: "file type that must not be committed (env file or key)", sample: "" });
       continue;
     }
+    const rel = relative(root, resolve(root, p));
+    const demo = existsSync(p) && demoDataFinding(rel.startsWith("..") || isAbsolute(rel) ? basename(p) : rel);
+    if (demo) findings.push(demo);
     try {
       if (statSync(p).size > 2_000_000) continue;
       const buf = readFileSync(p);
@@ -215,12 +254,15 @@ export function scanDiff(diff, terms = []) {
       newLine++;
     }
   }
-  // Forbidden file names added by the diff.
-  const names = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]);
-  for (const n of names) {
+  // File names the diff adds or changes; a deletion names /dev/null instead, so taking a file out is never flagged. A binary
+  // file has no +++ line, only "Binary files ... and b/<name> differ" (until 2.53.0 a binary key store passed a commit unseen).
+  const names = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm), ...diff.matchAll(/^Binary files (?:a\/.+|\/dev\/null) and b\/(.+) differ$/gm)].map((m) => m[1].trim());
+  for (const n of new Set(names)) {
     if (FORBIDDEN_FILE.test(n) && !FILE_OK.test(n) && !findings.some((f) => f.file === n && f.rule === "forbidden-file")) {
       findings.push({ sev: "HIGH", file: n, line: 0, rule: "forbidden-file", message: "file type that must not be committed (env file or key)", sample: "" });
     }
+    const demo = demoDataFinding(n);
+    if (demo) findings.push(demo);
   }
   return dedupe(findings);
 }

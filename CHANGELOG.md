@@ -4,6 +4,29 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.53.0] — 2026-12-21
+Owner: an app shipped "demo data" holding real clients' names, and the owner's business name, then "a real shipped github repo
+doesn't get demo data. demo data is for local testing purposes only". The demo dataset was committed like any other source file,
+compiled into the releases and pictured in the README's screenshots; the private-terms list that would have caught the names had
+never been filled in on that computer.
+- **Demo data never leaves this computer.** The secret guard refuses a commit, `git add`, push, pull request or publish that adds or
+  changes a demo or sample dataset, whatever is in it: names like `DemoData.cs`, `demo-data.json`, `sample_users.csv`,
+  `DemoSeeder.php`, or any file in a `demo-data/` folder. Taking one out is never blocked. Test fixtures, code that makes demo data
+  at run time (`DemoDataLoader.ts`, the recommended fix) and look-alikes (`DemographicData.cs`, `demo.gif`) pass. Each file has its
+  own id, so the owner can let one invented dataset through with `secretAllow`. The guard's advice says how to keep it local
+  (make it at run time, or a git-ignored file). Tests watched failing first.
+- **`scripts/private-terms.mjs`: filling in the private-terms list.** `--add` adds names (3+ characters; repeats skipped), `--status`
+  says whether the list exists. It only adds, and never prints a term. `/init` now asks the owner once for their name, business,
+  website and client names and adds them, instead of only mentioning the file. The doctor shows a note while there is no list.
+- **Fix: a binary key store passed a commit unseen.** Git shows no `+++` line for a binary file, so `.p12`, `.pfx` and `.jks` files
+  (and binary demo databases) were only caught at push. The scanner now reads the "Binary files ... differ" line too. Test watched failing first.
+- **A private name gets its own advice.** It used to get the advice for an API key (".env", "rotate it"); it now says to take the
+  name out or invent one, to check screenshots, and that a private name can't be allowed by id. Test watched failing first.
+- **Fix: kit tests depended on the computer's own private list.** A test that set the list to empty (or to a missing file) got the
+  real list instead, so filling in the list on a computer made the kit's own tests fail. A test's list is now the whole list. Test watched failing first.
+- **The rule in words.** Demo data is local only, every value invented, screenshots show only invented data (the scanner can't read
+  images), and no owner or business credit unless asked: in the security sheet (the builder now reads it for demo data) and the reviewer's checks (BLOCKS).
+
 ## [2.52.0] — 2026-12-20
 Owner: "Defer to you. Add what you want", after a look through about 150 open-source repos for ideas that improve the kit.
 - **A known false alarm no longer blocks every push.** The push secret guard now shows a short id for each finding that is a

@@ -93,24 +93,24 @@ for (const dir of folders) {
 
   if (isDeploy) {
     const tracked = (git(["ls-files"], "the list of files to publish").stdout ?? "").split("\n").filter(Boolean).slice(0, 4000);
-    scanned(scanFiles(tracked.map((f) => resolve(dir, f)), terms), "the files about to be published or deployed");
+    scanned(scanFiles(tracked.map((f) => resolve(dir, f)), terms, dir), "the files about to be published or deployed");
   }
   if (act.gist) {
     // A gist is published straight from the named files, whatever git says.
-    scanned(scanFiles(act.gistFiles.map((f) => resolve(dir, f)), terms), "the files for the gist");
+    scanned(scanFiles(act.gistFiles.map((f) => resolve(dir, f)), terms, dir), "the files for the gist");
   }
   if (isAdd) {
     // `git add <paths>`: check the named files themselves, before they are staged.
     const broad = act.broadAdd || addTokens.some((t) => ["-A", "--all", "-u", "--update", "."].includes(t) || /^-[a-zA-Z]*[Au][a-zA-Z]*$/.test(t));
     const named = [...new Set([...act.adds, ...addTokens.filter((t) => !t.startsWith("-") && t !== ".")])];
-    scanned(scanFiles(named.map((t) => resolve(dir, t)), terms), "the files being added");
+    scanned(scanFiles(named.map((t) => resolve(dir, t)), terms, dir), "the files being added");
     if (broad) {
       // A broad add stages everything: check the untracked and modified files it would take. Git names them from the top of
       // the repository, and lists a new folder as one line unless asked for the files inside it.
       const top = (git(["rev-parse", "--show-toplevel"]).stdout ?? "").trim() || dir;
       const status = git(["status", "--porcelain", "--untracked-files=all"], "the files being added").stdout ?? "";
       const list = status.split("\n").filter(Boolean).map((l) => l.slice(3).trim().replace(/^"|"$/g, "")).slice(0, 4000);
-      scanned(scanFiles(list.map((f) => resolve(top, f)), terms), "the files being added");
+      scanned(scanFiles(list.map((f) => resolve(top, f)), terms, top), "the files being added");
     }
   }
   if (isCommit) {

@@ -305,6 +305,41 @@ test("a private term in the commit is blocked when the list is set", () => {
   }
 });
 
+// 2.53.0: demo data is for local testing only. A demo dataset holding a real client's name was committed, compiled into
+// releases and pictured in the README; it never belongs in a repository that is pushed or shipped.
+test("demo data: committing or pushing a demo dataset is blocked, taking it out is not, and the owner can allow one file", () => {
+  const r = repo();
+  try {
+    r.put("src/DemoData.cs", 'class DemoData { string Client = "Northwind"; }\n');
+    r.g("add", "src/DemoData.cs");
+    const d = guard('git commit -m "demo"', r.dir);
+    assert.equal(d.decision, "deny");
+    assert.match(d.reason, /src\/DemoData\.cs/);
+    assert.match(d.reason, /\[demo-data\]/);
+    assert.match(d.reason, /local testing only/);
+    assert.equal(guard("git add src/DemoData.cs", r.dir).decision, "deny", "staging it is stopped too");
+    r.g("commit", "-q", "-m", "demo");
+    const push = guard("git push origin main", r.dir);
+    assert.equal(push.decision, "deny", "a commit that added demo data never leaves");
+    const id = /\[demo-data\][^\n]*\bid ([0-9a-f]{16})\b/.exec(push.reason)?.[1];
+    assert.ok(id, `the finding names an id the owner can allow: ${push.reason}`);
+    mkdirSync(join(r.dir, ".claude"), { recursive: true });
+    const cfg = { secretAllow: [id] };
+    writeFileSync(join(r.dir, ".claude", "kit.json"), JSON.stringify(cfg));
+    assert.equal(guard("git push origin main", r.dir).decision, "deny", "not until the owner approves it on this computer");
+    trustEntries(r.dir, entriesOf(cfg));
+    assert.equal(guard("git push origin main", r.dir).decision, "allow", "an approved file is let through");
+    writeFileSync(join(r.dir, ".claude", "kit.json"), "{}");
+    r.g("rm", "-q", "src/DemoData.cs");
+    assert.equal(guard('git commit -m "demo data stays local"', r.dir).decision, "allow", "removing demo data is the fix, never blocked");
+    r.put("tests/fixtures/sample-data.json", '{"name":"Ada"}\n');
+    r.g("add", "tests/fixtures/sample-data.json");
+    assert.equal(guard('git commit -m "fixture"', r.dir).decision, "allow", "a test fixture is not demo data");
+  } finally {
+    r.cleanup();
+  }
+});
+
 // ---------- audit 6, F1: the guard looks where the command really runs ----------
 // Until 2.29.6 every git call and every file name was read in the project root. A builder works in its own worktree
 // (.claude/worktrees/<name>), which has its own staged changes and commits, so nothing it committed or pushed was scanned;

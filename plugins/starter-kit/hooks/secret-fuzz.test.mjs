@@ -6,7 +6,7 @@
 // Run: node --test plugins/starter-kit/hooks/secret-fuzz.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { placementAdvice, scanText } from "../scripts/secret-scan.mjs";
+import { placementAdvice, scanDiff, scanText } from "../scripts/secret-scan.mjs";
 
 const j = (...p) => p.join("");
 const LEAKS = {
@@ -124,4 +124,67 @@ test("no finding ever prints the whole secret", () => {
       assert.ok(!/^[A-Za-z0-9+/=_.-]{30,}$/.test(f.sample), `sample looks like the raw secret: ${f.sample}`);
     }
   }
+});
+
+// Demo data is for local testing only (2.53.0): a real client's name shipped in an app's demo dataset, compiled into its releases
+// and pictured in its README screenshots, because the dataset was committed like any other source file. A demo or sample dataset
+// is judged by its path, whatever it holds; test fixtures and seeders of reference data are not demo data.
+const DEMO_FILES = [
+  "src/DemoData.cs", "data/demo-data.json", "seed/sample_data.csv", "src/mockData.ts", "database/seeders/DemoSeeder.php",
+  "database/seeders/DemoDataSeeder.php", "demo-data/clients.json", "assets/sample-data/invoices.csv",
+  "fake_users.sql", "DummyCustomers.json", "lib/demo_seed.py", "Billing/DemoClients.cs", "public/demo-data.js",
+];
+const NOT_DEMO = [
+  "tests/fixtures/demo-data.json", "src/__tests__/mockData.ts", "test/sample-data.csv", "spec/fixtures/DemoData.cs", "App.Tests/DemoData.cs",
+  "src/mockData.test.ts", "cypress/fixtures/sample_data.json", "database/seeders/DatabaseSeeder.php", "Data/SeedData.cs", "docs/demo.gif",
+  "src/demonstrate.ts", "examples/demo/app.tsx", "app/DemoDataService.cs", "src/DemoDataLoader.ts", "src/sampler.ts", "src/DemographicData.cs", "src/SampleRate.ts", "README.md", "mockups/home.png",
+];
+const demoIn = (diff) => scanDiff(diff).filter((f) => f.rule === "demo-data");
+const added = (n) => demoIn(`+++ b/${n}\n@@ -0,0 +1 @@\n+x\n`);
+test("demo data: a demo or sample dataset is flagged by its path, HIGH, with an id the owner can allow", () => {
+  const missed = DEMO_FILES.filter((n) => added(n).length !== 1);
+  assert.deepEqual(missed, [], "demo-data files not flagged");
+  for (const n of DEMO_FILES) {
+    const [f] = added(n);
+    assert.equal(f.sev, "HIGH");
+    assert.equal(f.file, n);
+    assert.match(f.id, /^[0-9a-f]{16}$/);
+  }
+  assert.notEqual(added("src/DemoData.cs")[0].id, added("data/demo-data.json")[0].id, "each file has its own id");
+});
+test("demo data: test fixtures, reference seeders and look-alike names are not flagged", () => {
+  assert.deepEqual(NOT_DEMO.filter((n) => added(n).length), [], "false alarms");
+});
+test("demo data: a change to a demo file is flagged, deleting one never is", () => {
+  assert.equal(demoIn("--- a/src/DemoData.cs\n+++ b/src/DemoData.cs\n@@ -3 +3 @@\n-old\n+new\n").length, 1, "editing a committed demo file keeps it shipping");
+  assert.equal(demoIn("--- a/src/DemoData.cs\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n").length, 0, "taking it out is the fix");
+});
+test("a binary file is judged by its name too: a demo database and a key store are flagged, even though git shows no lines", () => {
+  const bin = (n) => scanDiff(`diff --git a/${n} b/${n}\nnew file mode 100644\nindex 0000000..e69de29\nBinary files /dev/null and b/${n} differ\n`);
+  assert.deepEqual(bin("data/demo-data.sqlite").map((f) => f.rule), ["demo-data"]);
+  assert.deepEqual(bin("certs/signing.p12").map((f) => f.rule), ["forbidden-file"], "a binary key store has no +++ line in a commit");
+  assert.deepEqual(bin("assets/logo.png"), []);
+  assert.deepEqual(scanDiff("diff --git a/data/demo-data.sqlite b/data/demo-data.sqlite\ndeleted file mode 100644\nBinary files a/data/demo-data.sqlite and /dev/null differ\n"), [], "deleting it is fine");
+});
+test("demo data: the advice says to keep it on this computer, not where to put a key", () => {
+  const advice = placementAdvice(added("src/DemoData.cs"));
+  assert.match(advice, /local testing only/);
+  assert.match(advice, /\.gitignore/);
+  assert.match(advice, /invented/);
+  assert.doesNotMatch(advice, /process\.env|rotate/, "key advice only when a key was found");
+  const both = placementAdvice([...added("src/DemoData.cs"), ...scanText("src/a.js", LEAKS["gitlab token"])]);
+  assert.match(both, /process\.env/);
+  assert.match(both, /local testing only/);
+});
+test("a private name: the advice says to take the name out, not where to put a key", () => {
+  const found = scanText("src/Clients.cs", 'Name = "Acme Fictional Holdings";', ["Fictional Holdings"]);
+  assert.deepEqual(found.map((f) => f.rule), ["private-term"]);
+  const advice = placementAdvice(found);
+  assert.match(advice, /invented/, "replace it with an invented name");
+  assert.match(advice, /screenshot/i, "pictures can show the name too");
+  assert.match(advice, /can't be allowed|cannot be allowed/i, "there is no id to allow it by");
+  assert.doesNotMatch(advice, /process\.env|rotate/, "key advice only when a key was found");
+  const both = placementAdvice([...found, ...scanText("src/a.js", LEAKS["gitlab token"])]);
+  assert.match(both, /process\.env/);
+  assert.match(both, /invented/);
 });

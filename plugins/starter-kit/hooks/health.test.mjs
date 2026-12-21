@@ -114,6 +114,17 @@ test("the doctor: healthy here, and it names a missing tripwire as a problem", a
     const healthy = await diagnose(b.dir);
     assert.equal(healthy.healthy, true, JSON.stringify(healthy.checks.filter((c) => c.ok === false)));
     for (const name of ["Guards (Bash)", "Guards (PowerShell)", "Hooks registered", "Data folder"]) assert.ok(healthy.checks.some((c) => c.name === name && c.ok === true), name);
+    // 2.53.0: whether the owner's private terms are set up, as a count only.
+    const list = join(b.data, "private-terms.txt");
+    process.env.KIT_PRIVATE_TERMS = list;
+    writeFileSync(list, "# only notes\n"); // a list of notes only: no terms
+    assert.ok((await diagnose(b.dir)).checks.some((c) => c.name === "Private terms" && c.ok === null && /private-terms\.mjs" --add/.test(c.detail)), "no list: a note says how to add terms");
+    writeFileSync(list, "# notes\nNorthwind Media\nFabrikam Studio\n");
+    const set = (await diagnose(b.dir)).checks.find((c) => c.name === "Private terms");
+    assert.equal(set.ok, true);
+    assert.match(set.detail, /^2 term/);
+    assert.doesNotMatch(set.detail, /Northwind|Fabrikam/, "the doctor never shows a term");
+    delete process.env.KIT_PRIVATE_TERMS;
     writeFileSync(join(b.dir, "CLAUDE.md"), "<!-- starter-kit:managed -->\n# Project\n");
     const old = await diagnose(b.dir);
     assert.equal(old.healthy, false);

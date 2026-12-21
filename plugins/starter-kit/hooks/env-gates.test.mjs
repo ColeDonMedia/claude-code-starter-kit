@@ -76,6 +76,20 @@ test("KIT_PRIVATE_TERMS and KIT_AUTOUPDATE_FORCE are test-only", () => {
   assert.equal(launch(realSession()), "", "real session: a dev checkout is never updated");
 });
 
+test("a test's KIT_PRIVATE_TERMS is the whole list: empty or a missing file means none, never this computer's own list", () => {
+  // Tests that set it to "" passed only while the computer had no list; once the owner filled theirs in, the kit's README failed.
+  const home = tmp("envterms-home-");
+  mkdirSync(join(home, ".claude", "plugins", "data", "starter-kit"), { recursive: true });
+  writeFileSync(join(home, ".claude", "plugins", "data", "starter-kit", "private-terms.txt"), "acme-real-client\n");
+  const load = (env) =>
+    spawnSync(process.execPath, ["--input-type=module", "-e", `import { loadPrivateTerms } from ${JSON.stringify(pathToFileURL(join(SCRIPTS, "secret-scan.mjs")).href)}; console.log(JSON.stringify(loadPrivateTerms()));`], { encoding: "utf8", env: { ...env, HOME: home, USERPROFILE: home } }).stdout.trim();
+  const { KIT_PRIVATE_TERMS, ...unset } = process.env;
+  assert.equal(load(unset), '["acme-real-client"]', "no test list: this computer's list");
+  assert.equal(load({ ...process.env, KIT_PRIVATE_TERMS: "" }), "[]", "empty: none");
+  assert.equal(load({ ...process.env, KIT_PRIVATE_TERMS: join(home, "not-there.txt") }), "[]", "a missing file: none");
+  assert.equal(load(realSession({ KIT_PRIVATE_TERMS: "" })), '["acme-real-client"]', "a real session ignores the switch and keeps the list");
+});
+
 // ---------- a guard that crashes stops what it guards ----------
 function brokenKit(crashFile) {
   const root = tmp("brokenkit-");

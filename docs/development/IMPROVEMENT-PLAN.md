@@ -1119,6 +1119,15 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   it from the owner's own settings at the owner's own milestone step. TL-4 stays as it was (accept tells the owner to open a new
   chat). TL-5 not done: with the kit off by default a new project never sees init; the README says how to switch it off per folder.
 
+## Real data in a shipped demo dataset (owner: "Keep this from happening ever again", 2026-12-21)
+
+- [x] **DD-1 (2.53.0):** the secret guard refuses demo and sample datasets by path in commits, adds, pushes and publishes (deleting
+  passes; test fixtures and run-time generators pass; one file can be allowed by id). Binary files are judged by name in a diff.
+- [x] **DD-2 (2.53.0):** `private-terms.mjs` (add-only, prints counts only); `/init` asks for the owner's terms; doctor note.
+- [x] **DD-3 (2.53.0):** the rule in the security sheet (the builder reads it for demo data) and the reviewer's checks.
+- [ ] **DD-4 (open):** images. The scanner can't read a screenshot; the rule says to open each one. A check that flags a new image
+  under `docs/` or `screenshots/` for the reviewer to open is possible, but untried; add it only if a real leak gets past the rule.
+
 ## Repo research, about 150 repos (owner: "Defer to you. Add what you want", 2026-12-20)
 
 - [x] **RR-1 (2.52.0):** `secretAllow` for the push secret guard (ids by value, approved on this computer; never for `.env` or private terms).

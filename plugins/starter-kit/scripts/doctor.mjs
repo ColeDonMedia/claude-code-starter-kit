@@ -15,6 +15,9 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir } from "./trust-lib.mjs";
 import { readLog } from "./flight-lib.mjs";
+import { loadPrivateTerms } from "./secret-scan.mjs";
+
+const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const MIN_NODE = 18;
@@ -144,6 +147,11 @@ export async function diagnose(project, installed = PLUGIN) {
   } catch (e) {
     bad("Data folder", `${dataDir()} is not writable (${e.code ?? e.message})`, "check the folder's permissions");
   }
+
+  // The owner's private terms (name, business, clients) are blocked in every commit and push only once the list exists.
+  const terms = loadPrivateTerms().filter((t) => t.length >= 3).length;
+  if (terms) ok("Private terms", `${terms} term(s) are blocked in every commit, push and publish`);
+  else info("Private terms", `no list yet, so the owner's name, business and client names are not blocked: add them with \`node "${join(HERE, "private-terms.mjs")}" --add "<term>" ...\``);
 
   // The canary above writes events of its own (id "doctor"): they prove nothing about real sessions, so they don't count.
   const events = readLog(project).filter((e) => e.id !== "doctor");

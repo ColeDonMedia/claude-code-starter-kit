@@ -1119,6 +1119,14 @@ listed skill is skipped. Changes take effect at the next chat (plugins: `/reload
   it from the owner's own settings at the owner's own milestone step. TL-4 stays as it was (accept tells the owner to open a new
   chat). TL-5 not done: with the kit off by default a new project never sees init; the README says how to switch it off per folder.
 
+## Repo research, about 150 repos (owner: "Defer to you. Add what you want", 2026-12-20)
+
+- [x] **RR-1 (2.52.0):** `secretAllow` for the push secret guard (ids by value, approved on this computer; never for `.env` or private terms).
+- [x] **RR-2 (2.52.0):** lockfile host check in `sec-builtin.mjs`: plain http HIGH, unofficial host MEDIUM, `registryHosts` approved.
+- [x] **RR-3 (2.52.0):** AI-feature and Electron rules in `rules/security.md`; AI attack list in the red team; clean test baseline in the brief.
+- [ ] **RR-4 (open):** the rest of the shortlist (deferred, with reasons) is outside this repo, in the owner's research notes; pick
+  from it only after a trial shows the need.
+
 ## Every major language (owner: "can you update this to support all major languages", then "All of the above", 2026-12-16)
 
 Three meanings, three releases. Order by harm: a package the guard never checks is a hole; a reply in the wrong language is not.

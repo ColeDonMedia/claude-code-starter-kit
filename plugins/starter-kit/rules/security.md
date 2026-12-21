@@ -1,6 +1,6 @@
 # Security
 
-A rule sheet for the builder, read only when the work touches this area (so other features don't carry it). Read it before touching sign-in or passwords, uploads, the database or its migrations, or payments. The first four rules apply to every feature and are in the builder's own instructions too.
+A rule sheet for the builder, read only when the work touches this area (so other features don't carry it). Read it before touching sign-in or passwords, uploads, the database or its migrations, payments, an AI model call, or an Electron window or preload script. The first four rules apply to every feature and are in the builder's own instructions too.
 Follow all of it; where a rule is wrong for this project, say so in your report with the reason instead of working around it.
 
 Secure by default, every time (these are the mistakes that become breaches):
@@ -22,6 +22,14 @@ Secure by default, every time (these are the mistakes that become breaches):
 - Payments: read every key from the environment by name (never a literal, not even a test key); only the publishable key
   (Stripe `pk_`, Square's application ID) may reach the browser; add the names, with empty values, to `.env.example`; verify
   webhook signatures on the raw body and ignore repeated events; compute prices and totals on the server; develop with test keys.
+- AI features: treat everything the model reads (user text, files, transcripts, fetched pages) as untrusted, and everything it
+  writes as untrusted too: escape it before showing it, never run it as SQL, shell or code, and let it call only tools the
+  signed-in user may use, with that user's permissions. Keep keys and other users' data out of the prompt. Cap input size,
+  answer length and calls per user. Test this against a fake model reply, never a live paid API.
+- Electron apps: keep `contextIsolation: true`, `sandbox: true` and `nodeIntegration: false` in every window, expose only named
+  functions through the preload script, and check the sender of every IPC message. Never load remote pages with Node access.
+  For release builds, flip the fuses (`@electron/fuses`): `RunAsNode` and `EnableNodeCliInspectArguments` off, and ASAR
+  integrity and only-load-from-ASAR on.
 - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
 - For a rule that must hold for every input (whose data a user can reach, a tenant boundary, a total that never goes negative),
   also write it as a property test: state the rule once and check it against many generated inputs, not one example. Use the

@@ -4,6 +4,27 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.52.0] — 2026-12-20
+Owner: "Defer to you. Add what you want", after a look through about 150 open-source repos for ideas that improve the kit.
+- **A known false alarm no longer blocks every push.** The push secret guard now shows a short id for each finding that is a
+  pattern match (never the value). The owner can put that id in `"secretAllow"` in `.claude/kit.json` and approve it with
+  `trust.mjs`; only that exact value is let through, and only once approved on this computer. `.env` files and private terms
+  get no id and can never be let through this way. One value has one id even when two rules match it. Test watched failing first.
+- **Lockfiles: packages from the wrong place.** The built-in security check now reports a package downloaded over plain http
+  (HIGH) or from a host that is not the language's official registry (MEDIUM). A company's own registry passes once
+  `"registryHosts"` names it and the owner approved it. Test watched failing first. Chosen on purpose: plain http stays HIGH even
+  for an approved host (a package fetched over http can be swapped on the way), and the official-host list is short, so a
+  less common public registry shows as MEDIUM, which never blocks.
+- **Fix: `.env.staging.example` was treated as a real env file.** The push guard accepted only `.env.example` itself; any example,
+  sample or template env file now passes, matching the file-read guard. `.env.staging` is still blocked. Found on a real push. Test watched failing first.
+- **AI features and Electron in the security sheet.** Treat what a model reads and writes as untrusted, limit its tools to the
+  signed-in user's, cap size and calls, and test against a fake model reply. Electron windows keep context isolation and the
+  sandbox, Node off, IPC senders checked, and release builds flip the fuses. The builder reads the sheet for both.
+- **Red team: an AI attack list.** Instruction leaks, hidden instructions in content, tool misuse, other users' data, model output
+  used as code, and cost, each proven with a test against a fake or recorded reply.
+- **A clean baseline before building.** The builder's brief now has it run the whole suite first and list what already failed,
+  so inherited failures are never blamed on it or hidden.
+
 ## [2.51.0] — 2026-12-20
 Owner: "Yes", to taking one idea from Anthropic's Rattle research language (contracts a checker proves for every input) in a form
 that fits ordinary apps.

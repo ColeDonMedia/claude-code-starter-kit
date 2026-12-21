@@ -26,6 +26,8 @@ protection, you approve it in a permission prompt.
 | `{ "guard": false }` | Turns off the safety guard. |
 | `{ "guardAllow": ["reset-hard"] }` | Allows specific safety-guard rules (ids at the top of `hooks/safety-guard.mjs`). |
 | `{ "secretGuard": false }` | Turns off the secret guard. |
+| `{ "secretAllow": ["<id>"] }` | Lets one known false alarm of the push secret guard through (a test fixture, a dummy key). The id is shown on the guard's message; only that exact value passes. Never for `.env` files or private terms. |
+| `{ "registryHosts": ["npm.example.com"] }` | Your company's own package registry: the built-in security check stops reporting packages downloaded from it. |
 | `{ "packageGuard": false }` | Turns off the package guard. |
 | `{ "dbGuard": false }` | Turns off the database guard. |
 | `{ "autoGate": false }` | Turns off the push gate. |

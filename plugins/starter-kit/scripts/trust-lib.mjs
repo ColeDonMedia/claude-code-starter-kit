@@ -150,6 +150,8 @@ export function entriesOf(cfg, project = null) {
   if (cfg && typeof cfg.relatedTests === "string" && cfg.relatedTests.trim()) out.push(`related:${cfg.relatedTests.trim()}`);
   if (cfg) for (const s of SECURITY_SWITCHES) if (cfg[s] === false) out.push(`switch:${s}`);
   if (cfg && Array.isArray(cfg.guardAllow)) for (const id of cfg.guardAllow) if (typeof id === "string") out.push(`allow:${id}`);
+  if (cfg && Array.isArray(cfg.secretAllow)) for (const id of cfg.secretAllow) if (typeof id === "string") out.push(`secret-allow:${id}`); // known false alarms of the secret guard
+  if (cfg && Array.isArray(cfg.registryHosts)) for (const h of cfg.registryHosts) if (typeof h === "string") out.push(`registry-host:${h}`); // a company's own package registry
   if (cfg && cfg.rigor === "prototype") out.push("rigor:prototype"); // lowers review strength (cheaper models): the owner's call
   if (cfg && cfg.shareCode === true) out.push("share:code"); // offers this project's code to the owner's other projects (2.29.6)
   if (cfg && cfg.control === "hands-off") out.push("control:hands-off"); // the kit's guard questions are answered without the owner (2.30.0); only this exact value counts
@@ -178,6 +180,12 @@ export function switchedOff(project, cfg, ...names) {
 export function approvedAllows(project, cfg) {
   const ids = cfg && Array.isArray(cfg.guardAllow) ? cfg.guardAllow.filter((x) => typeof x === "string") : [];
   return new Set(ids.filter((id) => isTrusted(project, `allow:${id}`)));
+}
+
+// The secret-guard finding ids a project marks as false alarms: only those the user approved.
+export function approvedSecretAllows(project, cfg) {
+  const ids = cfg && Array.isArray(cfg.secretAllow) ? cfg.secretAllow.filter((x) => typeof x === "string") : [];
+  return new Set(ids.filter((id) => isTrusted(project, `secret-allow:${id}`)));
 }
 
 export function isTrusted(project, entry) {

@@ -79,7 +79,7 @@ does not ask for, which you will not build. If it needs a ninth line the item is
      from user text.
    - Secrets only from environment variables: never in code, logs or front-end bundles, not even a test key.
    - Add a test for each security criterion in the brief (for example "user A cannot read user B's record").
-   Before touching sign-in or passwords, uploads, the database or its migrations, or payments, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`
+   Before touching sign-in or passwords, uploads, the database or its migrations, payments, AI model calls or Electron windows, read `${CLAUDE_PLUGIN_ROOT}/rules/security.md`
    and run the checks it names.
    New dependencies: add only what you need. Before adding one you haven't used, confirm it exists and is
    established (`node "${CLAUDE_PLUGIN_ROOT}/scripts/pkg-check.mjs" npm <name>`, or pypi / cargo). Never invent a package name. Commit the lockfile so versions are exact.

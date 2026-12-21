@@ -7,7 +7,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCompose, checkDeps, checkDockerfile, checkLive, checkWorkflow, exitCodeFor, parseLock, render, scan } from "./sec-builtin.mjs";
+import { entriesOf, trustEntries } from "./trust-lib.mjs";
+import { checkCompose, checkDeps, checkDockerfile, checkLive, checkLockHosts, checkWorkflow, exitCodeFor, parseLock, render, scan } from "./sec-builtin.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "sec-builtin.mjs");
 const rules = (fs) => fs.map((f) => f.rule).sort();
@@ -54,6 +55,54 @@ test("lockfiles from each language are read into name and version", () => {
   assert.deepEqual(pairs("packages.lock.json", JSON.stringify({ version: 1, dependencies: { "net8.0": { "Newtonsoft.Json": { type: "Direct", resolved: "13.0.3" }, "Mine": { type: "Project" } } } })), ["NuGet:Newtonsoft.Json@13.0.3"]);
   assert.deepEqual(pairs("gradle.lockfile", "# comment\ncom.google.guava:guava:32.1.3-jre=runtimeClasspath\nempty=\n"), ["Maven:com.google.guava:guava@32.1.3-jre"]);
   assert.deepEqual(pairs("mix.lock", '%{\n  "jason": {:hex, :jason, "1.4.1", "af1504e3", [:mix], [], "hexpm", "fb"},\n  "mine": {:git, "https://x", "abc", []},\n}\n'), ["Hex:jason@1.4.1"]);
+});
+
+test("lockfiles: a package fetched over plain http or from an unofficial host is caught; the official registries and a declared private registry pass", () => {
+  const npmLock = JSON.stringify({ lockfileVersion: 3, packages: {
+    "": { name: "app" },
+    "node_modules/ok": { version: "1.0.0", resolved: "https://registry.npmjs.org/ok/-/ok-1.0.0.tgz" },
+    "node_modules/plain": { version: "1.0.0", resolved: "http://registry.npmjs.org/plain/-/plain-1.0.0.tgz" },
+    "node_modules/odd": { version: "2.0.0", resolved: "https://evil.example.net/odd/-/odd-2.0.0.tgz" },
+    "node_modules/mine": { version: "3.0.0", resolved: "https://npm.corp.example.com/mine/-/mine-3.0.0.tgz" },
+    "node_modules/local": { version: "1.0.0", resolved: "file:../local" },
+  } });
+  const f = checkLockHosts("package-lock.json", npmLock, { allowHosts: ["npm.corp.example.com"] });
+  const by = (rule) => f.filter((x) => x.rule === rule);
+  assert.equal(by("lock-plain-http").length, 1, "plain http is caught");
+  assert.equal(by("lock-plain-http")[0].severity, "HIGH");
+  assert.match(by("lock-plain-http")[0].message, /plain/);
+  assert.equal(by("lock-odd-host").length, 1, "an unknown host is caught, a declared private one is not");
+  assert.match(by("lock-odd-host")[0].message, /evil\.example\.net/);
+  assert.equal(checkLockHosts("package-lock.json", npmLock, { allowHosts: [] }).filter((x) => x.rule === "lock-odd-host").length, 2, "without the declaration the private host is reported too");
+
+  const yarn = 'ok@^1.0.0:\n  version "1.0.0"\n  resolved "https://registry.yarnpkg.com/ok/-/ok-1.0.0.tgz#abc"\n\nbad@^1.0.0:\n  version "1.0.0"\n  resolved "http://registry.yarnpkg.com/bad/-/bad-1.0.0.tgz#abc"\n';
+  assert.deepEqual(checkLockHosts("yarn.lock", yarn).map((x) => x.rule), ["lock-plain-http"]);
+  const pipfile = JSON.stringify({ _meta: { sources: [{ name: "pypi", url: "https://pypi.org/simple" }, { name: "x", url: "http://mirror.example.org/simple" }] } });
+  assert.deepEqual(checkLockHosts("Pipfile.lock", pipfile).map((x) => x.rule), ["lock-plain-http"], "an http index is caught once, as plain http");
+  assert.deepEqual(checkLockHosts("package-lock.json", "not json"), [], "an unreadable lockfile is left to the reader, which reports it");
+});
+
+test("a private registry listed in kit.json counts only once the owner approved it on this computer", async () => {
+  const store = mkdtempSync(join(tmpdir(), "secb-trust-"));
+  const before = process.env.KIT_DATA_DIR;
+  process.env.KIT_DATA_DIR = store;
+  const dir = mkdtempSync(join(tmpdir(), "secb-"));
+  try {
+    mkdirSync(join(dir, ".claude"));
+    const cfg = { registryHosts: ["npm.corp.example.com"] };
+    writeFileSync(join(dir, ".claude", "kit.json"), JSON.stringify(cfg));
+    writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/mine": { version: "1.0.0", resolved: "https://npm.corp.example.com/mine/-/mine-1.0.0.tgz" } } }));
+    const odd = async () => (await scan(dir, { offline: true })).findings.filter((f) => f.rule === "lock-odd-host");
+    assert.equal((await odd()).length, 1, "listed but not approved: still reported");
+    assert.equal((await odd())[0].file, "package-lock.json");
+    trustEntries(dir, entriesOf(cfg));
+    assert.equal((await odd()).length, 0, "approved: the private registry passes");
+  } finally {
+    if (before === undefined) delete process.env.KIT_DATA_DIR;
+    else process.env.KIT_DATA_DIR = before;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(store, { recursive: true, force: true });
+  }
 });
 
 test("dependencies: OSV answers become findings with severity and the fixed version; known malware is HIGH", async () => {

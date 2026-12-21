@@ -38,6 +38,9 @@ project's records, so a big project doesn't mean a big brief. Then add:
 - what to build, why, the acceptance criteria, relevant files or areas, anything already decided here
 - MAIN and BASE, so it can confirm its worktree starts from BASE
 - the reminder that it must install dependencies first (a new worktree has none)
+- the clean baseline: tell it to run the full test suite once in its worktree before changing anything and list in its report
+  every test that already failed there. Those are not its failures to fix or hide, and the reviewers treat only NEW failures as its
+  own; if the suite cannot run at all, it stops and reports that instead of building on top of it
 - the acceptance criteria, if there are any, with the instruction to write one failing test per criterion
 - a branch the roadmap item names as holding failing tests (from the user tester or the red team): merge it first, keep its tests
 - the pattern cards for this feature: `node "${CLAUDE_PLUGIN_ROOT}/scripts/cards.mjs" --project . --match "<item title, goal and criteria>"`

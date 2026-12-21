@@ -6,6 +6,8 @@
 //   workflow  GitHub Actions: untrusted text pasted into shell steps, pull_request_target checking out the stranger's code,
 //             secrets echoed into logs, actions not pinned to an exact commit, write-all permissions
 //   docker    Dockerfiles: secrets baked into the image, piping a download into a shell, unpinned base images, running as root
+//   lockhost  lockfiles: packages downloaded over plain http or from a host that is not the official registry (a private registry
+//             counts once "registryHosts" in .claude/kit.json names it and the owner approved it with trust.mjs)
 //   compose   Compose files: privileged containers, the Docker socket handed to a container, databases open to the network
 //   live      with --url (this computer only): missing security headers, CORS that lets any site read signed-in pages, session
 //             cookies readable by scripts, .env or .git served to the web, stack traces on error pages
@@ -13,6 +15,7 @@
 // and the run was not told to skip it (--offline): never read that as passed. Pattern checks: they miss what they don't describe, and the reviewers still decide.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { isTrusted } from "./trust-lib.mjs";
 
 const SKIP = new Set(["node_modules", ".git", ".venv", "venv", "dist", "build", "target", "vendor", ".next", ".claude"]);
 
@@ -200,6 +203,65 @@ export function readLock(name, text) {
 
 export const parseLock = (name, text) => readLock(name, text).pkgs;
 
+// Where each locked package is downloaded from. A package fetched over plain http can be swapped on the way; one from a host that
+// is not the language's registry may be a lookalike or a hijacked mirror. A company's own registry is fine once kit.json names it
+// in "registryHosts". One finding per address, plain http first.
+const OFFICIAL_HOSTS = new Set(["registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com", "npm.pkg.github.com", "pypi.org",
+  "files.pythonhosted.org", "pypi.python.org", "crates.io", "static.crates.io", "index.crates.io", "rubygems.org", "repo.packagist.org",
+  "packagist.org", "api.github.com", "codeload.github.com", "github.com", "objects.githubusercontent.com", "pub.dev", "pub.dartlang.org",
+  "repo.hex.pm", "api.nuget.org", "repo.maven.apache.org", "repo1.maven.org", "proxy.golang.org", "download.pytorch.org"]);
+
+export function checkLockHosts(name, text, { allowHosts = [] } = {}) {
+  const allowed = new Set([...OFFICIAL_HOSTS, ...allowHosts.map((h) => String(h).toLowerCase())]);
+  const urls = []; // [address, line, package]
+  const lineOf = (needle) => Math.max(1, text.slice(0, Math.max(0, text.indexOf(needle))).split("\n").length);
+  try {
+    if (name === "package-lock.json" || name === "npm-shrinkwrap.json") {
+      const j = JSON.parse(text);
+      const each = (k, v) => typeof v?.resolved === "string" && urls.push([v.resolved, lineOf(v.resolved), v.name || k.split("node_modules/").pop()]);
+      if (j.packages) for (const [k, v] of Object.entries(j.packages)) each(k, v);
+      else {
+        const rec = (deps) => Object.entries(deps || {}).forEach(([k, v]) => (each(k, v), rec(v.dependencies)));
+        rec(j.dependencies);
+      }
+    } else if (name === "Pipfile.lock") {
+      for (const s of JSON.parse(text)?._meta?.sources ?? []) if (typeof s?.url === "string") urls.push([s.url, lineOf(s.url), `the "${s.name}" package index`]);
+    } else if (name === "composer.lock") {
+      const j = JSON.parse(text);
+      for (const p of [...(j.packages ?? []), ...(j["packages-dev"] ?? [])]) {
+        const u = p?.dist?.url;
+        if (typeof u === "string") urls.push([u, lineOf(u), p.name]);
+      }
+    } else if (LOCK_TEXT_URLS.has(name)) {
+      text.split(/\r?\n/).forEach((l, i) => {
+        for (const m of l.matchAll(/\b(?:resolved|url|source|tarball|registry|remote)\b["']?\s*[:=]?\s*["']?((?:https?):\/\/[^\s"'#,)]+)/g)) urls.push([m[1], i + 1, null]);
+      });
+    }
+  } catch {
+    return []; // readLock reports an unreadable file; this check adds nothing to that
+  }
+  const out = [];
+  const seen = new Set();
+  for (const [url, line, pkg] of urls) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") continue; // file:, git+ssh: and the like are the project's own choice
+    const what = pkg ? `${pkg} is` : "a package is";
+    const key = `${u.protocol}${u.hostname}`;
+    if (u.protocol === "http:") {
+      if (!seen.has(key) && seen.add(key)) out.push(finding("HIGH", "lock-plain-http", name, line, `${what} downloaded over plain http from ${u.hostname}, so anyone on the network can swap it`, "switch the registry to https and regenerate the lockfile"));
+    } else if (!allowed.has(u.hostname.toLowerCase()) && !seen.has(key) && seen.add(key)) {
+      out.push(finding("MEDIUM", "lock-odd-host", name, line, `${what} downloaded from ${u.hostname}, which is not the official registry`, `if this is your company's own registry, add "${u.hostname}" to "registryHosts" in .claude/kit.json; otherwise remove the package and install it again from the official registry`));
+    }
+  }
+  return out;
+}
+const LOCK_TEXT_URLS = new Set(["yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock", "Gemfile.lock"]);
+
 const LOCK_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "requirements.txt", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "Gemfile.lock",
   "composer.lock", "pubspec.lock", "Pipfile.lock", "packages.lock.json", "gradle.lockfile", "mix.lock"]);
 
@@ -336,8 +398,16 @@ export async function scan(root, { url, offline = false, fetchImpl = fetch } = {
   const incomplete = [];
   const missed = (reason, deliberate = false) => (notes.push(reason), incomplete.push({ reason, deliberate }));
   const pkgs = [];
+  let registryHosts = [];
+  try {
+    const cfg = JSON.parse(readFileSync(join(root, ".claude", "kit.json"), "utf8"));
+    // A repository could list its own lookalike host, so a private registry counts only once the owner approved it on this computer.
+    if (Array.isArray(cfg.registryHosts)) registryHosts = cfg.registryHosts.filter((h) => typeof h === "string" && isTrusted(root, `registry-host:${h}`));
+  } catch {}
   for (const p of files.filter((x) => LOCK_NAMES.has(basename(x)))) {
-    const r = readLock(basename(p), read(p));
+    const text = read(p);
+    out.push(...checkLockHosts(basename(p), text, { allowHosts: registryHosts }).map((f) => ({ ...f, file: p })));
+    const r = readLock(basename(p), text);
     if (r.error) missed(`${p} could not be read (${r.error}), so nothing in it was checked. This is not a pass: fix or regenerate the file and run the check again.`);
     pkgs.push(...r.pkgs.map((x) => ({ ...x, file: p })));
   }

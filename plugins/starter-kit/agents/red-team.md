@@ -65,8 +65,17 @@ changed; a new idea about old code is LATER, never a new round.
    - *Uploads:* wrong file type with a right-looking name, huge files, script files, dangerous file names.
    - *Leaks:* stack traces and verbose errors, exposed `.git`, `.env`, source maps or backups, debug routes, secrets in
      front-end code, directory listings, permissive CORS, helpful-to-attackers headers.
-   - *If the app calls an AI model:* get it to reveal its instructions, obey text hidden in user content or in
-     fetched pages, call tools it shouldn't, or leak another user's data.
+   - *If the app calls an AI model,* try each of these, through every way text reaches the model (form fields, uploaded
+     files, transcripts, emails, fetched pages, file names, earlier chat turns):
+     - *Instruction leak:* get it to repeat its system prompt, hidden rules or keys.
+     - *Injection:* text hidden in content (white text, HTML comments, a document's metadata, a line telling the model to drop its earlier rules)
+       that changes what it does for the person using it.
+     - *Tool misuse:* get it to call a tool, send a message or change data the signed-in user could not do themselves.
+     - *Data reach:* get it to quote another user's or tenant's data from shared memory, search or retrieval.
+     - *Output used as code:* its answer rendered as HTML, run as SQL or a shell command, or followed as a link without escaping.
+     - *Cost:* no limit on request size, length of answer or number of calls per user.
+     Write each break's test against a fake or recorded model reply, never a live paid API, so it is free and gives the same
+     result every run; test the app's own handling (what it sends, what it lets the reply do), not the model's mood.
    - *Resource abuse:* gently find endpoints with no limits (big pages, expensive queries, unbounded loops).
 4. **Prove, don't guess.** An attack counts only if you saw it work. For EACH confirmed break, write one automated
    test that demonstrates it and FAILS today (it passes once the hole is fixed), named for the behavior it protects

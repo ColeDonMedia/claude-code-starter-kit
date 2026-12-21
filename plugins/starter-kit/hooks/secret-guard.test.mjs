@@ -93,6 +93,15 @@ test("flags forbidden files: .env, keys and certificates, but not .env.example",
   assert.equal(Array.isArray(f), true);
 });
 
+test("an example env file with a stage in its name (.env.staging.example) is not a forbidden file; .env.staging still is", () => {
+  for (const n of [".env.staging.example", "config/.env.local.sample", ".env.production.template"]) {
+    assert.ok(!scanDiff(`+++ b/${n}\n@@ -0,0 +1 @@\n+X=1\n`).some((x) => x.rule === "forbidden-file"), n);
+  }
+  for (const n of [".env.staging", ".env.staging.local", ".env.example.bak"]) {
+    assert.ok(scanDiff(`+++ b/${n}\n@@ -0,0 +1 @@\n+X=1\n`).some((x) => x.rule === "forbidden-file"), n);
+  }
+});
+
 test("uses the private-terms list without ever printing the term", () => {
   const f = scanText("notes.md", "Written by Jane Example at her desk\n", ["Jane Example"]);
   assert.equal(f.length, 1);
@@ -235,6 +244,47 @@ test("off switches: secretGuard false and auto false", () => {
       trustEntries(r.dir, entriesOf(cfg));
       assert.equal(guard('git commit -m "x"', r.dir).decision, "allow", "an approved switch is honoured");
     }
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a known false alarm can be let through by its id, only once the user approved it, and only that exact value", () => {
+  const r = repo();
+  try {
+    r.put("fixture.js", `const k = "${FAKE.anthropic}";\n`);
+    r.g("add", "fixture.js");
+    r.g("commit", "-q", "-m", "old fixture");
+    const first = guard("git push origin main", r.dir);
+    assert.equal(first.decision, "deny");
+    const id = /\bid ([0-9a-f]{16})\b/.exec(first.reason)?.[1];
+    assert.ok(id, `each finding names an id the owner can allow: ${first.reason}`);
+    assert.match(first.reason, /secretAllow/);
+    assert.ok(!first.reason.includes(FAKE.anthropic), "the id never reveals the value");
+    mkdirSync(join(r.dir, ".claude"), { recursive: true });
+    const cfg = { secretAllow: [id] };
+    writeFileSync(join(r.dir, ".claude", "kit.json"), JSON.stringify(cfg));
+    assert.equal(guard("git push origin main", r.dir).decision, "deny", "an id the user has not approved must be ignored");
+    trustEntries(r.dir, entriesOf(cfg));
+    assert.equal(guard("git push origin main", r.dir).decision, "allow", "an approved id is let through");
+    r.put("other.js", `const k = "${FAKE.anthropic.slice(0, -2)}Zq";\n`);
+    r.g("add", "other.js");
+    r.g("commit", "-q", "-m", "a different value");
+    assert.equal(guard("git push origin main", r.dir).decision, "deny", "a different value under the same rule is still blocked");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("env files and private terms can never be allowed by id", () => {
+  const r = repo();
+  try {
+    r.put(".env", "DATABASE_URL=postgres://x\n");
+    r.g("add", "-f", ".env");
+    r.g("commit", "-q", "-m", "oops");
+    const d = guard("git push origin main", r.dir);
+    assert.equal(d.decision, "deny");
+    assert.ok(!/\bid [0-9a-f]{16}\b/.test(d.reason), "a committed env file is a real leak: no id to allow it");
   } finally {
     r.cleanup();
   }

@@ -11,6 +11,7 @@
 //   $KIT_PRIVATE_TERMS (a file path; honoured only under node's test runner), then~/.claude/plugins/data/starter-kit/private-terms.txt
 // One term per line; lines starting with # are ignored. That file is never committed anywhere.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -103,7 +104,7 @@ const PLACEHOLDER = /EXAMPLE|XXXX|x{6,}|\*{4,}|<[^>]+>|\$\{|%[A-Z_]+%|\{\{|your[
 // Files that must never be committed, whatever they contain.
 export const FORBIDDEN_NAME = /(^|\/)(\.env(\.[^/]+)?|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
 const FORBIDDEN_FILE = FORBIDDEN_NAME;
-export const FILE_OK = /\.env\.(example|sample|template|dist|defaults?)$/i;
+export const FILE_OK = /\.env(\.[\w-]+)*\.(example|sample|template|dist|defaults?)$/i; // .env.staging.example too
 
 // ---------- private terms ----------
 export function loadPrivateTerms() {
@@ -121,6 +122,10 @@ export function loadPrivateTerms() {
 }
 
 // ---------- scanning ----------
+// A short fingerprint of one exact value, so the owner can mark a known false alarm (a test fixture, a dummy key) without the
+// value ever being shown. One value has one id even when several rules match it. Env files and private terms get none:
+// those are never allowed this way.
+export const findingId = (value) => createHash("sha256").update(`secret-allow\0${value}`).digest("hex").slice(0, 16);
 const redact = (v) => (v.length <= 8 ? "****" : `${v.slice(0, 4)}…${v.slice(-2)} (${v.length} chars)`);
 
 export function scanText(file, text, terms = []) {
@@ -135,7 +140,7 @@ export function scanText(file, text, terms = []) {
       if (NAME_BASED.has(id) && (PLACEHOLDER.test(value) || PUBLIC_BY_DESIGN.test(value) || !/\d/.test(value) || !/[A-Za-z]/.test(value))) continue;
       if (id === "credentialed-url" && (PLACEHOLDER.test(value) || DUMMY_PASSWORDS.test(value))) continue; // judge the password, not the host name
       if (!NAME_BASED.has(id) && id !== "credentialed-url" && PLACEHOLDER.test(m[0])) continue;
-      findings.push({ sev, file, line: i + 1, rule: id, message: desc, sample: redact(value) });
+      findings.push({ sev, file, line: i + 1, rule: id, message: desc, sample: redact(value), id: findingId(value) });
     }
     for (const t of terms) {
       if (t.length >= 3 && line.toLowerCase().includes(t.toLowerCase())) {

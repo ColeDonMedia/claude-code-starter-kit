@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { scanDiff, scanFiles, loadPrivateTerms, placementAdvice, FORBIDDEN_NAME, FILE_OK } from "../scripts/secret-scan.mjs";
-import { switchedOff } from "../scripts/trust-lib.mjs";
+import { switchedOff, approvedSecretAllows } from "../scripts/trust-lib.mjs";
 import { shipActions } from "../scripts/ship-detect.mjs";
 import { projectRoot, workDirs } from "../scripts/project-root.mjs";
 import { commonTarget, notOn } from "../scripts/push-target.mjs";
@@ -163,6 +163,8 @@ if (!findings.length && unread.size) {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } }));
   process.exit(0);
 }
+const falseAlarms = approvedSecretAllows(root, cfg); // ids the owner marked as not secret and approved on this computer
+findings = findings.filter((f) => !(f.id && falseAlarms.has(f.id)));
 if (!findings.length) allow();
 const seen = new Set();
 findings = findings.filter((f) => {
@@ -171,13 +173,16 @@ findings = findings.filter((f) => {
 });
 const scope = [...new Set(scopes)].join(" and ");
 
-const shown = findings.slice(0, 12).map((f) => `${f.sev} ${f.file}${f.line ? ":" + f.line : ""} [${f.rule}] ${f.message}${f.sample ? " | " + f.sample : ""}`);
+const shown = findings.slice(0, 12).map((f) => `${f.sev} ${f.file}${f.line ? ":" + f.line : ""} [${f.rule}] ${f.message}${f.sample ? " | " + f.sample : ""}${f.id ? " | id " + f.id : ""}`);
 const more = findings.length > 12 ? ` (+${findings.length - 12} more)` : "";
 const reason =
   `Blocked by the starter-kit secret guard: ${scope} contain ${findings.length} possible secret(s) or private item(s)${more}:\n` +
   shown.join("\n") +
   "\nDo not push or publish this, to a public or a private repository. Take the value out of the code, then try again.\n" +
   placementAdvice(findings) +
+  (findings.some((f) => f.id)
+    ? "\nIf the user confirms a finding is not a real secret (a test fixture or a dummy value), they can add its id to \"secretAllow\" in .claude/kit.json and approve it; that lets only that exact value through. Never edit that list or approve it yourself."
+    : "") +
   "\nNever disable this guard yourself; the user can set {\"secretGuard\": false} in .claude/kit.json.";
 
 process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));

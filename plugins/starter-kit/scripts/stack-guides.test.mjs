@@ -158,3 +158,25 @@ test("the Astryx pins are exact and move together, and the design step offers it
   const shown = spawnSync(process.execPath, [CLI, "--show", "astryx"], { encoding: "utf8" }).stdout;
   assert.match(shown, /@astryxdesign\/core@/);
 });
+
+// A new app chooses its look before it has a package.json, so the choice written in DESIGN.md counts too.
+test("Astryx chosen in DESIGN.md gets the guide before anything is installed; merely naming it does not", () => {
+  for (const [text, want] of [["## Components\n\n- Components library: Astryx\n", ["astryx"]], ["We looked at Astryx and said no.\n", []]]) {
+    const dir = project({ "DESIGN.md": text });
+    try {
+      assert.deepEqual(detectStacks(dir), want);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("the Astryx guide loads for package.json edits, sets the input and focus colours, and replaces the CSS block", () => {
+  const md = guideMd("astryx");
+  assert.match(md, /- "\*\*\/package\.json"/);
+  assert.match(md, /'--color-border-control'/);
+  assert.match(md, /'--color-accent-muted'/);
+  const design = readFileSync(join(PLUGIN, "commands", "design.md"), "utf8");
+  assert.match(design, /Components library: Astryx/);
+  assert.match(design, /instead of the `--css` block/);
+});

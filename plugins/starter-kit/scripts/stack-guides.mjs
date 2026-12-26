@@ -39,6 +39,7 @@ function astryxMd() {
 paths:
   - "**/*.{js,jsx,ts,tsx,mjs,cjs}"
   - "**/*.css"
+  - "**/package.json"
 ---
 # Stack guidelines: Astryx (${ASTRYX.add.dependencies["@astryxdesign/core"]})
 Meta's Astryx components, for React 19 or newer. This is the starter kit's own guide; the project's CLAUDE.md and DESIGN.md win
@@ -75,6 +76,8 @@ const appTheme = defineTheme({
     '--color-accent': ['#2563eb', '#4479ee'],
     '--color-on-accent': ['#ffffff', '#0d1119'],
     '--color-border': ['#e2e8f0', '#2c3038'],
+    '--color-border-control': ['#7693b8', '#596171'], // field edges: DESIGN.md's input border
+    '--color-accent-muted': ['#2563eb33', '#4479ee33'], // focus ring inside fields: the accent, see-through
     '--color-error': ['#dc2626', '#e87272'],
     '--font-family-body': 'Inter, system-ui, sans-serif',
     '--font-family-heading': 'Inter, system-ui, sans-serif',
@@ -143,7 +146,8 @@ export function detectStacks(project) {
   if (has("@angular/core")) found.add("angular");
   if (has("react-native") || has("expo")) found.add("react-native");
   if (has("three")) found.add("threejs");
-  if (has("@astryxdesign/core")) found.add(ASTRYX.id);
+  // A new app picks its look before it has a package.json, so the line in DESIGN.md counts too.
+  if (has("@astryxdesign/core") || /^[-*\s]*Components library:\s*Astryx\b/im.test(read(join(project, "DESIGN.md")))) found.add(ASTRYX.id);
   if (has("vue") && !has("nuxt")) found.add("vue");
   if (has("react") && !has("next") && !has("react-native") && !has("expo")) found.add("react");
   if (existsSync(join(project, "components.json"))) found.add("shadcn");

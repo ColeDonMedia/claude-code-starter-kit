@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PATHS, STACKS, detectStacks, guideMd, loadGuides, pickGuides, writeGuides } from "./stack-guides.mjs";
+import { ASTRYX, PATHS, STACKS, detectStacks, guideMd, loadGuides, pickGuides, writeGuides } from "./stack-guides.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, "..");
@@ -126,4 +126,35 @@ test("no bundled data file carries instructions for an AI or hidden characters",
     if (HIDDEN.test(t)) bad.push(`${f}: hidden or direction-changing character`);
   }
   assert.deepEqual(bad, []);
+});
+
+// Astryx: a kit-written guide for a project that depends on it, with the releases the kit reviewed pinned in one place.
+test("an Astryx project gets the kit's own guide, pinned to the reviewed release, without Meta's command-line tool", () => {
+  const dir = project({ "package.json": { dependencies: { react: "19.2.0", "@astryxdesign/core": "0.7.36" } } });
+  try {
+    assert.deepEqual(detectStacks(dir), ["astryx", "react"]);
+    const file = writeGuides(dir, detectStacks(dir)).find((f) => f.endsWith("stack-guides-astryx.md"));
+    const md = readFileSync(file, "utf8");
+    assert.match(md, /^---\npaths:\n/);
+    for (const [n, v] of Object.entries(ASTRYX.add.dependencies)) assert.ok(md.includes(`${n}@${v}`), `${n}@${v}`);
+    assert.match(md, /Don't install `@astryxdesign\/cli`/);
+    assert.match(md, /node_modules\/@astryxdesign\/core\/src\/<Name>\/<Name>\.doc\.mjs/);
+    assert.match(md, /DESIGN\.md/);
+    assert.match(md, /defineTheme/);
+    assert.ok(md.split(/\s+/).length < 600, `${md.split(/\s+/).length} words`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Astryx pins are exact and move together, and the design step offers it without defaulting to it", () => {
+  const deps = ASTRYX.add.dependencies;
+  for (const [n, v] of Object.entries(deps)) assert.match(v, /^\d+\.\d+\.\d+$/, n);
+  assert.equal(new Set(Object.entries(deps).filter(([n]) => n.startsWith("@astryxdesign/")).map(([, v]) => v)).size, 1);
+  assert.ok(!("@astryxdesign/cli" in deps));
+  assert.match(ASTRYX.commit, /^[0-9a-f]{40}$/);
+  assert.match(readFileSync(join(PLUGIN, "..", "..", "docs", "vetted.md"), "utf8"), new RegExp(ASTRYX.commit.slice(0, 12)));
+  assert.match(readFileSync(join(PLUGIN, "commands", "design.md"), "utf8"), /offer it, never default[\s\S]*stack-guides\.mjs" --show astryx/);
+  const shown = spawnSync(process.execPath, [CLI, "--show", "astryx"], { encoding: "utf8" }).stdout;
+  assert.match(shown, /@astryxdesign\/core@/);
 });

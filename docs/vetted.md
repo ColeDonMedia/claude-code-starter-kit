@@ -80,3 +80,16 @@ Guard 2 (a large local model under Meta's licence).
 
 **Not included at all:** jailbreak or "safety bypass" skills, and heavy multi-agent swarm orchestrators
 (token-hungry, would conflict with this kit's routing).
+
+## Astryx (Meta's design system), reviewed 2026-12-26
+[meta/astryx](https://github.com/meta/astryx), MIT, release 0.7.36, commit `6a81eef5d186`. The packages are installed in a
+project only when its owner chooses them; nothing of Meta's is copied into the kit (the guide in `stack-guides.mjs` is the kit's own).
+
+- **Used:** `@astryxdesign/core` and `@astryxdesign/theme-neutral` 0.7.36 with `@stylexjs/stylex` 0.19.2. No install scripts, npm
+  provenance attestation, published by Meta's accounts and a few individuals.
+- **Left out:** `@astryxdesign/cli`. It depends on `linkedom`, which pulls `domutils` 3.2.2 (two HIGH flaws), so the kit's
+  pre-ship check would block the project. Its `init` also writes agent instructions into the project's AGENTS.md and CLAUDE.md.
+- **Checked:** the published `core` files under `src`, `dist` and `locales`, and `theme-neutral`, with `vet-scan.mjs` (no HIGH;
+  pattern scan, not a read of every file). A throwaway React 19 app built with these pins and the guide's theme code: OSV check
+  clean, all libraries permissively licensed, custom colours, font and corner radius applied.
+- **Not checked:** font and image binaries; most source files were not read by a person or a model.

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addCommands, fillEnv, loadPresets, match, merge, rulesMd, show, toolOf, validate, versions, writeContainer, writeRules } from "./presets.mjs";
+import { ASTRYX } from "./stack-guides.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, "..");
@@ -332,4 +333,12 @@ test("the web app and API recipes ship a portable container, written without ove
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The same check watches the releases pinned outside the recipes (Astryx), so a newer one is noticed and reviewed.
+test("the version check also covers the Astryx pins", async () => {
+  const r = await versions(ASTRYX, async () => ({ ok: true, json: async () => ({ version: "9.0.0" }) }));
+  assert.ok(r.some((x) => x.name === "@astryxdesign/core" && x.level === "NEW MAJOR"));
+  assert.match(readFileSync(join(PLUGIN, "scripts", "presets.mjs"), "utf8"), /\[\.\.\.presets, ASTRYX\]/);
+  assert.match(readFileSync(join(PLUGIN, "..", "..", "CLAUDE.md"), "utf8"), /presets\.mjs --versions/);
 });

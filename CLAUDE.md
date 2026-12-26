@@ -91,7 +91,8 @@ the owner's trial runs in a normal session (`docs/trials.md`) and by the hook ca
 - Hooks: never call `process.exit` inside a `try` that has a `catch` (the merged runner could not stop there; a test enforces it).
 - EVERY RELEASE: bump `version` in plugin.json (machines only update when it changes), add a `CHANGELOG.md` entry, rewrite
   `docs/development/HANDOFF.md` (what is verified and what is not), tick the tasks done in `docs/development/IMPROVEMENT-PLAN.md`,
-  run all tests both ways, run `claude plugin validate plugins/starter-kit`, then (with the owner's yes) push to the candidate
+  run all tests both ways, run `node plugins/starter-kit/scripts/presets.mjs --versions` (newer releases are a notice, never a
+  block; an Astryx pin moves only after `/starter-kit:vet` on the new release and a fresh build), run `claude plugin validate plugins/starter-kit`, then (with the owner's yes) push to the candidate
   branch, never straight to main: `git push origin HEAD:candidate`. GitHub tests it on all six setups and only then moves main
   and stable to it (decision D7). Watch that run; a failure means nobody received the release, so fix it and push again. `scripts/docs.test.mjs` fails if the
   changelog or handoff don't match the version, a command or agent is undocumented, or a link in the docs is broken.

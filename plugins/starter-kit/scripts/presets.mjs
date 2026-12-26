@@ -23,6 +23,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ASTRYX } from "./stack-guides.mjs";
 
 export const DIR = fileURLToPath(new URL("../presets/", import.meta.url));
 const SCRIPTS = fileURLToPath(new URL(".", import.meta.url));
@@ -347,7 +348,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.log(`Wrote ${plain(() => writeRules(byId(val("--write")), project))}`);
   } else if (a.includes("--versions")) {
     const id = val("--versions");
-    for (const p of id && !id.startsWith("--") ? [byId(id)] : presets) {
+    for (const p of id && !id.startsWith("--") ? [byId(id)] : [...presets, ASTRYX]) {
       for (const r of await versions(p)) if (r.level !== "current") console.log(`${p.id}: ${r.name} pinned ${r.pinned}, newest ${r.latest ?? "?"} (${r.level})`);
     }
     console.log("Version check done. Lines above are pins with newer releases; moving one means running the full setup test again.");

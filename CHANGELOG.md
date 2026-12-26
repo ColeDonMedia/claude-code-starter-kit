@@ -4,6 +4,17 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.54.0] — 2026-12-26
+Owner: add Meta's Astryx design system at its current release, "then as we build the starter kit we can check for new releases
+and update our version".
+- **Astryx as an option.** When the look is chosen for a React 19+ web app, the kit can offer Astryx's components, never by
+  default. A project that uses them gets a short guide written by the kit (`stack-guides-astryx.md`): exact reviewed releases
+  (0.7.36), component docs read from the installed package, and DESIGN.md's colours and fonts as one theme.
+- **Meta's command-line tool is left out.** At 0.7.36 it brings a library with two HIGH known flaws, which would block the
+  pre-ship check.
+- **Newer releases are noticed.** `presets.mjs --versions` now checks the Astryx pins too, and the kit's release steps run it.
+  A pin moves only after the new release is reviewed and built.
+
 ## [2.53.0] — 2026-12-21
 Owner: an app shipped "demo data" holding real clients' names, and the owner's business name, then "a real shipped github repo
 doesn't get demo data. demo data is for local testing purposes only". The demo dataset was committed like any other source file,

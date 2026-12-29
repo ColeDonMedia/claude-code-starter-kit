@@ -196,3 +196,20 @@ test("bad input and non-Bash payloads never block", () => {
 test("unbalanced quotes do not crash or block", () => {
   assert.equal(decide('echo "unterminated').decision, "allow");
 });
+
+// 2.54.1: a real miss. `cd ~/.claude && node -e '…writeFileSync("settings.json")…'` changed the settings unnoticed: code that
+// runs after a folder change names its file relative to that folder.
+test("inline code run after moving into a protected folder cannot write the protected file by its bare name", () => {
+  const write = `node -e 'require("fs").writeFileSync("settings.json","{}")'`;
+  for (const command of [
+    `cd ~/.claude && ${write}`,
+    `cd ~ && cd .claude && ${write}`,
+    `pushd ~/.claude; python -c 'open("settings.local.json","w").write("{}")'`,
+    `cd ~/.claude && node <<'JS'\nrequire("fs").writeFileSync("./settings.json","{}")\nJS`,
+    `cd ~/.claude/plugins && node -e 'require("fs").writeFileSync("known_marketplaces.json","{}")'`,
+  ]) assert.equal(decide(command).decision, "deny", command);
+  // the same code elsewhere, and reading there, stay allowed
+  for (const command of [`cd /tmp/app && ${write}`, `cd ~/.claude && node -e 'console.log(require("fs").readFileSync("settings.json","utf8"))'`]) {
+    assert.equal(decide(command).decision, "allow", command);
+  }
+});

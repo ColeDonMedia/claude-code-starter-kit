@@ -805,6 +805,7 @@ function absolutePath(p) {
 function writeTargets(segs, text, depth = 0) {
   const targets = [];
   const blobs = []; // code that may write: only a match inside one of these counts
+  const codeDirs = []; // folders moved into before code ran: the code names its files relative to these
   let cwd = "";
   const add = (t) => {
     if (!t) return;
@@ -858,12 +859,13 @@ function writeTargets(segs, text, depth = 0) {
       if (d >= 0) add(args[d + 1]);
       add(args.filter((a) => !a.startsWith("-")).pop());
     } else if (CODE_RUNNER.test(cmd)) {
+      if (cwd) codeDirs.push(cwd);
       for (const a of args) blobs.push(joinPaths(joinConcat(a)));
     }
   }
   const net = joinConcat(text);
   if (NET_WRITE.test(net)) blobs.push(net);
-  return { targets, blobs };
+  return { targets, blobs, codeDirs };
 }
 const UNRESOLVED_TARGET = /[$`*?]|%\w+%|^~[^\\/]/;
 
@@ -1004,6 +1006,7 @@ const LAUNCHERS = new Set(["start-process", "saps", "start", "invoke-item", "ii"
 
 function analyze(text, depth = 0) {
   if (depth > 3) return;
+  const whole = text; // heredoc bodies included
   text = stripHeredocs(text, depth);
   if (ps) text = prepPowerShell(text, depth);
   // The approval list is the user's: nothing may change it except the trust script, which asks. Reading it is fine.
@@ -1014,6 +1017,12 @@ function analyze(text, depth = 0) {
     if (wt.targets.some((t) => p.re.test(t)) || wt.blobs.some((b) => p.re.test(b) && CODE_WRITES.test(b))) add("deny", p.id, p.why);
     // the target is made of a variable, a command's output or a wildcard, so it can't be compared with the protected name that the command also mentions
     else if (flatText.some((t) => p.re.test(t)) && wt.targets.some((t) => UNRESOLVED_TARGET.test(t))) add("ask", "kit-unresolved", `writes to a path that can't be resolved here, in a command that names ${p.why.split(";")[0]}`);
+  }
+  // `cd ~/.claude && node -e 'writeFileSync("settings.json")'`: each name in the code is read from the folder it runs in
+  if (wt.codeDirs.length && CODE_WRITES.test(whole)) {
+    const names = joinPaths(joinConcat(whole)).match(/[\w.\-\\/]+/g) ?? [];
+    const paths = wt.codeDirs.flatMap((d) => names.map((n) => `${d}/${n.replace(/^\.[\\/]/, "")}`));
+    for (const p of PROTECTED) if (paths.some((x) => p.re.test(x))) add("deny", p.id, `code that changes protected files: ${p.why}`);
   }
   if (wt.targets.some((t) => GIT_HOOK_PATH.test(t)) || wt.blobs.some((b) => GIT_HOOK_TEXT.test(b) && CODE_WRITES.test(b))) add("ask", "git-hooks", GIT_HOOKS_WHY);
   // The approval prompt lists what kit.json says before the command runs; anything run with it could change the file first

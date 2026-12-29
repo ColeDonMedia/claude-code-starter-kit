@@ -3,7 +3,7 @@
 Read this, then `IMPROVEMENT-PLAN.md` (open work; finished items are in `PLAN-DONE.md`), the root `CLAUDE.md` (how to work on
 this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every session; keep it under 55 lines and true.
 
-## State at version 2.54.0 (2026-12-26)
+## State at version 2.54.1 (2026-12-29)
 - Public repo, MIT, installed from GitHub. Auto-update checks once per 24 hours at session start; a new version takes effect on the
   session AFTER that. This machine is updated by hand before each trial.
 - `plugins/starter-kit/`: 21 commands, 4 procedure files, 11 agents, 4 rule sheets (`rules/`, read by the builder on demand),
@@ -19,7 +19,7 @@ this repo) and `CHANGELOG.md` (history). Rewrite this file at the end of every s
   flight report counts a conductor/builder launch as the feature workflow. WATCH: fix rounds on `[M]`, builder compactions. Needs Claude Code 2.1.296+.
 - 2.42.0: untagged item = Sonnet builder; medium effort for conductor and re-checks. WATCH: fix rounds; 2.38.0 to 2.42.0 unmeasured on a build.
 - 2.41.0 to 2.38.0: `fix-round.mjs`, `read-outline.mjs`, `prereview.mjs`, `finish.mjs`. Reviewer/challenger NOT skipped for low-risk items (owner's call).
-- 2.53.0 (real data in a demo dataset): guard refuses demo datasets by path; `private-terms.mjs`, `/init` asks. `readme-ok: Name` = READMEs only (owner's business name). Hook path untried live. 2.54.0: Astryx 0.7.36 opt-in (`stack-guides.mjs`, `--versions` watches pins); theme code built in a throwaway app, no kit build. Pushed to candidate 2026-12-26 (owner: "Push").
+- 2.53.0 (real data in a demo dataset): guard refuses demo datasets by path; `private-terms.mjs`, `/init` asks. `readme-ok: Name` = READMEs only (owner's business name). Hook path untried live. 2.54.0: Astryx 0.7.36 opt-in (`stack-guides.mjs`, `--versions` watches pins); theme code built in a throwaway app, no kit build. Pushed to candidate 2026-12-26 (owner: "Push"). 2.54.1 (unpushed): guard follows `cd` into protected folders for inline code..
 - 2.52.0 (repo research): `secretAllow` (secret-guard false alarms by value id, approved with trust.mjs); lockfile host check
   (`registryHosts`, approved); AI and Electron rules; red-team AI list. Clean-baseline run dropped (owner). Code tested; rules untried live.
 - 2.51.0: property tests (security sheet, red team), instructions only. 2.50.0: Pest in the related-tests hook; red-team tests

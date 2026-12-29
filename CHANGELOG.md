@@ -4,6 +4,10 @@ What changed in each release of the starter-kit plugin, newest first, in plain w
 repository's history. Every release bumps `version` in `plugins/starter-kit/.claude-plugin/plugin.json`; a test
 fails if this file has no entry for the current version.
 
+## [2.54.1] — 2026-12-29
+- **Guard gap closed.** Code run after moving into a protected folder (`cd ~/.claude && node -e …`) could rewrite
+  `settings.json` or the kit's other protected files by their bare names, without being stopped. It is now refused.
+
 ## [2.54.0] — 2026-12-26
 Owner: add Meta's Astryx design system at its current release, "then as we build the starter kit we can check for new releases
 and update our version".

@@ -213,3 +213,19 @@ test("inline code run after moving into a protected folder cannot write the prot
     assert.equal(decide(command).decision, "allow", command);
   }
 });
+
+test("a protected file named bare is caught however the command got into its folder", () => {
+  const at = (command, cwd, tool_name = "Bash") => {
+    const r = spawnSync("node", [GUARD], { input: JSON.stringify({ tool_name, cwd, tool_input: { command } }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "allow";
+  };
+  const inside = join(dir, ".claude"); // an earlier call's cd
+  const node = `node -e 'require("fs").writeFileSync("settings.json","{}")'`;
+  assert.equal(at("echo {} > settings.json", inside), "deny");
+  assert.equal(at(node, inside), "deny");
+  assert.equal(at("cd ~/.claude && bash -c 'echo {} > settings.json'", dir), "deny");
+  assert.equal(at(`cd ~/.claude && cmd /c "echo {} > settings.json"`, dir), "deny");
+  assert.equal(at(`Set-Location ~/.claude; [IO.File]::WriteAllText("settings.json","{}")`, dir, "PowerShell"), "deny");
+  assert.equal(at("echo {} > settings.json", dir), "allow");
+  assert.equal(at("cat settings.json", inside), "allow");
+});

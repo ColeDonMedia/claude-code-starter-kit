@@ -806,7 +806,7 @@ function writeTargets(segs, text, depth = 0) {
   const targets = [];
   const blobs = []; // code that may write: only a match inside one of these counts
   const codeDirs = []; // folders moved into before code ran: the code names its files relative to these
-  let cwd = "";
+  let cwd = here ?? ""; // the folder the command starts in: an earlier call's `cd`, or the outer command's
   const add = (t) => {
     if (!t) return;
     targets.push(t);
@@ -864,7 +864,10 @@ function writeTargets(segs, text, depth = 0) {
     }
   }
   const net = joinConcat(text);
-  if (NET_WRITE.test(net)) blobs.push(net);
+  if (NET_WRITE.test(net)) {
+    blobs.push(net);
+    if (cwd) codeDirs.push(cwd);
+  }
   return { targets, blobs, codeDirs };
 }
 const UNRESOLVED_TARGET = /[$`*?]|%\w+%|^~[^\\/]/;

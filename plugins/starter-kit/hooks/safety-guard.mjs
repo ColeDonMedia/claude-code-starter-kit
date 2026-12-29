@@ -1021,7 +1021,7 @@ function analyze(text, depth = 0) {
     // the target is made of a variable, a command's output or a wildcard, so it can't be compared with the protected name that the command also mentions
     else if (flatText.some((t) => p.re.test(t)) && wt.targets.some((t) => UNRESOLVED_TARGET.test(t))) add("ask", "kit-unresolved", `writes to a path that can't be resolved here, in a command that names ${p.why.split(";")[0]}`);
   }
-  // `cd ~/.claude && node -e 'writeFileSync("settings.json")'`: each name in the code is read from the folder it runs in
+  // inline code run after `cd ~/.claude` names `settings.json` bare: read each name from the folder the code runs in
   if (wt.codeDirs.length && CODE_WRITES.test(whole)) {
     const names = joinPaths(joinConcat(whole)).match(/[\w.\-\\/]+/g) ?? [];
     const paths = wt.codeDirs.flatMap((d) => names.map((n) => `${d}/${n.replace(/^\.[\\/]/, "")}`));

@@ -100,7 +100,11 @@ Restart Claude Code. The kit then updates itself daily, only to versions that pa
 - Inside Claude Code, the same commands are `/plugin marketplace add …` and `/plugin install …`.
 - If the `owner/repo` form fails because SSH isn't set up, use
   `https://github.com/ColeDonMedia/claude-code-starter-kit.git#stable` instead.
-- Update by hand: `claude plugin marketplace update starter-kit-marketplace`.
+- Automatic updates are off by default for any marketplace that isn't Anthropic's. To turn them on, run `/plugin`,
+  open **Marketplaces**, pick this one and enable auto-update. If your app sets `DISABLE_AUTOUPDATER`, plugins also
+  need `FORCE_AUTOUPDATE_PLUGINS=1` under `env` in your user settings.
+- Update by hand: `claude plugin marketplace update starter-kit-marketplace`, then
+  `claude plugin update starter-kit@starter-kit-marketplace`.
 </details>
 
 <a id="how-you-use-it"></a>
